@@ -46,21 +46,6 @@ class SearchRootsTest {
   }
 
   @Test
-  void legacyPreferencesNodeFallbackAndMigration() {
-    java.util.prefs.Preferences legacyPrefs = java.util.prefs.Preferences.userRoot().node("bitferry");
-    String legacyPath = "/legacy/search/path";
-    legacyPrefs.put("path", legacyPath);
-    try {
-      Paths.save(List.of()); // clears /org/bitferry
-      List<String> loaded = Paths.load(); // should pick up and migrate from /bitferry
-      assertEquals(List.of(legacyPath), loaded);
-      assertEquals(legacyPath, java.util.prefs.Preferences.userNodeForPackage(Bitferry.class).get("path", null));
-    } finally {
-      legacyPrefs.remove("path");
-    }
-  }
-
-  @Test
   void saveAndLoadRoundTrip() {
     // Null and empty save removes the key, load returns empty list
     Paths.save(null);

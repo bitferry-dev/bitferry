@@ -50,19 +50,14 @@ final class WindowSettings {
   static WindowSettings load() {
     WindowSettings settings = new WindowSettings();
     Preferences prefs = settings.prefs;
-    Preferences legacy = Preferences.userRoot().node("bitferry/gui");
-    Preferences source = prefs;
-    if (prefs.get("width", null) == null && legacy.get("width", null) != null) {
-      source = legacy;
-    }
-    settings.x = source.getDouble("x", Double.NaN);
-    settings.y = source.getDouble("y", Double.NaN);
-    settings.width = source.getDouble("width", DEFAULT_WIDTH);
-    settings.height = source.getDouble("height", DEFAULT_HEIGHT);
-    settings.maximized = source.getBoolean("maximized", false);
-    settings.divider = clamp(source.getDouble("divider", DEFAULT_DIVIDER), 0.1, 0.9);
-    settings.verbose = source.getBoolean("verbose", false);
-    settings.simulate = source.getBoolean("simulate", false);
+    settings.x = prefs.getDouble("x", Double.NaN);
+    settings.y = prefs.getDouble("y", Double.NaN);
+    settings.width = prefs.getDouble("width", DEFAULT_WIDTH);
+    settings.height = prefs.getDouble("height", DEFAULT_HEIGHT);
+    settings.maximized = prefs.getBoolean("maximized", false);
+    settings.divider = clamp(prefs.getDouble("divider", DEFAULT_DIVIDER), 0.1, 0.9);
+    settings.verbose = prefs.getBoolean("verbose", false);
+    settings.simulate = prefs.getBoolean("simulate", false);
     return settings;
   }
 

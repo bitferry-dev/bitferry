@@ -14,7 +14,6 @@ public final class Paths {
 
   private static final System.Logger LOG = System.getLogger(Paths.class.getName());
   private static final Preferences prefs = Preferences.userNodeForPackage(Bitferry.class);
-  private static final Preferences legacyPrefs = Preferences.userRoot().node("bitferry");
   private static final String KEY = "path";
 
   private Paths() {}
@@ -22,18 +21,6 @@ public final class Paths {
   /// Read the persisted volume search roots (the missing or blank entry yields an empty list).
   public static List<String> load() {
     String value = prefs.get(KEY, "");
-    if (value == null || value.isBlank()) {
-      String legacy = legacyPrefs.get(KEY, "");
-      if (legacy != null && !legacy.isBlank()) {
-        value = legacy;
-        prefs.put(KEY, legacy);
-        legacyPrefs.remove(KEY);
-        try {
-          prefs.flush();
-          legacyPrefs.flush();
-        } catch (BackingStoreException ignored) {}
-      }
-    }
     if (value == null || value.isBlank()) {
       return new ArrayList<>();
     }
