@@ -1,13 +1,27 @@
 package org.bitferry.gui;
 
 import javafx.scene.control.ButtonBase;
+import javafx.scene.control.Dialog;
+import javafx.scene.image.Image;
 import javafx.scene.shape.SVGPath;
+import javafx.stage.Stage;
 
-/// Centralized vector icon factory for GUI buttons.
-/// Uses built-in JavaFX [SVGPath] nodes with vector coordinates normalized to a 16x16 grid,
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+
+/// Centralized vector and window icon factory for the GUI.
+/// Button glyphs use built-in JavaFX [SVGPath] nodes with vector coordinates normalized to a 16x16 grid,
 /// binding their fill dynamically to the host button's textFill property so icons automatically
 /// match button themes, tint colors, and disabled state styling without external asset dependencies.
+/// Window icons are loaded once from the multi-resolution PNG resources.
 public final class Icons {
+
+  private static final int[] APP_ICON_SIZES = {16, 24, 32, 48, 64, 128, 256};
+
+  private static final class AppIconsHolder {
+    static final List<Image> ICONS = loadAppIcons();
+  }
 
   private Icons() {}
 
@@ -93,5 +107,58 @@ public final class Icons {
     button.setGraphic(svg);
     button.setGraphicTextGap(6.0);
     return svg;
+  }
+
+  /// Returns the cached multi-resolution application window icons (16px through 256px).
+  public static List<Image> appIcons() {
+    return AppIconsHolder.ICONS;
+  }
+
+  /// Applies the multi-resolution Bitferry application icon to a JavaFX [Stage].
+  public static void applyAppIcon(Stage stage) {
+    if (stage == null) return;
+    stage.getIcons().setAll(appIcons());
+  }
+
+  /// Ensures a JavaFX [Dialog] receives the Bitferry application icon if it does not
+  /// already inherit one from an owner stage.
+  public static void applyAppIcon(Dialog<?> dialog) {
+    if (dialog == null) return;
+    dialog.getDialogPane().sceneProperty().addListener((obs, oldScene, newScene) -> {
+      if (newScene == null) return;
+      if (newScene.getWindow() instanceof Stage stage) {
+        if (stage.getIcons().isEmpty()) applyAppIcon(stage);
+      } else {
+        newScene.windowProperty().addListener((wObs, oldWin, newWin) -> {
+          if (newWin instanceof Stage stage && stage.getIcons().isEmpty()) {
+            applyAppIcon(stage);
+          }
+        });
+      }
+    });
+    var scene = dialog.getDialogPane().getScene();
+    if (scene != null && scene.getWindow() instanceof Stage stage && stage.getIcons().isEmpty()) {
+      applyAppIcon(stage);
+    }
+  }
+
+  private static List<Image> loadAppIcons() {
+    List<Image> icons = new ArrayList<>(APP_ICON_SIZES.length);
+    for (int size : APP_ICON_SIZES) {
+      String resource = "icons/bitferry-" + size + ".png";
+      try (InputStream in = Icons.class.getResourceAsStream(resource)) {
+        if (in == null) {
+          throw new IllegalStateException("Missing application icon resource: " + resource);
+        }
+        Image image = new Image(in);
+        if (image.isError()) {
+          throw new IllegalStateException("Failed to decode application icon resource: " + resource, image.getException());
+        }
+        icons.add(image);
+      } catch (java.io.IOException e) {
+        throw new java.io.UncheckedIOException("Failed to read application icon resource: " + resource, e);
+      }
+    }
+    return List.copyOf(icons);
   }
 }

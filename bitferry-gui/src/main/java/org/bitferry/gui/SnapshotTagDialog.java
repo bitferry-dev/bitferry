@@ -28,6 +28,7 @@ final class SnapshotTagDialog {
   static Optional<String> show(Window owner, SnapshotTagController controller) {
     Dialog<ButtonType> dialog = new Dialog<>();
     if (owner != null) dialog.initOwner(owner);
+    Icons.applyAppIcon(dialog);
     dialog.setTitle("Snapshot Tags");
     dialog.setHeaderText("Select a snapshot tag for restore scoping");
     dialog.setResizable(true);

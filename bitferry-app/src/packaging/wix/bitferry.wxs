@@ -20,6 +20,8 @@
 
         <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
         <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+        <Icon Id="BitferryIcon.ico" SourceFile="$(iconFile)" />
+        <Property Id="ARPPRODUCTICON" Value="BitferryIcon.ico" />
 
         <StandardDirectory Id="LocalAppDataFolder">
             <Directory Id="ProgramsDir" Name="Programs">
@@ -57,6 +59,7 @@
                           Name="Bitferry"
                           Description="Bitferry GUI"
                           Target="[INSTALLFOLDER]bitferry-gui.exe"
+                          Icon="BitferryIcon.ico"
                           WorkingDirectory="INSTALLFOLDER" />
                 <RegistryValue Root="HKMU" Key="Software\Bitferry\Installer"
                                Name="GuiShortcut" Type="integer" Value="1" KeyPath="yes" />

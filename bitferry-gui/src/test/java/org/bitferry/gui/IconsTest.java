@@ -2,8 +2,10 @@ package org.bitferry.gui;
 
 import javafx.application.*;
 import javafx.scene.control.*;
+import javafx.scene.image.*;
 import javafx.scene.paint.*;
 import javafx.scene.shape.*;
+import javafx.stage.*;
 import org.junit.jupiter.api.*;
 
 import java.util.concurrent.*;
@@ -58,6 +60,49 @@ class IconsTest {
     @Test
     void equipWithNullButtonReturnsNull() {
         assertNull(Icons.equip(null, Icons.Symbol.PLAY));
+    }
+
+    @Test
+    void appIconsLoadAllResolutionsWithoutErrors() {
+        java.util.List<Image> icons = Icons.appIcons();
+        assertEquals(7, icons.size());
+        double[] expectedSizes = {16, 24, 32, 48, 64, 128, 256};
+        for (int i = 0; i < expectedSizes.length; i++) {
+            Image img = icons.get(i);
+            assertFalse(img.isError(), "app icon should decode cleanly: " + expectedSizes[i]);
+            assertEquals(expectedSizes[i], img.getWidth());
+            assertEquals(expectedSizes[i], img.getHeight());
+        }
+    }
+
+    @Test
+    void applyAppIconPopulatesStageAndOwnerlessDialog() throws Exception {
+        Icons.applyAppIcon((Stage) null);
+        Icons.applyAppIcon((Dialog<?>) null);
+
+        CountDownLatch done = new CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicReference<Throwable> failure = new java.util.concurrent.atomic.AtomicReference<>();
+        Platform.runLater(() -> {
+            try {
+                Stage stage = new Stage();
+                Icons.applyAppIcon(stage);
+                assertEquals(Icons.appIcons(), stage.getIcons());
+
+                Dialog<ButtonType> dialog = new Dialog<>();
+                Icons.applyAppIcon(dialog);
+                dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+                dialog.show();
+                Stage dialogStage = (Stage) dialog.getDialogPane().getScene().getWindow();
+                assertEquals(Icons.appIcons(), dialogStage.getIcons());
+                dialog.close();
+            } catch (Throwable t) {
+                failure.set(t);
+            } finally {
+                done.countDown();
+            }
+        });
+        assertTrue(done.await(10, TimeUnit.SECONDS));
+        if (failure.get() != null) throw new AssertionError("app icon stage/dialog check failed", failure.get());
     }
 
     @Test

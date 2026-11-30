@@ -88,6 +88,14 @@ def jpackageRootDir = macTarget ? new File(jpackageImageDir, 'Contents') : jpack
 
 // ---------------------------------------------------------------- jlink / jpackage
 
+def packagingIconsDir = file('src/packaging/icons')
+def platformIconFile = windowsTarget
+        ? new File(packagingIconsDir, 'bitferry.ico')
+        : (macTarget ? new File(packagingIconsDir, 'bitferry.icns') : new File(packagingIconsDir, 'bitferry.png'))
+// Forward slashes survive jpackage's --add-launcher Properties.load() on Windows
+// (which treats single backslashes as escape characters).
+def platformIconPath = platformIconFile.absolutePath.replace('\\', '/')
+
 // The native-access whitelists shared verbatim by the launchers and the AOT training
 // tasks: the AOT system records the enable-native-access set in the cache and
 // invalidates it on any drift between the training and the runtime flags, so the two
@@ -145,6 +153,11 @@ jlink {
         // this keeps the GUI launcher a GUI-subsystem executable on Windows. jpackage ignores
         // the win-console property on other platforms.
         winConsole = false
+        if (!macTarget) {
+            // macOS secondary launchers inside Contents/MacOS/ share the .app bundle icon;
+            // Windows and Linux launchers embed or install their own icon.
+            icon = platformIconPath
+        }
     }
 
     if (cross) {
@@ -161,6 +174,7 @@ jlink {
         imageName = 'bitferry'
         skipInstaller = true        // file trees only - no platform packages/archives
         vendor = 'Bitferry'
+        icon = platformIconPath
         // jpackage must run on the target platform, so it is only wired up for native builds.
         // Without --win-console the main launcher is a GUI-subsystem executable and the CLI
         // produces no console output on Windows. The option is Windows-only jpackage syntax,
@@ -187,6 +201,7 @@ tasks.named('distTar') { enabled = false }
 // to copy the runtime and produce launchers).
 tasks.named('jpackageImage') {
     onlyIf { !cross }
+    inputs.file platformIconFile
     if (macTarget) {
         inputs.property('version', project.version.toString())
     }
@@ -589,6 +604,7 @@ tasks.register('msi', Exec) {
     onlyIf { !cross && OperatingSystem.current().windows }
     inputs.dir jpackageImageDir
     inputs.dir wixSourceDir
+    inputs.file new File(packagingIconsDir, 'bitferry.ico')
     outputs.file msiFile
     doFirst {
         msiFile.parentFile.mkdirs()
@@ -603,6 +619,7 @@ tasks.register('msi', Exec) {
                   '-arch', 'x64',
                   '-acceptEula', 'wix7',
                   '-d', "imageDir=${jpackageImageDir.absolutePath}",
+                  '-d', "iconFile=${new File(packagingIconsDir, 'bitferry.ico').absolutePath}",
                   '-d', "productVersion=${project.version}",
                   '-o', msiFile.absolutePath] +
             wixSourceDir.listFiles().findAll { it.name.endsWith('.wxs') }*.absolutePath)
@@ -674,6 +691,7 @@ tasks.register('prepareAppImageDir', Sync) {
     // up-to-date checks.
     inputs.property('version', project.version.toString())
     inputs.dir appImageSourceDir
+    inputs.file new File(packagingIconsDir, 'bitferry.png')
     outputs.dir appImageDir
     from jpackageImageDir
     into new File(appImageDir, 'usr/app')
@@ -697,25 +715,10 @@ tasks.register('prepareAppImageDir', Sync) {
             it.writeLine("X-AppImage-Version=${project.version}")
         }
 
-        // Placeholder icon: deterministic and headless-safe (plain AWT buffers, no
-        // toolkit). Replace this block with real artwork when it becomes available.
-        def size = 256
-        def img = new java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB)
-        def g = img.createGraphics()
-        try {
-            g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING,
-                    java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
-            g.setColor(new java.awt.Color(0x1f, 0x24, 0x30))   // dark slate
-            g.fillRoundRect(8, 8, size - 16, size - 16, 48, 48)
-            g.setColor(new java.awt.Color(0xe8, 0xa3, 0x3d))   // amber
-            g.setFont(new java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.BOLD, 120))
-            def metrics = g.getFontMetrics()
-            g.drawString('BF', (size - metrics.stringWidth('BF')) / 2,
-                    (size - metrics.height) / 2 + metrics.ascent)
-        } finally {
-            g.dispose()
-        }
-        javax.imageio.ImageIO.write(img, 'png', new File(appImageDir, 'bitferry.png'))
+        // Application icon for AppImage desktop integration and thumbnailers.
+        java.nio.file.Files.copy(new File(packagingIconsDir, 'bitferry.png').toPath(),
+                new File(appImageDir, 'bitferry.png').toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
 
         // AppImage convention: a .DirIcon symlink to the icon for thumbnailers/menu entries.
         def dirIcon = new File(appImageDir, '.DirIcon')

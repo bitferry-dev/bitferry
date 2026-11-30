@@ -36,6 +36,7 @@ public final class Main extends Application {
     Scene scene = new Scene(root);
     stage.setScene(scene);
     stage.setTitle("Bitferry " + Bitferry.VERSION);
+    Icons.applyAppIcon(stage);
     settings.apply(stage);
     // The normal bounds tracking seeds from the applied size and keeps the
     // pre-maximize geometry current for the capture upon hiding

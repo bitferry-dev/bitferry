@@ -36,6 +36,7 @@ final class Dialogs {
   /// the multi-monitor setups sane - the dialogs appear on the screen the application
   /// lives on rather than at the platform's default placement.
   static void centerOnScreen(Dialog<?> dialog, Window owner) {
+    Icons.applyAppIcon(dialog);
     dialog.setOnShown(x -> {
       Screen screen = Screen.getPrimary();
       if (owner != null) {

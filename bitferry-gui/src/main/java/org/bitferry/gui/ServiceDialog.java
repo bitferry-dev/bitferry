@@ -25,6 +25,7 @@ final class ServiceDialog {
                                         ServiceDialogController form) {
     Dialog<ButtonType> dialog = new Dialog<>();
     if (context != null && context.ownerWindow != null) dialog.initOwner(context.ownerWindow);
+    Icons.applyAppIcon(dialog);
     dialog.setTitle(title);
     dialog.setHeaderText(header);
     dialog.setResizable(true);

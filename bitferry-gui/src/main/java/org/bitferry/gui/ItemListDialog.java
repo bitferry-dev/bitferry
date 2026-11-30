@@ -22,6 +22,7 @@ final class ItemListDialog {
     ItemListController controller = ItemListController.load(initialItems, profiles, directoryChooserTitle);
     Dialog<List<String>> dialog = new Dialog<>();
     if (owner != null) dialog.initOwner(owner);
+    Icons.applyAppIcon(dialog);
     dialog.setTitle(title);
     dialog.setHeaderText(header);
     dialog.setResizable(true);
