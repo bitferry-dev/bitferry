@@ -1,0 +1,178 @@
+name: Build, test, and package Bitferry
+description: Sets up JDK 25, Gradle, platform dependencies, and bundled tools, then runs checks, builds distributions, and smoke-tests the native app-image.
+
+inputs:
+  target:
+    description: Target identifier (e.g. linux-x64, linux-aarch64, windows-x64, macos-aarch64)
+    required: true
+  version:
+    description: Optional Gradle -Pversion override (e.g. 0.1.0)
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Azul Zulu JDK 25
+      uses: actions/setup-java@v5
+      with:
+        distribution: zulu
+        java-version: '25'
+
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@v6
+
+    - name: Cache pinned external tools
+      uses: actions/cache@v5
+      with:
+        path: ~/.gradle/jdks/bitferry/tools
+        key: ${{ runner.os }}-${{ inputs.target }}-bitferry-tools-${{ hashFiles('bitferry-app/build.gradle') }}
+        restore-keys: |
+          ${{ runner.os }}-${{ inputs.target }}-bitferry-tools-
+
+    - name: Install Linux Xvfb and JavaFX system libraries
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends \
+          xvfb libgtk-3-0t64 libgl1 libglx-mesa0 libxxf86vm1 libxtst6 libfuse2t64 desktop-file-utils \
+        || sudo apt-get install -y --no-install-recommends \
+          xvfb libgtk-3-0 libgl1 libxxf86vm1 libxtst6 libfuse2 desktop-file-utils
+
+    - name: Install WiX CLI
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        for ($attempt = 1; $attempt -le 3; $attempt++) {
+          dotnet tool install --global wix --version "7.*"
+          if ($LASTEXITCODE -eq 0) {
+            exit 0
+          }
+          if ($attempt -eq 3) {
+            exit $LASTEXITCODE
+          }
+          $delay = $attempt * 15
+          Write-Host "WiX install failed (attempt $attempt); retrying in ${delay}s..."
+          Start-Sleep -Seconds $delay
+        }
+
+    - name: Resolve dependencies and fetch pinned external tools
+      shell: bash
+      run: |
+        tasks=(testClasses :bitferry-app:fetchTools)
+        if [ "${{ runner.os }}" = "Linux" ]; then
+          tasks+=(:bitferry-app:fetchAppImageTool)
+        fi
+        version_args=()
+        if [ -n "${{ inputs.version }}" ]; then
+          version_args+=("-Pversion=${{ inputs.version }}")
+        fi
+        for attempt in 1 2 3; do
+          if ./gradlew --no-daemon "${version_args[@]}" "${tasks[@]}"; then
+            exit 0
+          fi
+          if [ "$attempt" -eq 3 ]; then
+            exit 1
+          fi
+          delay=$((attempt * 15))
+          echo "Gradle fetch failed (attempt $attempt); retrying in ${delay}s..."
+          sleep "$delay"
+        done
+
+    - name: Expose fetched engines on PATH (Unix)
+      if: runner.os != 'Windows'
+      shell: bash
+      run: |
+        tools_dir="${RUNNER_TEMP}/bitferry-tools"
+        mkdir -p "$tools_dir"
+        cp -f "${GITHUB_WORKSPACE}/bitferry-app/build/image/bitferry-${{ inputs.target }}/bin/rclone" "$tools_dir/rclone"
+        cp -f "${GITHUB_WORKSPACE}/bitferry-app/build/image/bitferry-${{ inputs.target }}/bin/restic" "$tools_dir/restic"
+        chmod 755 "$tools_dir/rclone" "$tools_dir/restic"
+        echo "$tools_dir" >> "$GITHUB_PATH"
+
+    - name: Expose fetched engines on PATH (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $toolsDir = Join-Path $env:RUNNER_TEMP "bitferry-tools"
+        New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
+        $binDir = "${{ github.workspace }}\bitferry-app\build\image\bitferry-${{ inputs.target }}\bin"
+        Copy-Item -Force (Join-Path $binDir "rclone.exe"), (Join-Path $binDir "restic.exe") $toolsDir
+        Add-Content -Path $env:GITHUB_PATH -Value $toolsDir
+
+    - name: Verify fetched tools
+      shell: bash
+      run: |
+        rclone version
+        restic version
+
+    - name: Run checks and build distribution (Linux)
+      if: runner.os == 'Linux'
+      shell: bash
+      env:
+        APPIMAGE_EXTRACT_AND_RUN: '1'
+      run: |
+        version_args=()
+        if [ -n "${{ inputs.version }}" ]; then
+          version_args+=("-Pversion=${{ inputs.version }}")
+        fi
+        xvfb-run -a ./gradlew --no-daemon "${version_args[@]}" check :bitferry-app:dist
+
+    - name: Run checks and build distribution (macOS)
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        version_args=()
+        if [ -n "${{ inputs.version }}" ]; then
+          version_args+=("-Pversion=${{ inputs.version }}")
+        fi
+        ./gradlew --no-daemon "${version_args[@]}" -PaotGuiHeadless=never check :bitferry-app:dist
+
+    - name: Run checks and build distribution (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $gradleArgs = @('--no-daemon', '-PaotGuiHeadless=never')
+        if ('${{ inputs.version }}' -ne '') {
+          $gradleArgs += "-Pversion=${{ inputs.version }}"
+        }
+        $gradleArgs += @('check', ':bitferry-app:dist')
+        & ./gradlew @gradleArgs
+        if ($LASTEXITCODE -ne 0) {
+          exit $LASTEXITCODE
+        }
+
+    - name: Smoke-test Linux app-image and AppImage
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        shopt -s nullglob
+        appimages=(./bitferry-app/build/installer/bitferry-*-${{ inputs.target }}.AppImage)
+        if [ "${#appimages[@]}" -ne 1 ]; then
+          echo "::error::Expected exactly one AppImage for ${{ inputs.target }}, found ${#appimages[@]}" >&2
+          exit 1
+        fi
+        xvfb-run -a ./bitferry-app/src/packaging/verifyLinuxImage.sh \
+          ./bitferry-app/build/jpackage/bitferry \
+          "${appimages[0]}"
+
+    - name: Smoke-test macOS app-image
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        if [ -n "${{ inputs.version }}" ]; then
+          ./bitferry-app/src/packaging/verifyMacImage.sh \
+            ./bitferry-app/build/jpackage/bitferry.app \
+            "${{ inputs.version }}"
+        else
+          ./bitferry-app/src/packaging/verifyMacImage.sh \
+            ./bitferry-app/build/jpackage/bitferry.app
+        fi
+
+    - name: Smoke-test Windows app-image
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        & "./bitferry-app/src/packaging/verifyWindowsImage.ps1" `
+          -ImageDir "./bitferry-app/build/jpackage/bitferry"

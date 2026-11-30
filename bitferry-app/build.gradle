@@ -187,6 +187,9 @@ tasks.named('distTar') { enabled = false }
 // to copy the runtime and produce launchers).
 tasks.named('jpackageImage') {
     onlyIf { !cross }
+    if (macTarget) {
+        inputs.property('version', project.version.toString())
+    }
     // The plugin maps {{BIN_DIR}} to "$APPDIR\.." (Windows) or "$APPDIR/.." (Unix) in
     // jpackage launcher configs. On Windows (<image>/app) and macOS (bitferry.app/Contents/app),
     // the parent of $APPDIR is the image root containing bin/ and lib/. Normalize the Windows
@@ -493,6 +496,9 @@ tasks.register('trainCliAot', Exec) {
     group = 'bitferry'
     description = 'Trains the AOT cache for bitferry-cli inside the runtime image.'
     dependsOn tasks.named('jlink')
+    // Serialize after tests when check and dist run in one parallel Gradle invocation:
+    // tests and bitferry-gui --train share the host-global java.util.prefs.Preferences store.
+    mustRunAfter ':bitferry:test', ':bitferry-cli:test', ':bitferry-gui:test'
     onlyIf { trainable }
     outputs.file cliAotCache
     // Retrain when the image is relinked; without this a stale cache survives a relink.
@@ -526,6 +532,7 @@ tasks.register('trainGuiAot', Exec) {
     group = 'bitferry'
     description = 'Trains the AOT cache for bitferry-gui inside the runtime image (opens a window briefly).'
     dependsOn tasks.named('jlink')
+    mustRunAfter ':bitferry:test', ':bitferry-cli:test', ':bitferry-gui:test'
     onlyIf { trainable }
     outputs.file guiAotCache
     // Retrain when the image is relinked; without this a stale cache survives a relink.
@@ -662,8 +669,10 @@ tasks.register('prepareAppImageDir', Sync) {
     // The natives must land in the jpackage tree before the AppDir sync mirrors it
     dependsOn 'copyAotCachesToJpackageImage', 'copyJansiNative', 'copyJnaNative'
     onlyIf { !cross && OperatingSystem.current().linux }
-    // The AppRun/desktop sources and the whole AppDir (including the doLast-written root
-    // files) must be tracked, or source edits slip past up-to-date checks.
+    // The AppRun/desktop sources, version stamp, and the whole AppDir (including the
+    // doLast-written root files) must be tracked, or source/version edits slip past
+    // up-to-date checks.
+    inputs.property('version', project.version.toString())
     inputs.dir appImageSourceDir
     outputs.dir appImageDir
     from jpackageImageDir
