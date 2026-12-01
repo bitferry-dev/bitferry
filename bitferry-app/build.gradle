@@ -104,7 +104,14 @@ def platformIconPath = platformIconFile.absolutePath.replace('\\', '/')
 def cliNativeAccess = 'org.fusesource.jansi,com.sun.jna'
 def guiNativeAccess = 'javafx.graphics,org.fusesource.jansi,com.sun.jna'
 
+def toolchainHome = javaToolchains.launcherFor(java.toolchain).map { it.metadata.installationPath }
+
 jlink {
+    // Drive both jlink and jpackage from the Gradle Zulu toolchain rather than the
+    // JVM running Gradle: org.beryx.jlink's jpackage defaults to System's java.home
+    // when javaHome is unset, which leaks the build host JDK's native launcher stubs
+    // (and its newer glibc/libstdc++ requirements) into the packaged app-image.
+    javaHome = toolchainHome
     imageDir = cross ? imageBaseDir.get().asFile : runtimeImageDir
 
     // The primary launch root doubles as the jpackage main launcher: naming it 'bitferry'
