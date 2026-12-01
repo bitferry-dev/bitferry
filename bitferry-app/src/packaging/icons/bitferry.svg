@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Orbital Ring - Violet &amp; Magenta">
+  <defs>
+    <linearGradient id="grad-a" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#C084FC"/>
+      <stop offset="52%" stop-color="#9333EA"/>
+      <stop offset="100%" stop-color="#6B21A8"/>
+    </linearGradient>
+    <linearGradient id="grad-a-alt" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#9333EA"/>
+      <stop offset="100%" stop-color="#6B21A8"/>
+    </linearGradient>
+    <linearGradient id="grad-b" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F472B6"/>
+      <stop offset="52%" stop-color="#EC4899"/>
+      <stop offset="100%" stop-color="#BE185D"/>
+    </linearGradient>
+    <linearGradient id="grad-b-alt" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#EC4899"/>
+      <stop offset="100%" stop-color="#BE185D"/>
+    </linearGradient>
+
+    <filter id="soft-shadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="3" stdDeviation="2.5" flood-color="#000000" flood-opacity="0.24"/>
+    </filter>
+  </defs>
+
+  <!-- Transparent background; standalone emblem -->
+  <g filter="url(#soft-shadow)">
+    <!-- Top clockwise orbital arrow -->
+    <path d="M 59.27 108.29 A 14.50 14.50 0 0 1 31.39 100.30 A 100.50 100.50 0 0 1 172.06 37.67 L 170.52 22.76 L 194.83 73.88 L 149.91 73.76 L 159.34 63.74 A 71.50 71.50 0 0 0 59.27 108.29 Z" fill="url(#grad-a)" stroke="url(#grad-a)" stroke-width="5" stroke-linejoin="round"/>
+    <!-- Bottom clockwise orbital arrow -->
+    <path d="M 196.73 147.71 A 14.50 14.50 0 0 1 224.61 155.70 A 100.50 100.50 0 0 1 83.94 218.33 L 85.48 233.24 L 61.17 182.12 L 106.09 182.24 L 96.66 192.26 A 71.50 71.50 0 0 0 196.73 147.71 Z" fill="url(#grad-b)" stroke="url(#grad-b)" stroke-width="5" stroke-linejoin="round"/>
+
+    <!-- Central 2x2 data bit cluster -->
+    <rect x="92" y="92" width="31" height="31" rx="6.5" fill="url(#grad-a)"/>
+    <rect x="133" y="92" width="31" height="31" rx="6.5" fill="url(#grad-b)"/>
+    <rect x="92" y="133" width="31" height="31" rx="6.5" fill="url(#grad-b-alt)"/>
+    <rect x="133" y="133" width="31" height="31" rx="6.5" fill="url(#grad-a-alt)"/>
+  </g>
+</svg>
