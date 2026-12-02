@@ -70,9 +70,27 @@ public final class SystemCommandExecutor implements CommandExecutor {
           // finalization of the unreachable reader
           try (InputStreamReader reader = new InputStreamReader(process.getErrorStream(), StandardCharsets.UTF_8)) {
             char[] chunk = new char[512];
+            int offset = 0;
             int read;
-            while ((read = reader.read(chunk)) != -1) {
-              System.err.print(new String(chunk, 0, read));
+            while ((read = reader.read(chunk, offset, chunk.length - offset)) != -1) {
+              int total = offset + read;
+              int emit = total;
+              if (emit > 0 && Character.isHighSurrogate(chunk[emit - 1])) {
+                emit--;
+              }
+              if (emit > 0) {
+                System.err.print(new String(chunk, 0, emit));
+                System.err.flush();
+              }
+              if (emit < total) {
+                chunk[0] = chunk[total - 1];
+                offset = 1;
+              } else {
+                offset = 0;
+              }
+            }
+            if (offset > 0) {
+              System.err.print(new String(chunk, 0, offset));
               System.err.flush();
             }
           } catch (IOException ignored) {

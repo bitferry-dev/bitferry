@@ -35,12 +35,9 @@ public final class CliUtils {
   static java.util.function.Supplier<String> saltSource = CliUtils::readSaltFromTerminal;
 
   /// Probe whether the console encoding can carry the unicode glyphs (the direction
-  /// arrows, the status marks). The Windows consoles always can (jansi routes the
-  /// output through the wide-char console API, code-page independently); the unix
-  /// consoles and the redirected streams follow the locale-derived encoding — the
-  /// same property jansi's print streams encode with (stdout.encoding), so the
-  /// decision matches the bytes actually emitted. The redirected streams default
-  /// to UTF-8 on the modern JDKs, allowing the unicode in the log files.
+  /// arrows, the status marks). Windows consoles write UTF-16 via WriteConsoleW (see
+  /// [WindowsConsole]) and redirected Windows streams are configured to UTF-8 at CLI
+  /// startup; unix consoles and redirected streams follow stdout.encoding.
   static boolean unicodeCapable() {
     if (System.out instanceof AnsiPrintStream printStream) {
       switch (printStream.getType()) {

@@ -2,8 +2,12 @@ package org.bitferry.cli;
 
 import org.bitferry.*;
 import java.io.*;
+import java.nio.charset.*;
 import java.util.*;
 import org.fusesource.jansi.AnsiConsole;
+import org.fusesource.jansi.AnsiPrintStream;
+import org.fusesource.jansi.AnsiType;
+import org.fusesource.jansi.io.*;
 import picocli.*;
 import picocli.CommandLine.Help.*;
 
@@ -59,12 +63,10 @@ public final class Main {
 
   public static void main(String[] args) {
     // The jansi console translates the ANSI escapes and carries the unicode through
-    // the Windows console API (WriteConsoleW): this is what turns the colors and the
-    // unicode glyphs on in the Windows terminals (picocli's detection recognizes an
-    // installed jansi console). On the unix terminals it is a pass-through. It is
-    // installed before the logging configuration so that the JUL handlers bind the
-    // jansi-wrapped streams (not the raw ones they replace).
-    AnsiConsole.systemInstall();
+    // the Windows console API (WriteConsoleW): on modern Windows VirtualTerminal
+    // mode writes narrow bytes using stdout/stderr.encoding, so we force UTF-8
+    // properties and route real Win32 console handles through WriteConsoleW.
+    installConsole();
     // The unicode axis of the rendering matrix: probe once, before any output —
     // the colors ride the picocli Ansi.AUTO tty detection (the orthogonal axis)
     Symbols.unicode(CliUtils.unicodeCapable());
@@ -78,5 +80,70 @@ public final class Main {
       AnsiConsole.systemUninstall();
     }
     System.exit(exitCode);
+  }
+
+  // Jansi marks AnsiConsole.out/err deprecated in favor of out()/err(), but Picocli's
+  // Ansi.AUTO checks AnsiConsole.out == System.out and systemUninstall() uninstalls them.
+  @SuppressWarnings("deprecation")
+  private static void installConsole() {
+    boolean windows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+    long outHandle = 0L;
+    long errHandle = 0L;
+    if (windows) {
+      boolean jnaReady = false;
+      try {
+        outHandle = WindowsConsole.consoleHandle(true);
+        errHandle = WindowsConsole.consoleHandle(false);
+        jnaReady = true;
+      } catch (LinkageError ignored) {
+        // Without JNA, avoid forcing UTF-8 onto a console whose active code page is unknown.
+      }
+      if (jnaReady) {
+        System.setProperty("stdout.encoding", "UTF-8");
+        System.setProperty("stderr.encoding", "UTF-8");
+      }
+    }
+    AnsiConsole.systemInstall();
+    if (outHandle != 0L && AnsiConsole.out instanceof AnsiPrintStream ps) {
+      AnsiPrintStream wide = wrapWindowsConsole(ps, outHandle);
+      AnsiConsole.out = wide;
+      System.setOut(wide);
+    }
+    if (errHandle != 0L && AnsiConsole.err instanceof AnsiPrintStream ps) {
+      AnsiPrintStream wide = wrapWindowsConsole(ps, errHandle);
+      AnsiConsole.err = wide;
+      System.setErr(wide);
+    }
+  }
+
+  private static AnsiPrintStream wrapWindowsConsole(AnsiPrintStream ps, long handle) {
+    if (ps.getType() != AnsiType.VirtualTerminal && ps.getType() != AnsiType.Emulation) {
+      return ps;
+    }
+    OutputStream wide = WindowsConsole.openStream(handle);
+    AnsiProcessor processor = null;
+    if (ps.getType() == AnsiType.Emulation) {
+      try {
+        processor = new WindowsAnsiProcessor(wide, handle);
+      } catch (IOException ignored) {
+        // Fall back to plain output without legacy attribute emulation.
+      }
+    }
+    AnsiOutputStream aos = new AnsiOutputStream(
+      wide,
+      ps::getTerminalWidth,
+      ps.getMode(),
+      processor,
+      ps.getType(),
+      ps.getColors(),
+      StandardCharsets.UTF_8,
+      ps::install,
+      ps::uninstall,
+      ps.isResetAtUninstall());
+    try {
+      return new AnsiPrintStream(aos, true, StandardCharsets.UTF_8.name());
+    } catch (UnsupportedEncodingException e) {
+      throw new UncheckedIOException(e);
+    }
   }
 }

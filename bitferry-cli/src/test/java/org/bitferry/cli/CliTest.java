@@ -2576,4 +2576,40 @@ class CliTest {
     assertEquals(":" + vtag2 + ":r2", relocatedRestore.destination().describe());
     assertEquals("bpass", relocatedRestore.password());
   }
+
+  @Test
+  void redirectedCliPreservesUnicodePathsAndSymbols() throws Exception {
+    Path vol = tempDir.resolve("vol-\u043D\u0430\u0438\u043C\u0435\u043D\u043E\u0432\u0430\u043D\u0438\u0435");
+    Path dst = tempDir.resolve("dst-\u65E5\u672C\u8A9E");
+    Files.createDirectories(vol);
+    Files.createDirectories(dst);
+    assertEquals(0, cmd.execute("create", "volume", vol.toString()));
+    probeRoot(vol);
+    String vtag = volumeTag(managerFor(vol), vol);
+    cmd = Main.createCommandLine();
+    out = new StringWriter();
+    err = new StringWriter();
+    cmd.setOut(new PrintWriter(out));
+    cmd.setErr(new PrintWriter(err));
+    assertEquals(0, cmd.execute("create", "task", "copy", ":" + vtag + ":src", "local:" + dst),
+      () -> "stderr: " + err);
+
+    String javaExe = Path.of(System.getProperty("java.home"), "bin",
+      System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win") ? "java.exe" : "java").toString();
+    ProcessBuilder pb = new ProcessBuilder(
+      javaExe,
+      "--enable-native-access=org.fusesource.jansi,com.sun.jna",
+      "-cp", System.getProperty("java.class.path"),
+      Main.class.getName(),
+      "info"
+    );
+    pb.environment().put("BITFERRY_PATH", vol.toString());
+    pb.redirectErrorStream(true);
+    Process process = pb.start();
+    String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+    assertEquals(0, process.waitFor(), "CLI info failed: " + output);
+    assertTrue(output.contains("\u043D\u0430\u0438\u043C\u0435\u043D\u043E\u0432\u0430\u043D\u0438\u0435"), "Expected Cyrillic path in: " + output);
+    assertTrue(output.contains("\u65E5\u672C\u8A9E"), "Expected CJK path in: " + output);
+    assertTrue(output.contains("\u2192"), "Expected unicode arrow in: " + output);
+  }
 }

@@ -24,6 +24,12 @@ public class SystemCommandExecutorPassThroughTest {
     if (args.length > 0 && "exit3".equals(args[0])) {
       System.exit(3);
     }
+    if (args.length > 0 && "surrogate-boundary".equals(args[0])) {
+      String payload = "a".repeat(511) + "\uD83D\uDCE6" + "наименование";
+      System.err.write(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      System.err.flush();
+      return;
+    }
     if (args.length > 0 && "dump-env".equals(args[0])) {
       for (String name : CREDENTIAL_VARS) {
         System.out.println(name + "=" + System.getenv(name));
@@ -68,6 +74,22 @@ public class SystemCommandExecutorPassThroughTest {
       assertEquals(0, code);
       String errText = captured.toString(java.nio.charset.StandardCharsets.UTF_8);
       assertTrue(errText.contains("наименование файла"), "Expected text not in captured: [" + errText + "]");
+    } finally {
+      System.setErr(originalErr);
+    }
+  }
+
+  @Test
+  void stderrPumpPreservesSurrogatePairAcross512CharChunkBoundary() throws Exception {
+    PrintStream originalErr = System.err;
+    ByteArrayOutputStream captured = new ByteArrayOutputStream();
+    System.setErr(new PrintStream(captured, true, java.nio.charset.StandardCharsets.UTF_8));
+    try {
+      List<String> command = javaCommand("surrogate-boundary");
+      int code = SystemCommandExecutor.INSTANCE.execute(command, null, null, null, true);
+      assertEquals(0, code);
+      String errText = captured.toString(java.nio.charset.StandardCharsets.UTF_8);
+      assertEquals("a".repeat(511) + "\uD83D\uDCE6" + "наименование", errText);
     } finally {
       System.setErr(originalErr);
     }
