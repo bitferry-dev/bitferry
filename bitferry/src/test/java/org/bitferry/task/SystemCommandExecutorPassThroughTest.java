@@ -12,9 +12,34 @@ import static org.junit.jupiter.api.Assertions.*;
 /// code and the stdout pass-through behave exactly like the plain child process.
 public class SystemCommandExecutorPassThroughTest {
 
-  public static void main(String[] args) throws IOException {
+  private static final List<String> CREDENTIAL_VARS = List.of(
+    "RCLONE_CRYPT_PASSWORD",
+    "RCLONE_CRYPT_PASSWORD2",
+    "RESTIC_PASSWORD",
+    "RESTIC_PASSWORD_COMMAND",
+    "RESTIC_PASSWORD_FILE"
+  );
+
+  public static void main(String[] args) throws Exception {
     if (args.length > 0 && "exit3".equals(args[0])) {
       System.exit(3);
+    }
+    if (args.length > 0 && "dump-env".equals(args[0])) {
+      for (String name : CREDENTIAL_VARS) {
+        System.out.println(name + "=" + System.getenv(name));
+      }
+      return;
+    }
+    if (args.length > 0 && "relay-env".equals(args[0])) {
+      Map<String, String> env = new LinkedHashMap<>();
+      for (int i = 1; i + 1 < args.length; i += 2) {
+        env.put(args[i], args[i + 1]);
+      }
+      List<String> lines = new ArrayList<>();
+      int code = SystemCommandExecutor.INSTANCE.execute(javaCommand("dump-env"), null, env, lines::add);
+      if (code != 0) System.exit(code);
+      lines.forEach(System.out::println);
+      return;
     }
     System.err.write("наименование файла".getBytes(java.nio.charset.StandardCharsets.UTF_8));
     System.err.flush();
@@ -53,6 +78,55 @@ public class SystemCommandExecutorPassThroughTest {
     List<String> failing = javaCommand("exit3");
     assertEquals(3, SystemCommandExecutor.INSTANCE.execute(failing, null, null, null, true));
     assertEquals(3, SystemCommandExecutor.INSTANCE.execute(failing, null, null, null, false));
+  }
+
+  @Test
+  void inheritedCredentialVariablesAreSanitizedInChildEnvironment() throws Exception {
+    // Omitting RCLONE_CRYPT_PASSWORD2 (e.g. a crypt task with no secondary password) must not
+    // leak an ambient value from the parent environment.
+    Map<String, String> primaryOnly = runWithAmbientCredentials("RCLONE_CRYPT_PASSWORD", "task-pass");
+    assertEquals("task-pass", primaryOnly.get("RCLONE_CRYPT_PASSWORD"));
+    assertEquals("null", primaryOnly.get("RCLONE_CRYPT_PASSWORD2"));
+    assertEquals("null", primaryOnly.get("RESTIC_PASSWORD"));
+    assertEquals("null", primaryOnly.get("RESTIC_PASSWORD_COMMAND"));
+    assertEquals("null", primaryOnly.get("RESTIC_PASSWORD_FILE"));
+
+    // No task credentials at all: every inherited credential variable is removed.
+    Map<String, String> none = runWithAmbientCredentials();
+    for (String name : CREDENTIAL_VARS) {
+      assertEquals("null", none.get(name), name + " must be removed");
+    }
+
+    // Explicit task credentials override ambient ones while restic external sources remain stripped.
+    Map<String, String> explicit = runWithAmbientCredentials(
+      "RCLONE_CRYPT_PASSWORD", "task-pass",
+      "RCLONE_CRYPT_PASSWORD2", "task-salt",
+      "RESTIC_PASSWORD", "task-restic");
+    assertEquals("task-pass", explicit.get("RCLONE_CRYPT_PASSWORD"));
+    assertEquals("task-salt", explicit.get("RCLONE_CRYPT_PASSWORD2"));
+    assertEquals("task-restic", explicit.get("RESTIC_PASSWORD"));
+    assertEquals("null", explicit.get("RESTIC_PASSWORD_COMMAND"));
+    assertEquals("null", explicit.get("RESTIC_PASSWORD_FILE"));
+  }
+
+  private static Map<String, String> runWithAmbientCredentials(String... taskEnvPairs) throws Exception {
+    List<String> relayArgs = new ArrayList<>();
+    relayArgs.add("relay-env");
+    relayArgs.addAll(Arrays.asList(taskEnvPairs));
+    ProcessBuilder pb = new ProcessBuilder(javaCommand(relayArgs.toArray(String[]::new)));
+    pb.redirectErrorStream(true);
+    for (String name : CREDENTIAL_VARS) {
+      pb.environment().put(name, "ambient-" + name);
+    }
+    Process process = pb.start();
+    String output = new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+    assertEquals(0, process.waitFor(), "relay-env failed: " + output);
+    Map<String, String> observed = new LinkedHashMap<>();
+    for (String line : output.lines().toList()) {
+      int eq = line.indexOf('=');
+      if (eq > 0) observed.put(line.substring(0, eq), line.substring(eq + 1));
+    }
+    return observed;
   }
 }
 

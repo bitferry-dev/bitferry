@@ -36,19 +36,21 @@ public final class SystemCommandExecutor implements CommandExecutor {
     if (workingDirectory != null) {
       builder.directory(workingDirectory.toFile());
     }
+    // Remove parent-inherited credential variables before applying task-specific values:
+    // stray shell exports must neither override task credentials (restic prioritizes
+    // command > file > plain env) nor leak through when a task omits an optional secret
+    // (such as RCLONE_CRYPT_PASSWORD2 when no secondary password is configured).
+    // The backends' credentials always travel through the task environment here, so the
+    // removal is safe for every spawned child.
+    Map<String, String> childEnv = builder.environment();
+    childEnv.remove("RESTIC_PASSWORD");
+    childEnv.remove("RCLONE_CRYPT_PASSWORD");
+    childEnv.remove("RCLONE_CRYPT_PASSWORD2");
     if (environment != null && !environment.isEmpty()) {
-      builder.environment().putAll(environment);
+      childEnv.putAll(environment);
     }
-    // The parent-inherited password sources must not override the task's own
-    // RESTIC_PASSWORD (restic resolves command > file > plain env): a stray shell
-    // export would silently steer the password verification and the key rotation
-    // against a foreign credential. The backends' credentials always travel through
-    // the task environment here, so the removal is safe for every spawned child.
-    builder.environment().remove("RESTIC_PASSWORD_COMMAND");
-    builder.environment().remove("RESTIC_PASSWORD_FILE");
-    if (environment == null || !environment.containsKey("RESTIC_PASSWORD")) {
-      builder.environment().remove("RESTIC_PASSWORD");
-    }
+    childEnv.remove("RESTIC_PASSWORD_COMMAND");
+    childEnv.remove("RESTIC_PASSWORD_FILE");
 
     if (output == null) {
       if (pumpStderr) {
