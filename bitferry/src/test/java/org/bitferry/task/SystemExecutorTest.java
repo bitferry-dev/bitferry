@@ -999,33 +999,6 @@ class SystemExecutorTest {
   }
 
   @Test
-  void legacyRepoStateMigratesUponFirstRun() throws IOException {
-    RecordingCommandExecutor recorder = new RecordingCommandExecutor();
-    SystemExecutor executor = new SystemExecutor(recorder);
-
-    Backup a = sharedRepoTask(null, "@default", "@default");
-    Backup b = sharedRepoTask("other", "@default", "@default");
-
-    // The pre-envelope single entry under the pre-rename plain name: both tasks share
-    // a fresh baseline (no service due)
-    Path repoDir = Path.of(destination().processOpts());
-    Files.createDirectories(repoDir);
-    String legacyJson = """
-      {"backup": null, "maintenance": "%s", "backups_since_maintenance": 0}""".formatted(Instant.now());
-    Files.writeString(repoDir.resolve(ResticRepositoryState.LEGACY_FILENAME), legacyJson);
-
-    assertEquals(Task.Outcome.SUCCESS, executor.run(a, null));
-
-    // The envelope file replaced the legacy one; both tasks seeded from the baseline
-    assertTrue(Files.isRegularFile(repoDir.resolve(ResticRepositoryState.FILENAME)));
-    assertFalse(Files.isRegularFile(repoDir.resolve(ResticRepositoryState.LEGACY_FILENAME)));
-    ResticRepositoryState state = ResticRepositoryState.load(repoDir);
-    assertNotNull(state.entry(a.tag()).maintenance());
-    assertNotNull(state.entry(b.tag()).maintenance());
-    assertEquals(1, state.entry(a.tag()).backups());
-  }
-
-  @Test
   void passwordRotationWarnsAboutInvisibleCoRepositoryTasks() throws IOException {
     RecordingCommandExecutor recorder = new RecordingCommandExecutor();
     new SystemExecutor(recorder);

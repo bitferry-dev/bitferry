@@ -501,11 +501,11 @@ final class ResticExecutor {
 
   private void wipeRepository(Path repo) {
     List<String> failures = new ArrayList<>();
-    // The maintenance state files travel with the wipe too: the stale cadence
+    // The maintenance state file travels with the wipe too: the stale cadence
     // entries over the freshly recreated repository would trigger an immediate
     // spurious service
     for (String sub : List.of("config", "data", "index", "keys", "locks", "snapshots",
-      ResticRepositoryState.FILENAME, ResticRepositoryState.LEGACY_FILENAME)) {
+      ResticRepositoryState.FILENAME)) {
       Path subDir = repo.resolve(sub);
       if (Files.exists(subDir)) {
         try (Stream<Path> stream = Files.walk(subDir)) {
@@ -697,9 +697,7 @@ final class ResticExecutor {
     Path repoDir = Path.of(repo);
     Path cwd = Path.of(backup.source().processOpts());
 
-    // Normalize the repository state upon the first touch: the legacy single-entry
-    // shape (and the legacy file name) migrates into the per-task entries of the
-    // co-repository tasks
+    // Ensure every co-repository task has an entry in the repository state upon the first touch
     List<Backup> coRepo = coRepoTasks(backup);
     ResticRepositoryState state = ResticRepositoryState.load(repoDir);
     if (!manager.simulate && state.normalize(coRepo.stream().map(Task::tag).toList())) {
@@ -762,8 +760,7 @@ final class ResticExecutor {
     List<Backup> coRepo = coRepoTasks(backup);
     List<String> tags = coRepo.stream().map(Task::tag).toList();
 
-    // Normalize the repository state upon the first touch: the legacy single-entry
-    // shape (and the legacy file name) migrates into the per-task entries
+    // Ensure every co-repository task has an entry in the repository state upon the first touch
     Path repoDir = Path.of(repo);
     ResticRepositoryState state = ResticRepositoryState.load(repoDir);
     if (!manager.simulate && state.normalize(tags)) {

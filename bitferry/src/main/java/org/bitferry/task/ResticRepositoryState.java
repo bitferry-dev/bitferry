@@ -18,15 +18,9 @@ import java.util.*;
 /// policies of the tasks that did not happen to trigger the service). The entries
 /// of the tags unknown to the current manager session are preserved untouched:
 /// another host or session may own them.
-///
-/// The legacy shapes are read and migrated: the pre-envelope single-entry file
-/// (and the pre-rename plain `bitferry.json` name) is adopted upon loading, and
-/// [ResticRepositoryState#normalize] seeds the per-task entries from it upon the
-/// first executor touch.
 public final class ResticRepositoryState {
 
   public static final String FILENAME = ".bitferry.json";
-  public static final String LEGACY_FILENAME = "bitferry.json";
   private static final System.Logger LOG = System.getLogger(ResticRepositoryState.class.getName());
 
   /// The per-task maintenance entry: the last backup/service instants and the
@@ -40,7 +34,6 @@ public final class ResticRepositoryState {
     private Instant maintenance;
 
     @JsonProperty("backups_since_maintenance")
-    @JsonAlias("backups")
     private int backups;
 
     public Entry() {}
@@ -49,7 +42,7 @@ public final class ResticRepositoryState {
     public Entry(
       @JsonProperty("backup") Instant backup,
       @JsonProperty("maintenance") Instant maintenance,
-      @JsonProperty("backups_since_maintenance") @JsonAlias("backups") int backups
+      @JsonProperty("backups_since_maintenance") int backups
     ) {
       this.backup = backup;
       this.maintenance = maintenance;
@@ -67,14 +60,9 @@ public final class ResticRepositoryState {
     public int backups() {
       return backups;
     }
-
-    Entry copy() {
-      return new Entry(backup, maintenance, backups);
-    }
   }
 
-  // The per-task entries keyed by the task tag. The legacy single entry travels
-  // separately (never serialized) until the normalization seeds it into the tasks.
+  // The per-task entries keyed by the task tag.
   // The nulls are skipped on the read: a hand-edited "tasks": null must not defeat
   // the initializer (the nulled map would NPE every subsequent operation).
   @JsonProperty("tasks")
@@ -83,9 +71,6 @@ public final class ResticRepositoryState {
 
   @JsonIgnore
   private boolean corruptOrMissing;
-
-  @JsonIgnore
-  private Entry legacy;
 
   public ResticRepositoryState() {}
 
@@ -100,13 +85,9 @@ public final class ResticRepositoryState {
     return corruptOrMissing;
   }
 
-  /// The task's entry for the read-only consumers: the own entry, falling back to
-  /// the legacy single entry (the pre-envelope baseline shared by every task), else
-  /// a fresh one.
+  /// The task's entry for the read-only consumers: the own entry, else a fresh one.
   public Entry entry(String tag) {
-    Entry own = tasks.get(tag);
-    if (own != null) return own;
-    return legacy != null ? legacy : new Entry();
+    return tasks.getOrDefault(tag, new Entry());
   }
 
   /// Whether service is due for the given task per its entry and cadence. The
@@ -119,14 +100,9 @@ public final class ResticRepositoryState {
     return cadence.isDue(entry.maintenance, entry.backups);
   }
 
-  /// Record a completed backup run of the given task in its own entry (seeded from
-  /// the legacy single entry when the task has none yet).
+  /// Record a completed backup run of the given task in its own entry.
   public void recordBackup(String tag) {
-    Entry entry = tasks.get(tag);
-    if (entry == null) {
-      entry = legacy != null ? legacy.copy() : new Entry();
-      tasks.put(tag, entry);
-    }
+    Entry entry = tasks.computeIfAbsent(tag, ignored -> new Entry());
     entry.backup = Instant.now();
     entry.backups++;
   }
@@ -136,30 +112,21 @@ public final class ResticRepositoryState {
   /// policy has been applied).
   public void recordServe(Collection<String> tags) {
     for (String tag : tags) {
-      Entry entry = tasks.get(tag);
-      if (entry == null) {
-        entry = legacy != null ? legacy.copy() : new Entry();
-        tasks.put(tag, entry);
-      }
+      Entry entry = tasks.computeIfAbsent(tag, ignored -> new Entry());
       entry.maintenance = Instant.now();
       entry.backups = 0;
     }
   }
 
-  /// Migrate the legacy single-entry state into the per-task entries: every listed
-  /// task gets its own entry seeded from the legacy baseline, and the legacy entry
-  /// is dropped. Return true when the state changed (the caller persists it).
+  /// Ensure every listed task has an entry in the per-task state map.
+  /// Return true when the state changed (the caller persists it).
   public boolean normalize(Collection<String> tags) {
     boolean changed = false;
     for (String tag : tags) {
       if (!tasks.containsKey(tag)) {
-        tasks.put(tag, legacy != null ? legacy.copy() : new Entry());
+        tasks.put(tag, new Entry());
         changed = true;
       }
-    }
-    if (legacy != null) {
-      legacy = null;
-      changed = true;
     }
     return changed;
   }
@@ -183,51 +150,37 @@ public final class ResticRepositoryState {
     return new ArrayList<>(tasks.keySet());
   }
 
-  /// Load repository state from `<repoDir>/.bitferry.json` (or the legacy plain
-  /// `bitferry.json`). If missing or corrupt, logs a warning and returns an
-  /// uninitialized state that triggers service.
+  /// Load repository state from `<repoDir>/.bitferry.json`. If missing or corrupt,
+  /// logs a warning and returns an uninitialized state that triggers service.
   public static ResticRepositoryState load(Path repoDir) {
     if (repoDir == null) {
       return new ResticRepositoryState(null, true);
     }
     Path file = repoDir.resolve(FILENAME);
     if (!Files.isRegularFile(file)) {
-      file = repoDir.resolve(LEGACY_FILENAME); // The pre-rename plain name
-    }
-    if (!Files.isRegularFile(file)) {
       return new ResticRepositoryState(null, true);
     }
     try {
-      final Path path = file;
       byte[] bytes = Files.readAllBytes(file);
       if (bytes.length == 0) {
-        LOG.log(Level.WARNING, () -> "Empty repository state file in " + path + ", will trigger service");
+        LOG.log(Level.WARNING, () -> "Empty repository state file in " + file + ", will trigger service");
         return new ResticRepositoryState(null, true);
       }
       var node = Storage.mapper().readTree(bytes);
-      ResticRepositoryState state;
-      if (node.has("tasks")) { // The per-task envelope shape
-        state = Storage.mapper().readerFor(ResticRepositoryState.class).readValue(node);
-      } else if (node.has("backup") || node.has("maintenance") || node.has("backups_since_maintenance") || node.has("backups")) {
-        // The legacy single-entry shape: the shared baseline of every task until
-        // the normalization splits it
-        state = new ResticRepositoryState(null, false);
-        state.legacy = Storage.mapper().readerFor(Entry.class).readValue(node);
-      } else {
-        LOG.log(Level.WARNING, () -> "Unrecognized repository state file in " + path + ", will trigger service");
+      if (!node.has("tasks")) {
+        LOG.log(Level.WARNING, () -> "Unrecognized repository state file in " + file + ", will trigger service");
         return new ResticRepositoryState(null, true);
       }
+      ResticRepositoryState state = Storage.mapper().readerFor(ResticRepositoryState.class).readValue(node);
       state.corruptOrMissing = false;
       return state;
     } catch (Exception e) {
-      final Path path = file;
-      LOG.log(Level.WARNING, () -> "Corrupted repository state file in " + path + " (" + e.getMessage() + "), will trigger service");
+      LOG.log(Level.WARNING, () -> "Corrupted repository state file in " + file + " (" + e.getMessage() + "), will trigger service");
       return new ResticRepositoryState(null, true);
     }
   }
 
-  /// Persist the repository state to `<repoDir>/.bitferry.json`, replacing the
-  /// legacy plain-named file when present (the envelope format supersedes it).
+  /// Persist the repository state to `<repoDir>/.bitferry.json`.
   public void save(Path repoDir) {
     if (repoDir == null) return;
     Path file = repoDir.resolve(FILENAME);
@@ -235,8 +188,6 @@ public final class ResticRepositoryState {
       String json = Storage.toJson(this);
       Storage.writeText(file, json);
       this.corruptOrMissing = false;
-      Path legacyFile = repoDir.resolve(LEGACY_FILENAME);
-      Files.deleteIfExists(legacyFile);
     } catch (IOException e) {
       LOG.log(Level.WARNING, () -> "Failed to save repository state file " + file + ": " + e.getMessage());
     }

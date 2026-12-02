@@ -51,6 +51,21 @@ class ResticRepositoryStateTest {
     ResticRepositoryState emptyState = ResticRepositoryState.load(tempDir);
     assertTrue(emptyState.isCorruptOrMissing());
     assertTrue(emptyState.isDue("task-a", CADENCE));
+
+    // Flat single-entry shape (without "tasks" envelope) is unrecognized
+    Files.writeString(stateFile, """
+      {"backup": "2026-01-01T00:00:00Z", "maintenance": "%s", "backups_since_maintenance": 3}""".formatted(Instant.now()));
+    ResticRepositoryState flatState = ResticRepositoryState.load(tempDir);
+    assertTrue(flatState.isCorruptOrMissing());
+    assertTrue(flatState.isDue("task-a", CADENCE));
+
+    // Plain bitferry.json is not consulted when .bitferry.json is absent
+    Files.deleteIfExists(stateFile);
+    Files.writeString(tempDir.resolve("bitferry.json"), """
+      {"tasks": {"task-a": {"maintenance": "%s", "backups_since_maintenance": 0}}}""".formatted(Instant.now()));
+    ResticRepositoryState plainNameState = ResticRepositoryState.load(tempDir);
+    assertTrue(plainNameState.isCorruptOrMissing());
+    assertTrue(plainNameState.isDue("task-a", CADENCE));
   }
 
   @Test
@@ -124,55 +139,6 @@ class ResticRepositoryStateTest {
     // repository yet (the initial-service-pending semantics driving the anti-starvation
     // service after a new task attaches)
     assertTrue(loaded.isDue("task-c", CADENCE));
-  }
-
-  @Test
-  void legacyFlatFileIsAdoptedAsSharedBaseline() throws IOException {
-    // The pre-envelope shape: one flat entry shared by every task (the recent
-    // maintenance keeps both below the 7-day duration threshold)
-    String legacyJson = """
-      {
-        "backup": "2026-01-01T00:00:00Z",
-        "maintenance": "%s",
-        "backups_since_maintenance": 3
-      }""".formatted(Instant.now());
-    Files.writeString(tempDir.resolve(ResticRepositoryState.FILENAME), legacyJson);
-
-    ResticRepositoryState state = ResticRepositoryState.load(tempDir);
-    assertFalse(state.isCorruptOrMissing());
-    assertEquals(3, state.entry("task-a").backups());
-    assertEquals(3, state.entry("task-b").backups(), "the legacy entry is the shared baseline");
-    assertFalse(state.isDue("task-a", CADENCE), "3 backups is below the threshold and the maintenance is recent");
-  }
-
-  @Test
-  void legacyPlainNameIsAdoptedAndReplaced() throws IOException {
-    // The pre-rename plain name
-    String legacyJson = """
-      {
-        "backup": "2026-01-01T00:00:00Z",
-        "maintenance": "2026-11-01T00:00:00Z",
-        "backups_since_maintenance": 3
-      }""";
-    Files.writeString(tempDir.resolve(ResticRepositoryState.LEGACY_FILENAME), legacyJson);
-
-    ResticRepositoryState state = ResticRepositoryState.load(tempDir);
-    assertFalse(state.isCorruptOrMissing());
-    assertEquals(3, state.entry("task-a").backups());
-
-    // The normalization seeds the per-task entries from the legacy baseline
-    assertTrue(state.normalize(List.of("task-a", "task-b")));
-    state.recordBackup("task-a");
-    state.save(tempDir);
-
-    // The envelope file replaced the legacy plain name
-    assertTrue(Files.isRegularFile(tempDir.resolve(ResticRepositoryState.FILENAME)));
-    assertFalse(Files.isRegularFile(tempDir.resolve(ResticRepositoryState.LEGACY_FILENAME)));
-
-    ResticRepositoryState loaded = ResticRepositoryState.load(tempDir);
-    assertEquals(4, loaded.entry("task-a").backups(), "task-a seeded from the legacy counter, then incremented");
-    assertEquals(3, loaded.entry("task-b").backups(), "task-b seeded from the legacy counter");
-    assertEquals(Instant.parse("2026-11-01T00:00:00Z"), loaded.entry("task-a").maintenance());
   }
 
   @Test

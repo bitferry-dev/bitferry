@@ -53,10 +53,6 @@ public class Equalize extends Rclone {
     }
   }
 
-  /// Silently accept any legacy resynced property during JSON deserialization without persisting it.
-  @JsonProperty("resynced")
-  public void setLegacyResynced(Boolean legacy) {}
-
   /// Resolve the endpoint hosting the bisync workdir: for encrypted tasks, the unencrypted
   /// endpoint is strictly required to avoid leaking plaintext filenames; for unencrypted
   /// tasks, preference is given to a local (host) endpoint to keep I/O fast and isolated

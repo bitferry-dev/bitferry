@@ -171,8 +171,7 @@ public final class TaskBreakdown {
       try {
         repoDir = Path.of(backup.destination().processOpts());
         state = ResticRepositoryState.load(repoDir);
-        stateFileExists = Files.isRegularFile(repoDir.resolve(ResticRepositoryState.FILENAME))
-          || Files.isRegularFile(repoDir.resolve(ResticRepositoryState.LEGACY_FILENAME));
+        stateFileExists = Files.isRegularFile(repoDir.resolve(ResticRepositoryState.FILENAME));
       } catch (Exception e) {
         // The load failure is reported verbatim: collapsing it into the
         // volume-missing status would misdirect the diagnosis
