@@ -30,7 +30,8 @@ MANAGED_DIR="$DATA_HOME/bitferry"
 MANAGED_APPIMAGE="$MANAGED_DIR/bitferry.AppImage"
 BIN_LINK="$HOME/.local/bin/bitferry"
 DESKTOP_ENTRY="$DATA_HOME/applications/bitferry.desktop"
-ICON_FILE="$DATA_HOME/icons/hicolor/256x256/apps/bitferry.png"
+ICON_BASE="$DATA_HOME/icons/hicolor"
+ICON_SIZES="16 24 32 48 64 128 256"
 
 install_usage() {
     cat <<EOF
@@ -40,7 +41,7 @@ Installs bitferry for the current user (no root):
   $MANAGED_APPIMAGE - managed copy of this AppImage
   $BIN_LINK - CLI on PATH (symlink to the copy)
   $DESKTOP_ENTRY - menu entry launching the GUI
-  $ICON_FILE - application icon
+  $ICON_BASE/<size>x<size>/apps/bitferry.png - application icons (16..256)
 Re-run install from a newer AppImage to upgrade; uninstall removes everything.
 EOF
 }
@@ -50,7 +51,7 @@ uninstall_usage() {
 usage: $(basename "${BITFERRY_APPIMAGE:-$0}") uninstall
 
 Removes the per-user installation: the managed AppImage copy, the PATH symlink,
-the menu entry and the icon. The AppImage file itself is not touched.
+the menu entry and the icons. The AppImage file itself is not touched.
 EOF
 }
 
@@ -67,8 +68,7 @@ install() {
         return 1
     fi
 
-    mkdir -p "$MANAGED_DIR" "$HOME/.local/bin" \
-             "$(dirname "$DESKTOP_ENTRY")" "$(dirname "$ICON_FILE")"
+    mkdir -p "$MANAGED_DIR" "$HOME/.local/bin" "$(dirname "$DESKTOP_ENTRY")"
 
     cp -f "$BITFERRY_APPIMAGE" "$MANAGED_APPIMAGE"
     chmod 755 "$MANAGED_APPIMAGE"
@@ -85,8 +85,18 @@ install() {
         *) echo "note:        $HOME/.local/bin is not on PATH; add it to your shell profile to use 'bitferry'" >&2 ;;
     esac
 
-    cp -f "$APPDIR/bitferry.png" "$ICON_FILE"
-    echo "icon:        $ICON_FILE"
+    for size in $ICON_SIZES; do
+        src="$APPDIR/usr/share/icons/hicolor/${size}x${size}/apps/bitferry.png"
+        if [ ! -f "$src" ] && [ "$size" = "256" ]; then
+            src="$APPDIR/bitferry.png"
+        fi
+        if [ -f "$src" ]; then
+            dest="$ICON_BASE/${size}x${size}/apps/bitferry.png"
+            mkdir -p "$(dirname "$dest")"
+            cp -f "$src" "$dest"
+            echo "icon:        $dest"
+        fi
+    done
 
     # The packaged entry is the metadata source; only Exec changes - the menu must launch
     # the managed copy, not whichever file the user ran install from.
@@ -98,6 +108,9 @@ install() {
 
     if command -v update-desktop-database >/dev/null 2>&1; then
         update-desktop-database "$(dirname "$DESKTOP_ENTRY")" >/dev/null 2>&1 || true
+    fi
+    if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+        gtk-update-icon-cache -f -t "$ICON_BASE" >/dev/null 2>&1 || true
     fi
     echo "Done. Try 'bitferry --version', or find Bitferry in the application menu."
 }
@@ -114,7 +127,14 @@ uninstall() {
             echo "kept:        $BIN_LINK does not point at $MANAGED_APPIMAGE - left untouched" >&2
         fi
     fi
-    for stale in "$DESKTOP_ENTRY" "$ICON_FILE" "$MANAGED_APPIMAGE"; do
+    for size in $ICON_SIZES; do
+        icon="$ICON_BASE/${size}x${size}/apps/bitferry.png"
+        if [ -e "$icon" ]; then
+            rm "$icon"
+            echo "removed:     $icon"
+        fi
+    done
+    for stale in "$DESKTOP_ENTRY" "$MANAGED_APPIMAGE"; do
         if [ -e "$stale" ]; then
             rm "$stale"
             echo "removed:     $stale"
@@ -123,6 +143,9 @@ uninstall() {
     rmdir "$MANAGED_DIR" 2>/dev/null || true
     if command -v update-desktop-database >/dev/null 2>&1; then
         update-desktop-database "$(dirname "$DESKTOP_ENTRY")" >/dev/null 2>&1 || true
+    fi
+    if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+        gtk-update-icon-cache -f -t "$ICON_BASE" >/dev/null 2>&1 || true
     fi
     echo "Done."
 }

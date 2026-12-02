@@ -669,6 +669,8 @@ def appImageToolFile = new File(appImageCacheDir, "appimagetool-${appImageArch}.
 def appImageRuntimeFile = new File(appImageCacheDir, "runtime-${appImageArch}")
 
 def appImageSourceDir = file('src/packaging/appimage')
+def guiIconsDir = project(':bitferry-gui').file('src/main/resources/org/bitferry/gui/icons')
+def appImageIconSizes = [16, 24, 32, 48, 64, 128, 256]
 def appImageDir = layout.buildDirectory.dir('appimage').get().dir('AppDir').asFile
 def appImageFile = layout.buildDirectory.dir('installer')
         .get().file("bitferry-${project.version}-${platformName}.AppImage").asFile
@@ -689,7 +691,7 @@ tasks.register('fetchAppImageTool') {
 
 tasks.register('prepareAppImageDir', Sync) {
     group = 'bitferry'
-    description = 'Assembles the AppImage AppDir (payload, AppRun, desktop entry, icon) from the jpackage app-image.'
+    description = 'Assembles the AppImage AppDir (payload, AppRun, desktop entry, icons) from the jpackage app-image.'
     // The natives must land in the jpackage tree before the AppDir sync mirrors it
     dependsOn 'copyAotCachesToJpackageImage', 'copyJansiNative', 'copyJnaNative'
     onlyIf { !cross && OperatingSystem.current().linux }
@@ -699,12 +701,16 @@ tasks.register('prepareAppImageDir', Sync) {
     inputs.property('version', project.version.toString())
     inputs.dir appImageSourceDir
     inputs.file new File(packagingIconsDir, 'bitferry.png')
+    inputs.files appImageIconSizes.collect { new File(guiIconsDir, "bitferry-${it}.png") }
     outputs.dir appImageDir
     from jpackageImageDir
     into new File(appImageDir, 'usr/app')
     // jpackage marks runtime legal notices read-only; a re-sync cannot overwrite them in
     // place, so lay the payload down fresh instead.
-    doFirst { project.delete(new File(appImageDir, 'usr/app')) }
+    doFirst {
+        project.delete(new File(appImageDir, 'usr/app'))
+        project.delete(new File(appImageDir, 'usr/share/icons'))
+    }
     doLast {
         // Static AppRun and desktop entry: AppRun dispatches -g/--gui to the GUI launcher
         // and everything else to the CLI; Exec=bitferry --gui makes menu launches (after
@@ -726,6 +732,15 @@ tasks.register('prepareAppImageDir', Sync) {
         java.nio.file.Files.copy(new File(packagingIconsDir, 'bitferry.png').toPath(),
                 new File(appImageDir, 'bitferry.png').toPath(),
                 java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+
+        // Multi-resolution hicolor icons bundled for AppRun install and freedesktop launchers.
+        appImageIconSizes.each { size ->
+            def destIcon = new File(appImageDir, "usr/share/icons/hicolor/${size}x${size}/apps/bitferry.png")
+            destIcon.parentFile.mkdirs()
+            java.nio.file.Files.copy(new File(guiIconsDir, "bitferry-${size}.png").toPath(),
+                    destIcon.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
 
         // AppImage convention: a .DirIcon symlink to the icon for thumbnailers/menu entries.
         def dirIcon = new File(appImageDir, '.DirIcon')

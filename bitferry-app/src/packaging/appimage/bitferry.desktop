@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Bitferry
-Comment=Backup frontend driving rclone and restic
+Comment=File synchronization/backup automation tool
 Exec=bitferry --gui
 Icon=bitferry
 Categories=Utility;Archiving;
