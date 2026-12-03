@@ -31,8 +31,8 @@ subprojects {
 
             toolchain {
                 languageVersion = JavaLanguageVersion.of(javaMajor)
-                // Zulu builds are used for compiling, running, jlink and jpackage
-                vendor = JvmVendorSpec.AZUL
+                // Temurin builds are used for compiling, running, jlink and jpackage
+                vendor = JvmVendorSpec.ADOPTIUM
             }
         }
     }

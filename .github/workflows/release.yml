@@ -17,7 +17,7 @@ permissions:
 jobs:
   prepare:
     name: Resolve release version and notes
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.ver.outputs.version }}
     steps:
@@ -71,16 +71,16 @@ jobs:
       matrix:
         include:
           - target: linux-x64
-            os: ubuntu-latest
+            os: ubuntu-24.04
             upload_bundle: true
-          - target: linux-aarch64
+          - target: linux-arm64
             os: ubuntu-24.04-arm
             upload_bundle: false
           - target: windows-x64
-            os: windows-latest
+            os: windows-2022
             upload_bundle: false
-          - target: macos-aarch64
-            os: macos-latest
+          - target: macos-arm64
+            os: macos-15
             upload_bundle: false
 
     steps:
@@ -129,7 +129,7 @@ jobs:
   publish:
     name: Publish release
     needs: [prepare, package]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
