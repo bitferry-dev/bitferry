@@ -12,8 +12,8 @@ appimage="${2:-}"
 for rel in \
   "bin/bitferry" \
   "bin/bitferry-gui" \
-  "lib/aot/cli.aot" \
-  "lib/aot/gui.aot" \
+  "lib/bitferry-cli.aot" \
+  "lib/bitferry-gui.aot" \
   "lib/libjnidispatch.so" \
   "lib/runtime/lib/libjansi.so" \
   "bin/rclone" \
@@ -33,7 +33,7 @@ check_cfg() {
     exit 1
   fi
   for opt in \
-    "java-options=-XX:AOTCache=\$APPDIR/../../lib/aot/$aot_name" \
+    "java-options=-XX:AOTCache=\$APPDIR/../../lib/$aot_name" \
     "java-options=-Djna.boot.library.path=\$APPDIR/../../lib" \
     "java-options=-Dbitferry.rclone=\$APPDIR/../../bin/rclone" \
     "java-options=-Dbitferry.restic=\$APPDIR/../../bin/restic"; do
@@ -44,8 +44,8 @@ check_cfg() {
   done
 }
 
-check_cfg "bitferry.cfg" "cli.aot"
-check_cfg "bitferry-gui.cfg" "gui.aot"
+check_cfg "bitferry.cfg" "bitferry-cli.aot"
+check_cfg "bitferry-gui.cfg" "bitferry-gui.aot"
 
 "$image/bin/rclone" version
 "$image/bin/restic" version

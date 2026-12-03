@@ -10,8 +10,8 @@ $image = (Resolve-Path $ImageDir).Path
 foreach ($relativePath in @(
     'bitferry.exe',
     'bitferry-gui.exe',
-    'lib\aot\cli.aot',
-    'lib\aot\gui.aot',
+    'lib\bitferry-cli.aot',
+    'lib\bitferry-gui.aot',
     'lib\jnidispatch.dll',
     'runtime\bin\jansi.dll',
     'bin\rclone.exe',
@@ -24,13 +24,13 @@ foreach ($relativePath in @(
 
 $expectedOptions = @{
     'bitferry.cfg' = @(
-        'java-options=-XX:AOTCache=$APPDIR/../lib/aot/cli.aot',
+        'java-options=-XX:AOTCache=$APPDIR/../lib/bitferry-cli.aot',
         'java-options=-Djna.boot.library.path=$APPDIR/../lib',
         'java-options=-Dbitferry.rclone=$APPDIR/../bin/rclone.exe',
         'java-options=-Dbitferry.restic=$APPDIR/../bin/restic.exe'
     )
     'bitferry-gui.cfg' = @(
-        'java-options=-XX:AOTCache=$APPDIR/../lib/aot/gui.aot',
+        'java-options=-XX:AOTCache=$APPDIR/../lib/bitferry-gui.aot',
         'java-options=-Djna.boot.library.path=$APPDIR/../lib',
         'java-options=-Dbitferry.rclone=$APPDIR/../bin/rclone.exe',
         'java-options=-Dbitferry.restic=$APPDIR/../bin/restic.exe'

@@ -44,7 +44,7 @@ def imageBaseDir = layout.buildDirectory.dir('image')
 def runtimeImageDir = imageBaseDir.get().dir("bitferry-${platformName}").asFile
 
 def javaBin = new File(runtimeImageDir, OperatingSystem.current().windows ? 'bin/java.exe' : 'bin/java')
-def aotDir = new File(runtimeImageDir, 'lib/aot')
+def aotDir = new File(runtimeImageDir, 'lib')
 
 def jpackageImageDir = layout.buildDirectory.dir('jpackage').get().dir(macTarget ? 'bitferry.app' : 'bitferry').asFile
 def jpackageRootDir = macTarget ? new File(jpackageImageDir, 'Contents') : jpackageImageDir
@@ -106,7 +106,7 @@ jlink {
         // to $APPDIR/.. in jpackage launcher configs.
         // --enable-native-access: the jansi console and the JNA dispatch native load
         // via System::load (a restricted method) - required since the strong encapsulation
-        jvmArgs = ["-XX:AOTCache={{BIN_DIR}}/../lib/aot/cli.aot",
+        jvmArgs = ["-XX:AOTCache={{BIN_DIR}}/../lib/bitferry-cli.aot",
                    "--enable-native-access=" + cliNativeAccess,
                    "-Djna.boot.library.path={{BIN_DIR}}/../lib"] + bundledToolProps
         unixScriptTemplate = file('src/packaging/unixStartScript.txt')
@@ -115,7 +115,7 @@ jlink {
         name = 'bitferry-gui'   // only the GUI launcher is suffixed
         moduleName = 'org.bitferry.gui'
         mainClass = 'org.bitferry.gui.Main'
-        jvmArgs = ["-XX:AOTCache={{BIN_DIR}}/../lib/aot/gui.aot",
+        jvmArgs = ["-XX:AOTCache={{BIN_DIR}}/../lib/bitferry-gui.aot",
                    "--enable-native-access=" + guiNativeAccess,
                    "-Djna.boot.library.path={{BIN_DIR}}/../lib"] + bundledToolProps
         unixScriptTemplate = file('src/packaging/unixStartScript.txt')
@@ -164,7 +164,7 @@ tasks.named('jpackageImage') {
     // jpackage launcher configs. On Windows (<image>/app) and macOS (bitferry.app/Contents/app),
     // the parent of $APPDIR is the image root containing bin/ and lib/. Normalize the Windows
     // separator variants and collapse the plugin's extra parent traversal, leaving exactly one;
-    // Linux (<image>/lib/app) already resolves cleanly via $APPDIR/.. -> <image>/lib -> ../bin & ../lib/aot.
+    // Linux (<image>/lib/app) already resolves cleanly via $APPDIR/.. -> <image>/lib -> ../bin & ../lib.
     if (OperatingSystem.current().windows || OperatingSystem.current().macOsX) {
         doLast {
             def cfgDir = new File(jpackageRootDir, 'app')
@@ -224,7 +224,7 @@ tasks.register('copyJnaNative') {
         def spec = jnaNatives[platformName]
         // Both image flavors take the native into <image>/lib - the dir the launcher
         // boot-path property resolves to (the jpackage layout quirk, if any, mirrors
-        // the AOT cache placement in lib/aot)
+        // the AOT cache placement in lib)
         def targets = [new File(runtimeImageDir, 'lib/' + spec.native),
                        new File(jpackageRootDir, 'lib/' + spec.native)]
         new java.util.jar.JarFile(jnaJar).withCloseable { jar ->
@@ -246,7 +246,7 @@ tasks.register('copyJnaNative') {
 //
 // Training runs the image's own java with -XX:AOTCacheOutput, exercising each
 // frontend so the cache covers its startup classes. The cache lands in
-// <image>/lib/aot and the launchers reference it via -XX:AOTCache.
+// <image>/lib and the launchers reference it via -XX:AOTCache.
 
 // ---------------------------------------------------------------- bundled backup engines
 //
@@ -449,8 +449,8 @@ tasks.register('copyJansiNative') {
 }
 
 
-def cliAotCache = new File(aotDir, 'cli.aot')
-def guiAotCache = new File(aotDir, 'gui.aot')
+def cliAotCache = new File(aotDir, 'bitferry-cli.aot')
+def guiAotCache = new File(aotDir, 'bitferry-gui.aot')
 
 tasks.register('trainCliAot', Exec) {
     group = 'bitferry'
@@ -524,8 +524,8 @@ tasks.register('copyAotCachesToJpackageImage', Copy) {
     group = 'bitferry'
     description = 'Mirrors the trained AOT caches to the jpackage app-image lib dir.'
     dependsOn tasks.named('jpackageImage'), 'copyToolsToJpackageImage'
-    from aotDir
-    into new File(jpackageRootDir, 'lib/aot')
+    from cliAotCache, guiAotCache
+    into new File(jpackageRootDir, 'lib')
 }
 
 // ---------------------------------------------------------------- Windows installer (WiX)
