@@ -78,7 +78,7 @@ Download the release package for your platform from the [releases](https://githu
 
 * Windows -- run the MSI installer. It installs the application for the current user (no administrator rights required), puts the `bitferry` command line launcher on the user `PATH` and adds the Start Menu shortcut launching the graphical frontend
 
-* Linux -- make the downloaded AppImage executable and run it (just don't forget to make it executable with `chmod +x` before running). The optional `install` argument integrates it with the desktop environment and the `PATH` (the `uninstall` argument undoes that), while running the AppImage directly keeps working as is
+* Linux -- make the downloaded AppImage executable and run it (just don't forget to make it executable with `chmod +x` before running). The optional `--install` option integrates it with the desktop environment and the `PATH` (the `--uninstall` option undoes that), while running the AppImage directly keeps working as is
 
 * The other platforms -- unpack the runtime image tree and run the `bitferry` launcher from its `bin` directory
 
@@ -88,7 +88,7 @@ Every package carries its own Java runtime along with the bundled backend tools,
 
 * Windows -- launch the `Bitferry` Start Menu shortcut, or run `bitferry-gui` from the command line
 
-* Linux -- launch the `Bitferry` desktop menu entry (created by the AppImage `install`), run the AppImage with the `--gui` argument, or run `bitferry --gui` from the command line
+* Linux -- launch the `Bitferry` desktop menu entry (created by the AppImage `--install`), run the AppImage with the `--gui` argument, or run `bitferry --gui` from the command line
 
 ### Prepare source Bitferry volume for a mounted local filesystem
 

@@ -514,18 +514,27 @@ tasks.register('trainGuiAot', Exec) {
 }
 
 // The caches and the bundled rclone/restic executables must exist before jpackage copies
-// the runtime image into the app-image; jpackage's $APPDIR-relative lookup expects the
-// caches next to the app lib dir.
+// the runtime image into the app-image; copyToolsToJpackageImage and
+// copyAotCachesToJpackageImage promote them to the app-image dirs and drop the
+// duplicate copies inside the packaged runtime.
 tasks.named('jpackageImage') {
     dependsOn 'trainCliAot', 'trainGuiAot', 'fetchTools'
 }
 
 tasks.register('copyAotCachesToJpackageImage', Copy) {
     group = 'bitferry'
-    description = 'Mirrors the trained AOT caches to the jpackage app-image lib dir.'
+    description = 'Moves the trained AOT caches to the jpackage app-image lib dir and drops the packaged runtime duplicates.'
     dependsOn tasks.named('jpackageImage'), 'copyToolsToJpackageImage'
+    def packagedRuntimeLibDir = new File(jpackageRootDir,
+            windowsTarget ? 'runtime/lib'
+                    : (macTarget ? 'runtime/Contents/Home/lib' : 'lib/runtime/lib'))
     from cliAotCache, guiAotCache
     into new File(jpackageRootDir, 'lib')
+    doLast {
+        [cliAotCache.name, guiAotCache.name].each { name ->
+            new File(packagedRuntimeLibDir, name).delete()
+        }
+    }
 }
 
 // ---------------------------------------------------------------- Windows installer (WiX)

@@ -7,9 +7,9 @@
 # for the install machinery and diagnostics.
 
 # Dispatch, before anything reaches the CLI:
-#   install / uninstall (first argument) - per-user desktop/PATH integration
-#   -g or --gui (any position)           - the GUI frontend, flag stripped
-#   anything else, incl. no arguments    - the CLI frontend
+#   --install / --uninstall (first argument) - per-user desktop/PATH integration
+#   -g or --gui (any position)               - the GUI frontend, flag stripped
+#   anything else, incl. no arguments        - the CLI frontend
 
 HERE="$(dirname "$(readlink -f "$0")")"
 export APPDIR="$HERE"
@@ -35,20 +35,20 @@ ICON_SIZES="16 24 32 48 64 128 256"
 
 install_usage() {
     cat <<EOF
-usage: $(basename "${BITFERRY_APPIMAGE:-$0}") install
+usage: $(basename "${BITFERRY_APPIMAGE:-$0}") --install
 
 Installs bitferry for the current user (no root):
   $MANAGED_APPIMAGE - managed copy of this AppImage
   $BIN_LINK - CLI on PATH (symlink to the copy)
   $DESKTOP_ENTRY - menu entry launching the GUI
   $ICON_BASE/<size>x<size>/apps/bitferry.png - application icons (16..256)
-Re-run install from a newer AppImage to upgrade; uninstall removes everything.
+Re-run --install from a newer AppImage to upgrade; --uninstall removes everything.
 EOF
 }
 
 uninstall_usage() {
     cat <<EOF
-usage: $(basename "${BITFERRY_APPIMAGE:-$0}") uninstall
+usage: $(basename "${BITFERRY_APPIMAGE:-$0}") --uninstall
 
 Removes the per-user installation: the managed AppImage copy, the PATH symlink,
 the menu entry and the icons. The AppImage file itself is not touched.
@@ -63,8 +63,8 @@ install() {
     # resolves to the extracted AppRun, and a jlink tree has no AppRun machinery at all.
     if [ ! -f "$BITFERRY_APPIMAGE" ] || [ ! -x "$BITFERRY_APPIMAGE" ] \
             || [ "$(basename "$BITFERRY_APPIMAGE")" = "AppRun" ]; then
-        echo "install: not running from an AppImage file ($BITFERRY_APPIMAGE)." >&2
-        echo "Run the AppImage itself: ./bitferry-<version>-linux-<arch>.AppImage install" >&2
+        echo "--install: not running from an AppImage file ($BITFERRY_APPIMAGE)." >&2
+        echo "Run the AppImage itself: ./bitferry-<version>-linux-<arch>.AppImage --install" >&2
         return 1
     fi
 
@@ -151,12 +151,12 @@ uninstall() {
 }
 
 case "$1" in
-    install)
+    --install)
         shift
         install "$@"
         exit $?
         ;;
-    uninstall)
+    --uninstall)
         shift
         uninstall "$@"
         exit $?

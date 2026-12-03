@@ -54,6 +54,15 @@ public class BitferryCommand implements Callable<Integer>, HasCommonOptions {
 
   @Override
   public Integer call() {
+    ParseResult parseResult = spec.commandLine().getParseResult();
+    if (parseResult != null) {
+      if (parseResult.hasMatchedOption("--install")) {
+        throw new ParameterException(spec.commandLine(), "--install must be passed as the first argument to the AppImage.");
+      }
+      if (parseResult.hasMatchedOption("--uninstall")) {
+        throw new ParameterException(spec.commandLine(), "--uninstall must be passed as the first argument to the AppImage.");
+      }
+    }
     // Invoked without subcommands: default to the info action
     InfoCommand info = new InfoCommand();
     info.spec = this.spec;

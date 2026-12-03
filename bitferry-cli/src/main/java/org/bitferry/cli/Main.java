@@ -3,6 +3,7 @@ package org.bitferry.cli;
 import org.bitferry.*;
 import java.io.*;
 import java.nio.charset.*;
+import java.nio.file.*;
 import java.util.*;
 import org.fusesource.jansi.AnsiConsole;
 import org.fusesource.jansi.AnsiPrintStream;
@@ -10,6 +11,7 @@ import org.fusesource.jansi.AnsiType;
 import org.fusesource.jansi.io.*;
 import picocli.*;
 import picocli.CommandLine.Help.*;
+import picocli.CommandLine.Model.*;
 
 /// The bitferry command line interface entry point.
 public final class Main {
@@ -28,10 +30,39 @@ public final class Main {
     return false;
   }
 
+  /// Whether the CLI is running inside a Linux AppImage (detected via the AppRun / runtime environment,
+  /// excluding direct runs from an extracted AppDir/AppRun where --install cannot self-copy).
+  static boolean isAppImage() {
+    return isAppImagePath(System.getenv("BITFERRY_APPIMAGE"))
+      || isAppImagePath(System.getenv("APPIMAGE"));
+  }
+
+  static boolean isAppImagePath(String value) {
+    if (value == null || value.isBlank()) return false;
+    Path name = Path.of(value).getFileName();
+    return name != null && !"AppRun".equals(name.toString());
+  }
+
   /// Construct and configure a [CommandLine] instance for Bitferry.
   public static CommandLine createCommandLine() {
+    return createCommandLine(isAppImage());
+  }
+
+  /// Construct and configure a [CommandLine] instance, optionally exposing the AppImage-only
+  /// integration options in the top-level usage help.
+  static CommandLine createCommandLine(boolean appImage) {
     BitferryCommand root = new BitferryCommand();
     CommandLine cmd = new CommandLine(root);
+    if (appImage) {
+      cmd.getCommandSpec().addOption(OptionSpec.builder("--install")
+        .type(boolean.class)
+        .description("Install this AppImage for the current user (desktop menu entry and PATH).")
+        .build());
+      cmd.getCommandSpec().addOption(OptionSpec.builder("--uninstall")
+        .type(boolean.class)
+        .description("Remove the per-user AppImage installation.")
+        .build());
+    }
     String[] description = cmd.getCommandSpec().usageMessage().description();
     String[] descriptionWithProjectHome = java.util.Arrays.copyOf(description, description.length + 1);
     descriptionWithProjectHome[description.length] = "Project home: " + Bitferry.PROJECT_HOME;

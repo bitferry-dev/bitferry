@@ -25,6 +25,15 @@ for rel in \
   fi
 done
 
+for dup in \
+  "Contents/runtime/Contents/Home/lib/bitferry-cli.aot" \
+  "Contents/runtime/Contents/Home/lib/bitferry-gui.aot"; do
+  if [ -e "$image/$dup" ]; then
+    echo "Unexpected duplicate file in packaged runtime: $dup" >&2
+    exit 1
+  fi
+done
+
 check_cfg() {
   local cfg_name="$1"
   local aot_name="$2"

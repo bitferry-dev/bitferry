@@ -24,6 +24,15 @@ for rel in \
   fi
 done
 
+for dup in \
+  "lib/runtime/lib/bitferry-cli.aot" \
+  "lib/runtime/lib/bitferry-gui.aot"; do
+  if [ -e "$image/$dup" ]; then
+    echo "Unexpected duplicate file in packaged runtime: $dup" >&2
+    exit 1
+  fi
+done
+
 check_cfg() {
   local cfg_name="$1"
   local aot_name="$2"
@@ -69,6 +78,12 @@ verify_aot() {
 verify_aot "bitferry" "$image/bin/bitferry" -V
 verify_aot "bitferry-gui" "$image/bin/bitferry-gui" --train
 
+plain_help="$("$image/bin/bitferry" --help)"
+if printf '%s\n' "$plain_help" | grep -Eq -- '--(un)?install'; then
+  echo "Unexpected AppImage integration options in non-AppImage CLI help" >&2
+  exit 1
+fi
+
 if [ -n "$appimage" ]; then
   if [ ! -x "$appimage" ]; then
     echo "AppImage not found or not executable: $appimage" >&2
@@ -77,6 +92,16 @@ if [ -n "$appimage" ]; then
   appimage_abs="$(cd "$(dirname "$appimage")" && pwd)/$(basename "$appimage")"
   verify_aot "AppImage CLI" "$appimage_abs" --appimage-extract-and-run -V
   verify_aot "AppImage GUI" "$appimage_abs" --appimage-extract-and-run --gui --train
+
+  appimage_help="$("$appimage_abs" --appimage-extract-and-run --help)"
+  for opt in "--install" "--uninstall"; do
+    if ! printf '%s\n' "$appimage_help" | grep -Fq -- "$opt"; then
+      echo "Missing $opt in AppImage CLI help" >&2
+      exit 1
+    fi
+  done
+  "$appimage_abs" --appimage-extract-and-run --install --help | grep -Fq -- "--install"
+  "$appimage_abs" --appimage-extract-and-run --uninstall --help | grep -Fq -- "--uninstall"
 fi
 
 echo "Linux app-image smoke test passed: $image"

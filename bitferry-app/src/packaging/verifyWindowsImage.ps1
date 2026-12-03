@@ -22,6 +22,15 @@ foreach ($relativePath in @(
     }
 }
 
+foreach ($duplicatePath in @(
+    'runtime\lib\bitferry-cli.aot',
+    'runtime\lib\bitferry-gui.aot'
+)) {
+    if (Test-Path (Join-Path $image $duplicatePath)) {
+        throw "Unexpected duplicate file in packaged runtime: $duplicatePath"
+    }
+}
+
 $expectedOptions = @{
     'bitferry.cfg' = @(
         'java-options=-XX:AOTCache=$APPDIR/../lib/bitferry-cli.aot',

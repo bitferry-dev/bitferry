@@ -105,6 +105,34 @@ class CliTest {
   }
 
   @Test
+  void appImageIntegrationOptionsAppearInHelpOnlyInsideAppImage() {
+    assertFalse(Main.isAppImagePath(null));
+    assertFalse(Main.isAppImagePath(""));
+    assertFalse(Main.isAppImagePath("/tmp/squashfs-root/AppRun"));
+    assertTrue(Main.isAppImagePath("/tmp/bitferry-0.1.0-linux-x64.AppImage"));
+
+    CommandLine plainCmd = Main.createCommandLine(false);
+    StringWriter plainOut = new StringWriter();
+    plainCmd.setOut(new PrintWriter(plainOut));
+    assertEquals(0, plainCmd.execute("--help"));
+    assertFalse(plainOut.toString().contains("--install"));
+    assertFalse(plainOut.toString().contains("--uninstall"));
+
+    CommandLine appImageCmd = Main.createCommandLine(true);
+    StringWriter appImageOut = new StringWriter();
+    StringWriter appImageErr = new StringWriter();
+    appImageCmd.setOut(new PrintWriter(appImageOut));
+    appImageCmd.setErr(new PrintWriter(appImageErr));
+    assertEquals(0, appImageCmd.execute("--help"));
+    assertTrue(appImageOut.toString().contains("--install"));
+    assertTrue(appImageOut.toString().contains("--uninstall"));
+
+    // If AppImage options reach the CLI (not passed as $1 to AppRun), fail with usage error
+    assertEquals(2, appImageCmd.execute("-n", "--install"));
+    assertTrue(appImageErr.toString().contains("--install must be passed as the first argument"));
+  }
+
+  @Test
   void helpPagesPrintProfilesOnlyInVerboseMode() {
     // Non-verbose help: mentions profiles inline but does not dump profile contents
     CommandLine backupCmd = Main.createCommandLine();
