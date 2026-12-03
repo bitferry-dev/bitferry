@@ -65,7 +65,7 @@ def platformIconPath = platformIconFile.absolutePath.replace('\\', '/')
 // sides must never diverge (both are wired to the same variables below, and the
 // training tasks track the values as their inputs).
 def cliNativeAccess = 'org.fusesource.jansi,com.sun.jna'
-def guiNativeAccess = 'javafx.graphics,org.fusesource.jansi,com.sun.jna'
+def guiNativeAccess = 'javafx.graphics,com.sun.jna'
 
 def toolchainHome = javaToolchains.launcherFor(java.toolchain).map { it.metadata.installationPath }
 

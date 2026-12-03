@@ -1,5 +1,6 @@
 plugins {
     id 'base'
+    alias(libs.plugins.extra.java.module.info) apply false
 }
 
 def resolvedVersion = providers.gradleProperty('version').getOrElse('0.1.0')
@@ -20,6 +21,26 @@ allprojects {
 
 subprojects {
     plugins.withId('java') {
+        apply plugin: 'org.gradlex.extra-java-module-info'
+
+        extraJavaModuleInfo {
+            // Convert JNA's automatic-module jars into real JPMS modules so jlink keeps
+            // com.sun.jna intact instead of synthesizing org.bitferry.merged.module
+            // (which breaks --enable-native-access=com.sun.jna).
+            module('net.java.dev.jna:jna', 'com.sun.jna') {
+                exportAllPackages()
+                requires('java.desktop')
+                requires('java.logging')
+            }
+            module('net.java.dev.jna:jna-platform', 'com.sun.jna.platform') {
+                exportAllPackages()
+                requiresTransitive('com.sun.jna')
+                requires('java.datatransfer')
+                requires('java.desktop')
+                requires('java.logging')
+            }
+        }
+
         java {
             def javaMajor = providers.gradleProperty('bitferry.java')
                     .map { it as int }
