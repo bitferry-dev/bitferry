@@ -119,7 +119,7 @@ public final class Passwords {
 
   private static byte[] bitferryKey() {
     try {
-      return MessageDigest.getInstance("SHA-256").digest("bitferry-static-0".getBytes(StandardCharsets.UTF_8));
+      return MessageDigest.getInstance("SHA-256").digest("bitferry".getBytes(StandardCharsets.UTF_8));
     } catch (NoSuchAlgorithmException e) {
       throw new ExceptionInInitializerError(e);
     }
