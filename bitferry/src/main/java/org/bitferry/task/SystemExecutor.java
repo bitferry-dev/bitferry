@@ -179,6 +179,11 @@ public class SystemExecutor implements Executor {
     return ExecutorSupport.resolveExecutable(backend, environment, javaHome);
   }
 
+  /// @see ExecutorSupport#resolveExecutable(String, Function, Path, Path)
+  static String resolveExecutable(String backend, Function<String, String> environment, Path javaHome, Path currentExecutable) {
+    return ExecutorSupport.resolveExecutable(backend, environment, javaHome, currentExecutable);
+  }
+
   /// @see ExecutorSupport#resolveExecutable(String)
   static String resolveExecutable(String backend) {
     return ExecutorSupport.resolveExecutable(backend);
@@ -187,6 +192,11 @@ public class SystemExecutor implements Executor {
   /// @see ExecutorSupport#isBundled(String, String, Function, Path)
   static boolean isBundled(String executable, String backend, Function<String, String> environment, Path javaHome) {
     return ExecutorSupport.isBundled(executable, backend, environment, javaHome);
+  }
+
+  /// @see ExecutorSupport#isBundled(String, String, Function, Path, Path)
+  static boolean isBundled(String executable, String backend, Function<String, String> environment, Path javaHome, Path currentExecutable) {
+    return ExecutorSupport.isBundled(executable, backend, environment, javaHome, currentExecutable);
   }
 
   /// @see ExecutorSupport#isBundled(String, String)

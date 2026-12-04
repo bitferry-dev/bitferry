@@ -9,6 +9,14 @@ inputs:
     description: Optional Gradle -Pversion override (e.g. 0.1.0)
     required: false
     default: ''
+  native-cli:
+    description: Build bitferry-cli as a GraalVM Native Image executable (opt-in)
+    required: false
+    default: 'false'
+  native-quick-build:
+    description: Pass -Ob quick build mode to native-image (reduces CI RAM/time)
+    required: false
+    default: 'true'
 
 runs:
   using: composite
@@ -18,6 +26,14 @@ runs:
       with:
         distribution: temurin
         java-version: '25'
+
+    - name: Set up GraalVM CE 25 (optional native CLI)
+      if: inputs.native-cli == 'true'
+      uses: graalvm/setup-graalvm@v1
+      with:
+        java-version: '25'
+        distribution: 'graalvm-community'
+        github-token: ${{ github.token }}
 
     - name: Set up Gradle
       uses: gradle/actions/setup-gradle@v6
@@ -107,6 +123,27 @@ runs:
         rclone version
         restic version
 
+    - name: Compile native CLI binary (memory-isolated)
+      if: inputs.native-cli == 'true'
+      shell: bash
+      run: |
+        native_xmx="5g"
+        if [ "${{ runner.os }}" = "macOS" ]; then
+          native_xmx="3500m"
+        fi
+        version_args=()
+        if [ -n "${{ inputs.version }}" ]; then
+          version_args+=("-Pversion=${{ inputs.version }}")
+        fi
+        ./gradlew --no-daemon --no-parallel \
+          -Dorg.gradle.jvmargs=-Xmx768m \
+          "${version_args[@]}" \
+          -PnativeCli=true \
+          "-PnativeQuickBuild=${{ inputs.native-quick-build }}" \
+          "-PnativeXmx=${native_xmx}" \
+          -PnativeParallelism=2 \
+          :bitferry-cli:nativeCompile
+
     - name: Run checks and build distribution (Linux)
       if: runner.os == 'Linux'
       shell: bash
@@ -116,6 +153,9 @@ runs:
         version_args=()
         if [ -n "${{ inputs.version }}" ]; then
           version_args+=("-Pversion=${{ inputs.version }}")
+        fi
+        if [ "${{ inputs.native-cli }}" = "true" ]; then
+          version_args+=("-PnativeCli=true" "-PnativeQuickBuild=${{ inputs.native-quick-build }}" "-PnativeXmx=5g" "-PnativeParallelism=2")
         fi
         xvfb-run -a ./gradlew --no-daemon "${version_args[@]}" check :bitferry-app:dist
 
@@ -127,6 +167,9 @@ runs:
         if [ -n "${{ inputs.version }}" ]; then
           version_args+=("-Pversion=${{ inputs.version }}")
         fi
+        if [ "${{ inputs.native-cli }}" = "true" ]; then
+          version_args+=("-PnativeCli=true" "-PnativeQuickBuild=${{ inputs.native-quick-build }}" "-PnativeXmx=3500m" "-PnativeParallelism=2")
+        fi
         ./gradlew --no-daemon "${version_args[@]}" -PaotGuiHeadless=never check :bitferry-app:dist
 
     - name: Run checks and build distribution (Windows)
@@ -137,6 +180,9 @@ runs:
         if ('${{ inputs.version }}' -ne '') {
           $gradleArgs += "-Pversion=${{ inputs.version }}"
         }
+        if ('${{ inputs.native-cli }}' -eq 'true') {
+          $gradleArgs += @('-PnativeCli=true', "-PnativeQuickBuild=${{ inputs.native-quick-build }}", '-PnativeXmx=5g', '-PnativeParallelism=2')
+        }
         $gradleArgs += @('check', ':bitferry-app:dist')
         & ./gradlew @gradleArgs
         if ($LASTEXITCODE -ne 0) {
@@ -146,6 +192,8 @@ runs:
     - name: Smoke-test Linux app-image and AppImage
       if: runner.os == 'Linux'
       shell: bash
+      env:
+        BITFERRY_NATIVE_CLI: ${{ inputs.native-cli == 'true' && '1' || '0' }}
       run: |
         shopt -s nullglob
         appimages=(./bitferry-app/build/installer/bitferry-*-${{ inputs.target }}.AppImage)
@@ -160,6 +208,8 @@ runs:
     - name: Smoke-test macOS app-image
       if: runner.os == 'macOS'
       shell: bash
+      env:
+        BITFERRY_NATIVE_CLI: ${{ inputs.native-cli == 'true' && '1' || '0' }}
       run: |
         if [ -n "${{ inputs.version }}" ]; then
           ./bitferry-app/src/packaging/verifyMacImage.sh \
@@ -173,6 +223,8 @@ runs:
     - name: Smoke-test Windows app-image
       if: runner.os == 'Windows'
       shell: pwsh
+      env:
+        BITFERRY_NATIVE_CLI: ${{ inputs.native-cli == 'true' && '1' || '0' }}
       run: |
         & "./bitferry-app/src/packaging/verifyWindowsImage.ps1" `
           -ImageDir "./bitferry-app/build/jpackage/bitferry"

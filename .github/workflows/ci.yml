@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [master]
   workflow_dispatch:
+    inputs:
+      native_cli:
+        description: 'Build bitferry-cli as a GraalVM Native Image executable'
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -40,3 +46,5 @@ jobs:
         uses: ./.github/actions/build-and-check
         with:
           target: ${{ matrix.target }}
+          native-cli: ${{ inputs.native_cli || 'false' }}
+          native-quick-build: 'true'

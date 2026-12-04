@@ -3,6 +3,11 @@ plugins {
     id 'application'
 }
 
+def nativeCli = providers.gradleProperty('nativeCli').map { it.toBoolean() }.orElse(false).get()
+if (nativeCli) {
+    apply plugin: 'org.graalvm.buildtools.native'
+}
+
 dependencies {
     // The module descriptor requires both transitively (the CLI API exposes the core
     // types and the picocli machinery), so they travel in the api scope
@@ -10,8 +15,238 @@ dependencies {
     api libs.picocli
     implementation libs.jansi
 
+    annotationProcessor libs.picocli.codegen
+
     testImplementation libs.junit.jupiter
     testRuntimeOnly libs.junit.platform.launcher
+}
+
+tasks.named('compileJava') {
+    options.compilerArgs += ['-Aproject=org.bitferry/bitferry-cli']
+}
+
+if (nativeCli) {
+    def nativeQuickBuild = providers.gradleProperty('nativeQuickBuild').map { it.toBoolean() }.orElse(false).get()
+    def nativeXmx = providers.gradleProperty('nativeXmx').orNull
+    def nativeParallelism = providers.gradleProperty('nativeParallelism').orNull
+
+    def generatedMetadataDir = layout.buildDirectory.dir('generated/native-image/META-INF/native-image/org.bitferry/bitferry-cli')
+
+    def generateNativeReachabilityMetadata = tasks.register('generateNativeReachabilityMetadata') {
+        group = 'bitferry'
+        description = 'Scans compiled Bitferry classes and runtime dependencies to emit GraalVM reachability-metadata.json into build/.'
+        dependsOn ':bitferry:jar', ':bitferry-cli:jar'
+        inputs.files(configurations.runtimeClasspath, tasks.named('jar').flatMap { it.archiveFile })
+        outputs.dir(generatedMetadataDir)
+
+        doLast {
+            def outDir = generatedMetadataDir.get().asFile
+            outDir.mkdirs()
+
+            def fullReflectTypes = new LinkedHashSet<String>()
+            def jniStructTypes = new LinkedHashSet<String>()
+            def proxyInterfaces = new LinkedHashSet<String>()
+
+            def scanAnnotations = null
+            scanAnnotations = { annotations ->
+                boolean matched = false
+                for (def ann : annotations) {
+                    String desc = ann.className().stringValue()
+                    if (desc.startsWith('Lcom/fasterxml/jackson/annotation/') || desc == 'Lorg/bitferry/cli/Profiles;') {
+                        matched = true
+                    }
+                    if (desc == 'Lorg/bitferry/cli/Profiles;' || desc == 'Lcom/fasterxml/jackson/annotation/JsonSubTypes;') {
+                        for (def elem : ann.elements()) {
+                            def val = elem.value()
+                            if (val instanceof java.lang.classfile.AnnotationValue.OfClass) {
+                                def clsDesc = val.classSymbol().descriptorString()
+                                if (clsDesc.startsWith('L') && clsDesc.endsWith(';')) {
+                                    fullReflectTypes.add(clsDesc.substring(1, clsDesc.length() - 1).replace('/', '.'))
+                                }
+                            } else if (val instanceof java.lang.classfile.AnnotationValue.OfArray) {
+                                for (def item : val.values()) {
+                                    if (item instanceof java.lang.classfile.AnnotationValue.OfAnnotation) {
+                                        scanAnnotations([item.annotation()])
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                return matched
+            }
+
+            def attrAnnotations = { attrs ->
+                def list = []
+                for (def attr : attrs) {
+                    if (attr instanceof java.lang.classfile.attribute.RuntimeVisibleAnnotationsAttribute) {
+                        list.addAll(attr.annotations())
+                    } else if (attr instanceof java.lang.classfile.attribute.RuntimeInvisibleAnnotationsAttribute) {
+                        list.addAll(attr.annotations())
+                    }
+                }
+                return list
+            }
+
+            def cf = java.lang.classfile.ClassFile.of()
+            def allJars = (configurations.runtimeClasspath.files + [tasks.named('jar').get().archiveFile.get().asFile]).unique()
+            def credSuperMap = [:] as Map<String, String>
+            for (File jarFile : allJars) {
+                if (!jarFile.isFile() || !jarFile.name.endsWith('.jar')) continue
+                new java.util.jar.JarFile(jarFile).withCloseable { jar ->
+                    def entries = jar.entries()
+                    while (entries.hasMoreElements()) {
+                        def entry = entries.nextElement()
+                        if (entry.name == 'META-INF/services/org.slf4j.spi.SLF4JServiceProvider') {
+                            jar.getInputStream(entry).withReader('UTF-8') { r ->
+                                r.eachLine { line ->
+                                    def trimmed = line.replaceFirst(/#.*/, '').trim()
+                                    if (!trimmed.isEmpty()) fullReflectTypes.add(trimmed)
+                                }
+                            }
+                            continue
+                        }
+                        if (!entry.name.endsWith('.class') || entry.name == 'module-info.class') continue
+                        boolean isBitferry = entry.name.startsWith('org/bitferry/')
+                        boolean isCredStorage = entry.name.startsWith('com/microsoft/credentialstorage/')
+                        if (!isBitferry && !isCredStorage) continue
+
+                        byte[] bytes = jar.getInputStream(entry).readAllBytes()
+                        def cm = cf.parse(bytes)
+                        String internalName = cm.thisClass().asInternalName()
+                        String className = internalName.replace('/', '.')
+                        def sup = cm.superclass()
+                        String sname = sup.isPresent() ? sup.get().asInternalName() : null
+
+                        if (isBitferry) {
+                            boolean hit = (sname == 'java/lang/Record')
+                            if (scanAnnotations(attrAnnotations(cm.attributes()))) hit = true
+                            for (def f : cm.fields()) {
+                                if (scanAnnotations(attrAnnotations(f.attributes()))) hit = true
+                            }
+                            for (def m : cm.methods()) {
+                                if (scanAnnotations(attrAnnotations(m.attributes()))) hit = true
+                            }
+                            if (hit) fullReflectTypes.add(className)
+                        }
+
+                        // JNA Library proxies and Structure subclasses (including ByValue/ByReference)
+                        for (def iface : cm.interfaces()) {
+                            String iname = iface.asInternalName()
+                            if (iname == 'com/sun/jna/Library' || iname == 'com/sun/jna/win32/StdCallLibrary') {
+                                proxyInterfaces.add(className)
+                            }
+                        }
+                        if (sname != null) {
+                            credSuperMap[internalName] = sname
+                        }
+                    }
+                }
+            }
+            for (String internalName : credSuperMap.keySet()) {
+                String cur = credSuperMap[internalName]
+                while (cur != null) {
+                    if (cur == 'com/sun/jna/Structure') {
+                        String structName = internalName.replace('/', '.')
+                        jniStructTypes.add(structName)
+                        fullReflectTypes.add(structName + '[]')
+                        break
+                    }
+                    cur = credSuperMap[cur]
+                }
+            }
+
+            // Static JDK / Jackson-3 / JNA-Win32 runtime glue not present in the Bitferry jars
+            proxyInterfaces.add('com.sun.jna.platform.win32.Kernel32')
+            fullReflectTypes.addAll([
+                'org.bitferry.cli.Profiles',
+                'com.sun.org.apache.xerces.internal.jaxp.DocumentBuilderFactoryImpl',
+                'java.nio.file.Path',
+                'java.nio.file.Paths',
+                'java.sql.Connection',
+                'java.sql.Driver',
+                'java.sql.Time',
+                'java.sql.Timestamp',
+                'java.time.Duration',
+                'java.time.Instant',
+                'java.time.OffsetDateTime',
+                'tools.jackson.databind.deser.Deserializers[]',
+                'tools.jackson.databind.deser.KeyDeserializers[]',
+                'tools.jackson.databind.deser.ValueInstantiators[]',
+                'tools.jackson.databind.ser.Serializers[]',
+            ])
+
+            def reflection = []
+            for (String typeName : fullReflectTypes) {
+                reflection << [
+                    type: typeName,
+                    allDeclaredConstructors: true,
+                    allPublicConstructors: true,
+                    allDeclaredMethods: true,
+                    allPublicMethods: true,
+                    allDeclaredFields: true,
+                    allPublicFields: true,
+                ]
+            }
+            for (String structName : jniStructTypes) {
+                reflection << [
+                    type: structName,
+                    jniAccessible: true,
+                    allDeclaredConstructors: true,
+                    allPublicConstructors: true,
+                    allDeclaredFields: true,
+                    allPublicFields: true,
+                ]
+            }
+            for (String ifaceName : proxyInterfaces) {
+                reflection << [type: [proxy: [ifaceName]]]
+            }
+
+            def resources = [
+                [glob: 'org/bitferry/version.properties'],
+                [glob: 'META-INF/services/java.util.prefs.PreferencesFactory'],
+                [glob: 'META-INF/services/javax.xml.parsers.DocumentBuilderFactory'],
+                [glob: 'META-INF/services/org.slf4j.spi.SLF4JServiceProvider'],
+                [glob: 'com/sun/jna/**/jnidispatch.dll'],
+                [glob: 'com/sun/jna/**/libjnidispatch.*'],
+                [glob: 'org/fusesource/jansi/internal/native/**'],
+                [bundle: 'sun.util.logging.resources.logging'],
+            ]
+
+            def json = groovy.json.JsonOutput.prettyPrint(
+                groovy.json.JsonOutput.toJson([reflection: reflection, resources: resources])
+            )
+            new File(outDir, 'reachability-metadata.json').setText(json + '\n', 'UTF-8')
+        }
+    }
+
+    graalvmNative {
+        toolchainDetection = true
+        binaries {
+            main {
+                imageName = 'bitferry'
+                mainClass = 'org.bitferry.cli.Main'
+                sharedLibrary = false
+                useFatJar = false
+                quickBuild = nativeQuickBuild
+                configurationFileDirectories.from(generateNativeReachabilityMetadata)
+                javaLauncher.set(javaToolchains.launcherFor {
+                    languageVersion = java.toolchain.languageVersion
+                    vendor = JvmVendorSpec.GRAAL_VM
+                })
+                buildArgs.addAll(
+                    '--enable-native-access=ALL-UNNAMED',
+                    '-R:MaxHeapSize=128m'
+                )
+                if (nativeXmx != null && !nativeXmx.isBlank()) {
+                    buildArgs.add("-J-Xmx${nativeXmx}")
+                }
+                if (nativeParallelism != null && !nativeParallelism.isBlank()) {
+                    buildArgs.add("--parallelism=${nativeParallelism}")
+                }
+            }
+        }
+    }
 }
 
 tasks.named('test') {
@@ -29,7 +264,10 @@ application {
     // The jansi console and the JNA dispatch native load via System::load (a
     // restricted method) - enabled here so the installed distribution stays
     // warning-free and keeps working on the future JDKs with the integrity by default
-    applicationDefaultJvmArgs = ['--enable-native-access=org.fusesource.jansi,com.sun.jna']
+    applicationDefaultJvmArgs = [
+        '-XX:TieredStopAtLevel=1',
+        '--enable-native-access=org.fusesource.jansi,com.sun.jna'
+    ]
     applicationName = 'bitferry'
     mainModule = 'org.bitferry.cli'
     mainClass = 'org.bitferry.cli.Main'

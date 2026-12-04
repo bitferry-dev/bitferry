@@ -1,28 +1,55 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+native_cli=0
+positional=()
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --native-cli) native_cli=1; shift ;;
+    *) positional+=("$1"); shift ;;
+  esac
+done
+if [ "${BITFERRY_NATIVE_CLI:-0}" = "1" ]; then
+  native_cli=1
+fi
+set -- "${positional[@]}"
+
 if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
-  echo "Usage: $0 <path-to-jpackage-image> [path-to-appimage]" >&2
+  echo "Usage: $0 [--native-cli] <path-to-jpackage-image> [path-to-appimage]" >&2
   exit 2
 fi
 
 image="$(cd "$1" && pwd)"
 appimage="${2:-}"
 
-for rel in \
-  "bin/bitferry" \
-  "bin/bitferry-gui" \
-  "lib/bitferry-cli.aot" \
-  "lib/bitferry-gui.aot" \
-  "lib/libjnidispatch.so" \
-  "lib/runtime/lib/libjansi.so" \
-  "bin/rclone" \
-  "bin/restic"; do
+required_files=(
+  "bin/bitferry"
+  "bin/bitferry-gui"
+  "lib/bitferry-gui.aot"
+  "lib/libjnidispatch.so"
+  "lib/runtime/lib/libjansi.so"
+  "bin/rclone"
+  "bin/restic"
+)
+if [ "$native_cli" -eq 0 ]; then
+  required_files+=("lib/bitferry-cli.aot")
+fi
+
+for rel in "${required_files[@]}"; do
   if [ ! -f "$image/$rel" ]; then
     echo "Missing packaged file: $rel" >&2
     exit 1
   fi
 done
+
+if [ "$native_cli" -eq 1 ]; then
+  for forbidden in "lib/bitferry-cli.aot" "lib/app/bitferry.cfg"; do
+    if [ -e "$image/$forbidden" ]; then
+      echo "Unexpected JVM CLI artifact in native-cli image: $forbidden" >&2
+      exit 1
+    fi
+  done
+fi
 
 for dup in \
   "lib/runtime/lib/bitferry-cli.aot" \
@@ -53,7 +80,9 @@ check_cfg() {
   done
 }
 
-check_cfg "bitferry.cfg" "bitferry-cli.aot"
+if [ "$native_cli" -eq 0 ]; then
+  check_cfg "bitferry.cfg" "bitferry-cli.aot"
+fi
 check_cfg "bitferry-gui.cfg" "bitferry-gui.aot"
 
 "$image/bin/rclone" version
@@ -75,7 +104,12 @@ verify_aot() {
   fi
 }
 
-verify_aot "bitferry" "$image/bin/bitferry" -V
+if [ "$native_cli" -eq 1 ]; then
+  "$image/bin/bitferry" -V
+  "$image/bin/bitferry" info >/dev/null
+else
+  verify_aot "bitferry" "$image/bin/bitferry" -V
+fi
 verify_aot "bitferry-gui" "$image/bin/bitferry-gui" --train
 
 plain_help="$("$image/bin/bitferry" --help)"
@@ -90,7 +124,12 @@ if [ -n "$appimage" ]; then
     exit 1
   fi
   appimage_abs="$(cd "$(dirname "$appimage")" && pwd)/$(basename "$appimage")"
-  verify_aot "AppImage CLI" "$appimage_abs" --appimage-extract-and-run -V
+  if [ "$native_cli" -eq 1 ]; then
+    "$appimage_abs" --appimage-extract-and-run -V
+    "$appimage_abs" --appimage-extract-and-run info >/dev/null
+  else
+    verify_aot "AppImage CLI" "$appimage_abs" --appimage-extract-and-run -V
+  fi
   verify_aot "AppImage GUI" "$appimage_abs" --appimage-extract-and-run --gui --train
 
   appimage_help="$("$appimage_abs" --appimage-extract-and-run --help)"

@@ -87,6 +87,30 @@ class SystemExecutorTest {
 
     // Nothing bundled anywhere falls back to the bare name for the PATH lookup
     assertEquals("restic", SystemExecutor.resolveExecutable("restic", noEnv, dir.resolve("nowhere")));
+
+    // Native executable layouts (when java.home is absent in GraalVM Native Image):
+    // 1. Linux jpackage / AppImage: <image>/bin/bitferry alongside <image>/bin/rclone
+    Path linuxExe = dir.resolve("linux-app/bin/bitferry");
+    Files.createDirectories(linuxExe.getParent());
+    Path linuxRclone = linuxExe.getParent().resolve(SystemExecutor.executableName("rclone"));
+    Files.writeString(linuxRclone, "stub");
+    assertEquals(linuxRclone.toString(), SystemExecutor.resolveExecutable("rclone", noEnv, null, linuxExe));
+    assertTrue(SystemExecutor.isBundled(linuxRclone.toString(), "rclone", noEnv, null, linuxExe));
+
+    // 2. Windows jpackage: <image>/bitferry.exe with <image>/bin/restic.exe
+    Path winExe = dir.resolve("win-app/bitferry.exe");
+    Files.createDirectories(winExe.getParent().resolve("bin"));
+    Path winRestic = winExe.getParent().resolve("bin").resolve(SystemExecutor.executableName("restic"));
+    Files.writeString(winRestic, "stub");
+    assertEquals(winRestic.toString(), SystemExecutor.resolveExecutable("restic", noEnv, null, winExe));
+
+    // 3. macOS .app: Contents/MacOS/bitferry with Contents/bin/rclone
+    Path macExe = dir.resolve("mac-app/Contents/MacOS/bitferry");
+    Files.createDirectories(macExe.getParent());
+    Files.createDirectories(macExe.getParent().getParent().resolve("bin"));
+    Path macRclone = macExe.getParent().getParent().resolve("bin").resolve(SystemExecutor.executableName("rclone"));
+    Files.writeString(macRclone, "stub");
+    assertEquals(macRclone.toString(), SystemExecutor.resolveExecutable("rclone", noEnv, null, macExe));
   }
 
   @Test

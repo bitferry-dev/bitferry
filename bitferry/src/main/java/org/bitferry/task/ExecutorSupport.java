@@ -54,14 +54,17 @@ public final class ExecutorSupport {
 
   /// Return a command line tokens copy with bundled backend paths replaced with generic names.
   static List<String> displayCommand(List<String> command) {
-    String home = System.getProperty("java.home", ".");
-    return displayCommand(command, System::getenv, Path.of(home).toAbsolutePath().normalize());
+    return displayCommand(command, System::getenv, defaultJavaHome(), currentExecutable());
   }
 
   static List<String> displayCommand(List<String> command, Function<String, String> environment, Path javaHome) {
+    return displayCommand(command, environment, javaHome, null);
+  }
+
+  static List<String> displayCommand(List<String> command, Function<String, String> environment, Path javaHome, Path currentExecutable) {
     if (command == null || command.isEmpty()) return List.of();
     String exec = command.get(0);
-    String display = displayExecutable(exec, environment, javaHome);
+    String display = displayExecutable(exec, environment, javaHome, currentExecutable);
     if (Objects.equals(exec, display)) return command;
     List<String> result = new ArrayList<>(command);
     result.set(0, display);
@@ -70,14 +73,17 @@ public final class ExecutorSupport {
 
   /// Replace a bundled backend executable path with its generic tool name (e.g. "rclone", "restic").
   static String displayExecutable(String executable) {
-    String home = System.getProperty("java.home", ".");
-    return displayExecutable(executable, System::getenv, Path.of(home).toAbsolutePath().normalize());
+    return displayExecutable(executable, System::getenv, defaultJavaHome(), currentExecutable());
   }
 
   static String displayExecutable(String executable, Function<String, String> environment, Path javaHome) {
+    return displayExecutable(executable, environment, javaHome, null);
+  }
+
+  static String displayExecutable(String executable, Function<String, String> environment, Path javaHome, Path currentExecutable) {
     if (executable == null || executable.isBlank()) return executable;
     for (String backend : List.of("rclone", "restic")) {
-      if (isBundled(executable, backend, environment, javaHome)) {
+      if (isBundled(executable, backend, environment, javaHome, currentExecutable)) {
         return backend;
       }
     }
@@ -86,17 +92,20 @@ public final class ExecutorSupport {
 
   /// Return true if the given executable path is the distribution-bundled backend executable.
   static boolean isBundled(String executable, String backend) {
-    String home = System.getProperty("java.home", ".");
-    return isBundled(executable, backend, System::getenv, Path.of(home).toAbsolutePath().normalize());
+    return isBundled(executable, backend, System::getenv, defaultJavaHome(), currentExecutable());
   }
 
   static boolean isBundled(String executable, String backend, Function<String, String> environment, Path javaHome) {
+    return isBundled(executable, backend, environment, javaHome, null);
+  }
+
+  static boolean isBundled(String executable, String backend, Function<String, String> environment, Path javaHome, Path currentExecutable) {
     if (executable == null || backend == null) return false;
     String property = System.getProperty("bitferry." + backend);
     if (property != null && !property.isBlank() && samePath(executable, property)) return true;
     String override = environment.apply(backend.toUpperCase(Locale.ROOT));
     if (override != null && !override.isBlank()) return false;
-    for (Path dir : bundledDirectories(javaHome)) {
+    for (Path dir : bundledDirectories(javaHome, currentExecutable)) {
       Path candidate = dir.resolve(executableName(backend));
       if (samePath(executable, candidate.toString())) return true;
     }
@@ -195,14 +204,18 @@ public final class ExecutorSupport {
   /// Resolve the backend executable: the {@code bitferry.<backend>} system property
   /// (pointed at the bundled executable by the packaged launchers) first, then the
   /// explicit RCLONE/RESTIC environment override, then the executable bundled with
-  /// the distribution (placed alongside the launcher by the packaging), then the
+  /// the distribution (placed alongside the launcher/binary by the packaging), then the
   /// bare name for the PATH lookup.
   static String resolveExecutable(String backend, Function<String, String> environment, Path javaHome) {
+    return resolveExecutable(backend, environment, javaHome, null);
+  }
+
+  static String resolveExecutable(String backend, Function<String, String> environment, Path javaHome, Path currentExecutable) {
     String property = System.getProperty("bitferry." + backend);
     if (property != null && !property.isBlank()) return property;
     String override = environment.apply(backend.toUpperCase(Locale.ROOT));
     if (override != null && !override.isBlank()) return override;
-    for (Path directory : bundledDirectories(javaHome)) {
+    for (Path directory : bundledDirectories(javaHome, currentExecutable)) {
       Path executable = directory.resolve(executableName(backend));
       if (Files.isRegularFile(executable)) return executable.toString();
     }
@@ -210,17 +223,62 @@ public final class ExecutorSupport {
   }
 
   /// The directory candidates of the distribution-bundled executables relative
-  /// to the running runtime image: the launcher directory of the jlink image,
-  /// the image root of the jpackage image and the AppImage root.
+  /// to the running runtime image and/or native executable: the launcher directory
+  /// of the jlink/Linux jpackage image, the image bin dir on Windows, and the
+  /// Contents/bin dir on macOS.
   static List<Path> bundledDirectories(Path javaHome) {
+    return bundledDirectories(javaHome, null);
+  }
+
+  static List<Path> bundledDirectories(Path javaHome, Path currentExecutable) {
     List<Path> directories = new ArrayList<>();
-    directories.add(javaHome.resolve("bin")); // The jlink image launcher directory
-    Path parent = javaHome.getParent();
-    if (parent != null) {
-      directories.add(parent); // The jpackage image root (Windows)
-      directories.add(parent.getParent()); // The AppImage root (Linux)
+    if (currentExecutable != null) {
+      Path exeDir = currentExecutable.getParent();
+      if (exeDir != null) {
+        directories.add(exeDir);                    // Linux jlink/jpackage/AppImage bin/
+        directories.add(exeDir.resolve("bin"));     // Windows jpackage image root -> bin/
+        Path exeParent = exeDir.getParent();
+        if (exeParent != null) {
+          directories.add(exeParent.resolve("bin")); // macOS Contents/MacOS -> Contents/bin/
+        }
+      }
+    }
+    if (javaHome != null) {
+      directories.add(javaHome.resolve("bin")); // The jlink image launcher directory
+      Path parent = javaHome.getParent();
+      if (parent != null) {
+        directories.add(parent); // The jpackage image root (Windows)
+        directories.add(parent.getParent()); // The AppImage root (Linux)
+      }
     }
     return directories.stream().filter(Objects::nonNull).distinct().toList();
+  }
+
+  private static Path defaultJavaHome() {
+    String home = System.getProperty("java.home");
+    if (home == null || home.isBlank()) return null;
+    try {
+      return Path.of(home).toAbsolutePath().normalize();
+    } catch (InvalidPathException e) {
+      return null;
+    }
+  }
+
+  private static Path currentExecutable() {
+    return ProcessHandle.current().info().command()
+      .map(cmd -> {
+        try {
+          Path p = Path.of(cmd);
+          try {
+            return p.toRealPath();
+          } catch (IOException | SecurityException e) {
+            return p.toAbsolutePath().normalize();
+          }
+        } catch (InvalidPathException e) {
+          return null;
+        }
+      })
+      .orElse(null);
   }
 
   static String executableName(String backend) {
@@ -228,10 +286,9 @@ public final class ExecutorSupport {
   }
 
   /// Resolve the backend executable probing the launcher system properties, the
-  /// process environment and the runtime image of the running JVM.
+  /// process environment, the native binary's directory and the running JVM image.
   static String resolveExecutable(String backend) {
-    String home = System.getProperty("java.home", ".");
-    return resolveExecutable(backend, System::getenv, Path.of(home).toAbsolutePath().normalize());
+    return resolveExecutable(backend, System::getenv, defaultJavaHome(), currentExecutable());
   }
 
   static boolean isWindows() {

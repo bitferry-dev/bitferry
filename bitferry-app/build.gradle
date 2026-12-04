@@ -28,6 +28,8 @@ dependencies {
 
 // ---------------------------------------------------------------- host platform
 
+def nativeCli = providers.gradleProperty('nativeCli').map { it.toBoolean() }.orElse(false).get()
+
 def platformName = OperatingSystem.current().windows ? 'windows-x64'
         : OperatingSystem.current().macOsX
         ? (System.getProperty('os.arch') == 'aarch64' ? 'macos-arm64' : 'macos-x64')
@@ -106,7 +108,9 @@ jlink {
         // to $APPDIR/.. in jpackage launcher configs.
         // --enable-native-access: the jansi console and the JNA dispatch native load
         // via System::load (a restricted method) - required since the strong encapsulation
+        // -XX:TieredStopAtLevel=1: short-lived CLI commands skip C2 profiling/compilation
         jvmArgs = ["-XX:AOTCache={{BIN_DIR}}/../lib/bitferry-cli.aot",
+                   "-XX:TieredStopAtLevel=1",
                    "--enable-native-access=" + cliNativeAccess,
                    "-Djna.boot.library.path={{BIN_DIR}}/../lib"] + bundledToolProps
         unixScriptTemplate = file('src/packaging/unixStartScript.txt')
@@ -155,7 +159,12 @@ tasks.named('jlinkZip') { enabled = false }
 tasks.named('distZip') { enabled = false }
 tasks.named('distTar') { enabled = false }
 
+tasks.named('jlink') {
+    inputs.property('nativeCli', nativeCli)
+}
+
 tasks.named('jpackageImage') {
+    inputs.property('nativeCli', nativeCli)
     inputs.file platformIconFile
     if (macTarget) {
         inputs.property('version', project.version.toString())
@@ -455,6 +464,7 @@ def guiAotCache = new File(aotDir, 'bitferry-gui.aot')
 tasks.register('trainCliAot', Exec) {
     group = 'bitferry'
     description = 'Trains the AOT cache for bitferry-cli inside the runtime image.'
+    enabled = !nativeCli
     dependsOn tasks.named('jlink')
     // Serialize after tests when check and dist run in one parallel Gradle invocation:
     // tests and bitferry-gui --train share the host-global java.util.prefs.Preferences store.
@@ -518,22 +528,66 @@ tasks.register('trainGuiAot', Exec) {
 // copyAotCachesToJpackageImage promote them to the app-image dirs and drop the
 // duplicate copies inside the packaged runtime.
 tasks.named('jpackageImage') {
-    dependsOn 'trainCliAot', 'trainGuiAot', 'fetchTools'
+    dependsOn nativeCli ? ['trainGuiAot', 'fetchTools'] : ['trainCliAot', 'trainGuiAot', 'fetchTools']
 }
 
 tasks.register('copyAotCachesToJpackageImage', Copy) {
     group = 'bitferry'
     description = 'Moves the trained AOT caches to the jpackage app-image lib dir and drops the packaged runtime duplicates.'
     dependsOn tasks.named('jpackageImage'), 'copyToolsToJpackageImage'
+    inputs.property('nativeCli', nativeCli)
     def packagedRuntimeLibDir = new File(jpackageRootDir,
             windowsTarget ? 'runtime/lib'
                     : (macTarget ? 'runtime/Contents/Home/lib' : 'lib/runtime/lib'))
-    from cliAotCache, guiAotCache
+    def activeCaches = nativeCli ? [guiAotCache] : [cliAotCache, guiAotCache]
+    from activeCaches
     into new File(jpackageRootDir, 'lib')
     doLast {
-        [cliAotCache.name, guiAotCache.name].each { name ->
-            new File(packagedRuntimeLibDir, name).delete()
+        activeCaches.each { cache ->
+            new File(packagedRuntimeLibDir, cache.name).delete()
         }
+    }
+}
+
+if (nativeCli) {
+    tasks.register('copyNativeCliToImages') {
+        group = 'bitferry'
+        description = 'Installs the GraalVM native CLI binary into the jlink and jpackage image trees.'
+        dependsOn ':bitferry-cli:nativeCompile', tasks.named('jlink'), tasks.named('jpackageImage')
+        def exeSuffix = windowsTarget ? '.exe' : ''
+        def nativeCliExe = project(':bitferry-cli').layout.buildDirectory.file("native/nativeCompile/bitferry${exeSuffix}")
+        inputs.file nativeCliExe
+        doLast {
+            File src = nativeCliExe.get().asFile
+            if (!src.isFile()) {
+                throw new GradleException("Native CLI executable not found: ${src}")
+            }
+            def jpackageCliTarget = windowsTarget
+                    ? new File(jpackageRootDir, 'bitferry.exe')
+                    : (macTarget ? new File(jpackageRootDir, 'MacOS/bitferry') : new File(jpackageRootDir, 'bin/bitferry'))
+            def targets = [
+                    new File(runtimeImageDir, "bin/bitferry${exeSuffix}"),
+                    jpackageCliTarget,
+            ]
+            for (File target : targets) {
+                target.parentFile.mkdirs()
+                java.nio.file.Files.copy(src.toPath(), target.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                if (!windowsTarget) {
+                    ant.chmod(file: target, perm: '755')
+                }
+            }
+            def cliCfg = (windowsTarget || macTarget)
+                    ? new File(jpackageRootDir, 'app/bitferry.cfg')
+                    : new File(jpackageRootDir, 'lib/app/bitferry.cfg')
+            cliCfg.delete()
+            new File(jpackageRootDir, 'lib/' + cliAotCache.name).delete()
+            new File(aotDir, cliAotCache.name).delete()
+        }
+    }
+
+    tasks.matching { it.name in ['msi', 'prepareAppImageDir', 'signMacApp', 'dist'] }.configureEach {
+        dependsOn 'copyNativeCliToImages'
     }
 }
 

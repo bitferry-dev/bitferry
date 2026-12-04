@@ -1,6 +1,7 @@
 plugins {
     id 'base'
     alias(libs.plugins.extra.java.module.info) apply false
+    alias(libs.plugins.graalvm.native) apply false
 }
 
 def resolvedVersion = providers.gradleProperty('version').getOrElse('0.1.0')

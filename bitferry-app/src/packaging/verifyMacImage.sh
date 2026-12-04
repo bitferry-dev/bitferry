@@ -1,29 +1,56 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+native_cli=0
+positional=()
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --native-cli) native_cli=1; shift ;;
+    *) positional+=("$1"); shift ;;
+  esac
+done
+if [ "${BITFERRY_NATIVE_CLI:-0}" = "1" ]; then
+  native_cli=1
+fi
+set -- "${positional[@]}"
+
 if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
-  echo "Usage: $0 <path-to-bitferry.app> [expected-version]" >&2
+  echo "Usage: $0 [--native-cli] <path-to-bitferry.app> [expected-version]" >&2
   exit 2
 fi
 
 image="$(cd "$1" && pwd)"
 expected_version="${2:-}"
 
-for rel in \
-  "Contents/MacOS/bitferry" \
-  "Contents/MacOS/bitferry-gui" \
-  "Contents/Info.plist" \
-  "Contents/lib/bitferry-cli.aot" \
-  "Contents/lib/bitferry-gui.aot" \
-  "Contents/lib/libjnidispatch.jnilib" \
-  "Contents/runtime/Contents/Home/lib/libjansi.jnilib" \
-  "Contents/bin/rclone" \
-  "Contents/bin/restic"; do
+required_files=(
+  "Contents/MacOS/bitferry"
+  "Contents/MacOS/bitferry-gui"
+  "Contents/Info.plist"
+  "Contents/lib/bitferry-gui.aot"
+  "Contents/lib/libjnidispatch.jnilib"
+  "Contents/runtime/Contents/Home/lib/libjansi.jnilib"
+  "Contents/bin/rclone"
+  "Contents/bin/restic"
+)
+if [ "$native_cli" -eq 0 ]; then
+  required_files+=("Contents/lib/bitferry-cli.aot")
+fi
+
+for rel in "${required_files[@]}"; do
   if [ ! -f "$image/$rel" ]; then
     echo "Missing packaged file: $rel" >&2
     exit 1
   fi
 done
+
+if [ "$native_cli" -eq 1 ]; then
+  for forbidden in "Contents/lib/bitferry-cli.aot" "Contents/app/bitferry.cfg"; do
+    if [ -e "$image/$forbidden" ]; then
+      echo "Unexpected JVM CLI artifact in native-cli image: $forbidden" >&2
+      exit 1
+    fi
+  done
+fi
 
 for dup in \
   "Contents/runtime/Contents/Home/lib/bitferry-cli.aot" \
@@ -54,7 +81,9 @@ check_cfg() {
   done
 }
 
-check_cfg "bitferry.cfg" "bitferry-cli.aot"
+if [ "$native_cli" -eq 0 ]; then
+  check_cfg "bitferry.cfg" "bitferry-cli.aot"
+fi
 check_cfg "bitferry-gui.cfg" "bitferry-gui.aot"
 
 plist="$image/Contents/Info.plist"
@@ -92,7 +121,12 @@ verify_aot() {
   fi
 }
 
-verify_aot "bitferry" "$image/Contents/MacOS/bitferry" -V
+if [ "$native_cli" -eq 1 ]; then
+  "$image/Contents/MacOS/bitferry" -V
+  "$image/Contents/MacOS/bitferry" info >/dev/null
+else
+  verify_aot "bitferry" "$image/Contents/MacOS/bitferry" -V
+fi
 verify_aot "bitferry-gui" "$image/Contents/MacOS/bitferry-gui" --train
 
 echo "macOS app-image smoke test passed: $image"

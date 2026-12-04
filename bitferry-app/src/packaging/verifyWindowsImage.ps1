@@ -1,24 +1,39 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [string]$ImageDir
+    [string]$ImageDir,
+    [switch]$NativeCli
 )
 
 $ErrorActionPreference = 'Stop'
+if ($env:BITFERRY_NATIVE_CLI -eq '1') {
+    $NativeCli = $true
+}
 $image = (Resolve-Path $ImageDir).Path
 
-foreach ($relativePath in @(
+$requiredFiles = @(
     'bitferry.exe',
     'bitferry-gui.exe',
-    'lib\bitferry-cli.aot',
     'lib\bitferry-gui.aot',
     'lib\jnidispatch.dll',
     'runtime\bin\jansi.dll',
     'bin\rclone.exe',
     'bin\restic.exe'
-)) {
+)
+if (-not $NativeCli) {
+    $requiredFiles += 'lib\bitferry-cli.aot'
+}
+foreach ($relativePath in $requiredFiles) {
     if (-not (Test-Path (Join-Path $image $relativePath) -PathType Leaf)) {
         throw "Missing packaged file: $relativePath"
+    }
+}
+
+if ($NativeCli) {
+    foreach ($forbiddenPath in @('lib\bitferry-cli.aot', 'app\bitferry.cfg')) {
+        if (Test-Path (Join-Path $image $forbiddenPath)) {
+            throw "Unexpected JVM CLI artifact in native-cli image: $forbiddenPath"
+        }
     }
 }
 
@@ -32,14 +47,16 @@ foreach ($duplicatePath in @(
 }
 
 $expectedOptions = @{
-    'bitferry.cfg' = @(
-        'java-options=-XX:AOTCache=$APPDIR/../lib/bitferry-cli.aot',
+    'bitferry-gui.cfg' = @(
+        'java-options=-XX:AOTCache=$APPDIR/../lib/bitferry-gui.aot',
         'java-options=-Djna.boot.library.path=$APPDIR/../lib',
         'java-options=-Dbitferry.rclone=$APPDIR/../bin/rclone.exe',
         'java-options=-Dbitferry.restic=$APPDIR/../bin/restic.exe'
     )
-    'bitferry-gui.cfg' = @(
-        'java-options=-XX:AOTCache=$APPDIR/../lib/bitferry-gui.aot',
+}
+if (-not $NativeCli) {
+    $expectedOptions['bitferry.cfg'] = @(
+        'java-options=-XX:AOTCache=$APPDIR/../lib/bitferry-cli.aot',
         'java-options=-Djna.boot.library.path=$APPDIR/../lib',
         'java-options=-Dbitferry.rclone=$APPDIR/../bin/rclone.exe',
         'java-options=-Dbitferry.restic=$APPDIR/../bin/restic.exe'
@@ -62,28 +79,39 @@ foreach ($engine in @('rclone', 'restic')) {
     }
 }
 
-$env:JAVA_TOOL_OPTIONS = '-Xlog:aot'
+if ($NativeCli) {
+    & (Join-Path $image 'bitferry.exe') -V
+    if ($LASTEXITCODE -ne 0) {
+        throw "native bitferry.exe -V exited with code $LASTEXITCODE"
+    }
+    & (Join-Path $image 'bitferry.exe') info | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw "native bitferry.exe info exited with code $LASTEXITCODE"
+    }
+} else {
+    $env:JAVA_TOOL_OPTIONS = '-Xlog:aot'
 
-# Windows PowerShell 5 turns redirected native stderr into a NativeCommandError;
-# the JDK writes AOT logs to stderr even when the launch succeeds.
-$previousErrorActionPreference = $ErrorActionPreference
-$ErrorActionPreference = 'SilentlyContinue'
-try {
-    $output = & (Join-Path $image 'bitferry.exe') -V 2>&1
-    $exitCode = $LASTEXITCODE
-} finally {
-    $ErrorActionPreference = $previousErrorActionPreference
-}
-$text = $output | Out-String
-Write-Output $text
-if ($exitCode -ne 0) {
-    throw "bitferry.exe exited with code $exitCode"
-}
-if ($text -match 'Failed to open AOT cache|Loading static archive failed|Unable to map shared spaces') {
-    throw 'bitferry.exe could not load its AOT cache'
-}
-if ($text -notmatch 'Opened AOT cache') {
-    throw 'bitferry.exe did not report successful AOT-cache loading'
+    # Windows PowerShell 5 turns redirected native stderr into a NativeCommandError;
+    # the JDK writes AOT logs to stderr even when the launch succeeds.
+    $previousErrorActionPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'SilentlyContinue'
+    try {
+        $output = & (Join-Path $image 'bitferry.exe') -V 2>&1
+        $exitCode = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previousErrorActionPreference
+    }
+    $text = $output | Out-String
+    Write-Output $text
+    if ($exitCode -ne 0) {
+        throw "bitferry.exe exited with code $exitCode"
+    }
+    if ($text -match 'Failed to open AOT cache|Loading static archive failed|Unable to map shared spaces') {
+        throw 'bitferry.exe could not load its AOT cache'
+    }
+    if ($text -notmatch 'Opened AOT cache') {
+        throw 'bitferry.exe did not report successful AOT-cache loading'
+    }
 }
 
 # A GUI-subsystem executable has no console stream to capture. Its config paths
