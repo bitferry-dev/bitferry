@@ -10,7 +10,7 @@ inputs:
     required: false
     default: ''
   native-cli:
-    description: Build bitferry-cli as a GraalVM Native Image executable (opt-in)
+    description: Build bitferry-cli as a GraalVM Native Image executable
     required: false
     default: 'false'
   native-quick-build:
@@ -26,6 +26,11 @@ runs:
       with:
         distribution: temurin
         java-version: '25'
+
+    - name: Record Temurin JDK home
+      if: inputs.native-cli == 'true'
+      shell: bash
+      run: printf 'TEMURIN_HOME=%s\n' "$JAVA_HOME" >> "$GITHUB_ENV"
 
     - name: Set up GraalVM CE 25 (optional native CLI)
       if: inputs.native-cli == 'true'
@@ -84,6 +89,9 @@ runs:
         if [ -n "${{ inputs.version }}" ]; then
           version_args+=("-Pversion=${{ inputs.version }}")
         fi
+        if [ "${{ inputs.native-cli }}" = "true" ]; then
+          version_args+=("-Dorg.gradle.java.installations.fromEnv=TEMURIN_HOME,GRAALVM_HOME,JAVA_HOME")
+        fi
         for attempt in 1 2 3; do
           if ./gradlew --no-daemon "${version_args[@]}" "${tasks[@]}"; then
             exit 0
@@ -135,8 +143,12 @@ runs:
         if [ -n "${{ inputs.version }}" ]; then
           version_args+=("-Pversion=${{ inputs.version }}")
         fi
+        if [ "${{ inputs.native-cli }}" = "true" ]; then
+          version_args+=("-Dorg.gradle.java.installations.fromEnv=TEMURIN_HOME,GRAALVM_HOME,JAVA_HOME")
+        fi
         ./gradlew --no-daemon --no-parallel \
           -Dorg.gradle.jvmargs=-Xmx768m \
+          -Dorg.gradle.java.installations.fromEnv=TEMURIN_HOME,GRAALVM_HOME,JAVA_HOME \
           "${version_args[@]}" \
           -PnativeCli=true \
           "-PnativeQuickBuild=${{ inputs.native-quick-build }}" \
@@ -155,7 +167,16 @@ runs:
           version_args+=("-Pversion=${{ inputs.version }}")
         fi
         if [ "${{ inputs.native-cli }}" = "true" ]; then
-          version_args+=("-PnativeCli=true" "-PnativeQuickBuild=${{ inputs.native-quick-build }}" "-PnativeXmx=5g" "-PnativeParallelism=2")
+          version_args+=("-Dorg.gradle.java.installations.fromEnv=TEMURIN_HOME,GRAALVM_HOME,JAVA_HOME")
+        fi
+        if [ "${{ inputs.native-cli }}" = "true" ]; then
+          version_args+=(
+            "-Dorg.gradle.java.installations.fromEnv=TEMURIN_HOME,GRAALVM_HOME,JAVA_HOME"
+            "-PnativeCli=true"
+            "-PnativeQuickBuild=${{ inputs.native-quick-build }}"
+            "-PnativeXmx=5g"
+            "-PnativeParallelism=2"
+          )
         fi
         xvfb-run -a ./gradlew --no-daemon "${version_args[@]}" check :bitferry-app:dist
 
@@ -168,7 +189,16 @@ runs:
           version_args+=("-Pversion=${{ inputs.version }}")
         fi
         if [ "${{ inputs.native-cli }}" = "true" ]; then
-          version_args+=("-PnativeCli=true" "-PnativeQuickBuild=${{ inputs.native-quick-build }}" "-PnativeXmx=3500m" "-PnativeParallelism=2")
+          version_args+=("-Dorg.gradle.java.installations.fromEnv=TEMURIN_HOME,GRAALVM_HOME,JAVA_HOME")
+        fi
+        if [ "${{ inputs.native-cli }}" = "true" ]; then
+          version_args+=(
+            "-Dorg.gradle.java.installations.fromEnv=TEMURIN_HOME,GRAALVM_HOME,JAVA_HOME"
+            "-PnativeCli=true"
+            "-PnativeQuickBuild=${{ inputs.native-quick-build }}"
+            "-PnativeXmx=3500m"
+            "-PnativeParallelism=2"
+          )
         fi
         ./gradlew --no-daemon "${version_args[@]}" -PaotGuiHeadless=never check :bitferry-app:dist
 
@@ -181,7 +211,13 @@ runs:
           $gradleArgs += "-Pversion=${{ inputs.version }}"
         }
         if ('${{ inputs.native-cli }}' -eq 'true') {
-          $gradleArgs += @('-PnativeCli=true', "-PnativeQuickBuild=${{ inputs.native-quick-build }}", '-PnativeXmx=5g', '-PnativeParallelism=2')
+          $gradleArgs += @(
+            '-Dorg.gradle.java.installations.fromEnv=TEMURIN_HOME,GRAALVM_HOME,JAVA_HOME',
+            '-PnativeCli=true',
+            "-PnativeQuickBuild=${{ inputs.native-quick-build }}",
+            '-PnativeXmx=5g',
+            '-PnativeParallelism=2'
+          )
         }
         $gradleArgs += @('check', ':bitferry-app:dist')
         & ./gradlew @gradleArgs
