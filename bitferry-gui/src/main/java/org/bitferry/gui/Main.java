@@ -8,6 +8,8 @@ import javafx.scene.*;
 import javafx.stage.*;
 import javafx.util.*;
 
+import java.io.*;
+import java.util.*;
 import java.util.logging.*;
 
 /// JavaFX frontend entry point.
@@ -18,6 +20,7 @@ import java.util.logging.*;
 public final class Main extends Application {
 
   private static final Logger log = Logger.getLogger(Main.class.getName());
+  private static volatile SingleInstance activeInstance;
   private AppContext context;
 
   @Override
@@ -44,6 +47,11 @@ public final class Main extends Application {
     // The dialogs and alerts parent to the main window (set before the first use)
     context.ownerWindow = stage;
     stage.show();
+
+    SingleInstance instance = activeInstance;
+    if (instance != null) {
+      instance.onActivate(() -> Platform.runLater(() -> bringToFront(stage)));
+    }
 
     // The window status (the placement, the size, the maximized flag, the log split
     // position, the verbosity, the simulation mode) travels back into the preferences store upon hiding
@@ -85,7 +93,23 @@ public final class Main extends Application {
 
   @Override
   public void stop() {
+    closeActiveInstance();
     if (context != null) context.close();
+  }
+
+  /// Bring the primary window back into focus when a secondary launch activates it.
+  static void bringToFront(Stage stage) {
+    if (stage == null) return;
+    if (stage.isIconified()) stage.setIconified(false);
+    if (!stage.isShowing()) stage.show();
+    stage.toFront();
+    stage.requestFocus();
+  }
+
+  private static void closeActiveInstance() {
+    SingleInstance instance = activeInstance;
+    activeInstance = null;
+    if (instance != null) instance.close();
   }
 
   public static void main(String[] args) {
@@ -94,6 +118,25 @@ public final class Main extends Application {
     // The GUI must not die on an uncaught background exception: surface it in the log
     Thread.setDefaultUncaughtExceptionHandler((thread, throwable) ->
       log.log(Level.SEVERE, "uncaught exception on " + thread.getName(), throwable));
-    launch(args);
+
+    boolean train = Arrays.asList(args).contains("--train");
+    if (!train) {
+      try {
+        SingleInstance instance = SingleInstance.acquire();
+        if (instance == null) {
+          log.info("Another bitferry-gui instance is already running; activating it and exiting");
+          return;
+        }
+        activeInstance = instance;
+      } catch (IOException e) {
+        log.log(Level.WARNING, "Single-instance guard unavailable; continuing anyway", e);
+      }
+    }
+
+    try {
+      launch(args);
+    } finally {
+      closeActiveInstance();
+    }
   }
 }

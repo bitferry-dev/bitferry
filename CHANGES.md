@@ -1,3 +1,10 @@
+#
+
+### GUI
+
+- Single application instance
+
+
 # 0.1.0
 
 - Initial release
