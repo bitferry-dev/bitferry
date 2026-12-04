@@ -8,11 +8,87 @@ if (nativeCli) {
     apply plugin: 'org.graalvm.buildtools.native'
 }
 
+def picocliVersion = libs.versions.picocli.get()
+def picocliBuildDir = layout.buildDirectory.dir('picocli')
+def modernPicocliJar = layout.buildDirectory.file("picocli/picocli-${picocliVersion}.jar")
+
+configurations {
+    // Recompile picocli from upstream sources against the project's JDK so its bytecode
+    // carries modern StackMapTables (version 50+) instead of Java 5 (version 49), which
+    // JDK 25 AOT archiving skips ("Old class has been linked").
+    picocliSources {
+        canBeConsumed = false
+        canBeResolved = true
+        transitive = false
+    }
+}
+
+def buildPicocliJar = tasks.register('buildPicocliJar') {
+    group = 'bitferry'
+    description = "Recompiles picocli ${picocliVersion} from sources for the active JDK toolchain so AOT caching includes it."
+    inputs.files(configurations.picocliSources)
+    inputs.property('javaMajor', java.toolchain.languageVersion.map { it.asInt() })
+    inputs.property('picocliVersion', picocliVersion)
+    outputs.file(modernPicocliJar)
+
+    def compiler = javaToolchains.compilerFor(java.toolchain)
+    def launcher = javaToolchains.launcherFor(java.toolchain)
+    doLast {
+        File workDir = picocliBuildDir.get().asFile
+        File srcDir = new File(workDir, 'src')
+        File classesDir = new File(workDir, 'classes')
+        File outJar = modernPicocliJar.get().asFile
+        project.delete(srcDir, classesDir, outJar)
+        srcDir.mkdirs()
+        classesDir.mkdirs()
+        outJar.parentFile.mkdirs()
+
+        File sourcesJar = configurations.picocliSources.singleFile
+        new java.util.jar.JarFile(sourcesJar).withCloseable { jar ->
+            def entries = jar.entries()
+            while (entries.hasMoreElements()) {
+                def entry = entries.nextElement()
+                if (!entry.isDirectory() && entry.name.endsWith('.java')) {
+                    File dst = new File(srcDir, entry.name)
+                    dst.parentFile.mkdirs()
+                    java.nio.file.Files.copy(jar.getInputStream(entry), dst.toPath(),
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                }
+            }
+        }
+        new File(srcDir, 'module-info.java').setText('''module info.picocli {
+  requires static java.sql;
+  exports picocli;
+}
+''', 'UTF-8')
+
+        int release = java.toolchain.languageVersion.get().asInt()
+        File javacBin = compiler.get().executablePath.asFile
+        File jarBin = new File(launcher.get().metadata.installationPath.asFile,
+                org.gradle.internal.os.OperatingSystem.current().windows ? 'bin/jar.exe' : 'bin/jar')
+
+        def javaFiles = fileTree(srcDir) { include '**/*.java' }.files.collect { it.absolutePath }.sort()
+        providers.exec {
+            commandLine([javacBin.absolutePath, '--release', release.toString(), '-Xlint:none',
+                         '-d', classesDir.absolutePath] + javaFiles)
+        }.result.get().assertNormalExitValue()
+
+        providers.exec {
+            commandLine(jarBin.absolutePath, '--create', '--file', outJar.absolutePath,
+                    '--module-version', picocliVersion, '-C', classesDir.absolutePath, '.')
+        }.result.get().assertNormalExitValue()
+    }
+}
+
 dependencies {
+    picocliSources "info.picocli:picocli:${picocliVersion}:sources@jar"
+
     // The module descriptor requires both transitively (the CLI API exposes the core
     // types and the picocli machinery), so they travel in the api scope
     api project(':bitferry')
-    api libs.picocli
+    api files(modernPicocliJar) {
+        builtBy buildPicocliJar
+    }
     implementation libs.jansi
 
     annotationProcessor libs.picocli.codegen
