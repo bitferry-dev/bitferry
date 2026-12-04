@@ -390,8 +390,177 @@ if (nativeCli) {
         }
     }
 
+    // Automatic local GraalVM CE provisioning (skipped when GRAALVM_HOME already supplies native-image, e.g. CI).
+    def graalvmRelease = 'graal-25.6.5.1'
+    def graalvmVersion = '25.0.5.1'
+    def graalOs = org.gradle.internal.os.OperatingSystem.current()
+    def hostArch = System.getProperty('os.arch')
+    def graalPlatform = graalOs.windows ? 'windows-x64'
+            : graalOs.macOsX ? (hostArch == 'aarch64' ? 'macos-arm64' : 'macos-x64')
+            : (hostArch == 'aarch64' ? 'linux-arm64' : 'linux-x64')
+
+    def graalSpecs = [
+        'linux-x64': [
+            "https://github.com/graalvm/graalvm-ce-builds/releases/download/${graalvmRelease}/graalvm-community-jdk-25i6-${graalvmVersion}_linux-x64_bin.tar.gz",
+            'd792848db26f1602f0a5cf2cd9279d9a652d32ab450d891ce616c9ca67e359d0',
+            'tar.gz',
+        ],
+        'linux-arm64': [
+            "https://github.com/graalvm/graalvm-ce-builds/releases/download/${graalvmRelease}/graalvm-community-jdk-25i6-${graalvmVersion}_linux-aarch64_bin.tar.gz",
+            'd8e6edf0009bb5d70c6a670eb030d36aa804795427306434c0f7f63c01435307',
+            'tar.gz',
+        ],
+        'macos-arm64': [
+            "https://github.com/graalvm/graalvm-ce-builds/releases/download/${graalvmRelease}/graalvm-community-jdk-25i6-${graalvmVersion}_macos-aarch64_bin.tar.gz",
+            '19ef5175f18fe2a957a5ec4cc3dd263a164e88ae621cf80ee1c715ede72469f0',
+            'tar.gz',
+        ],
+        'windows-x64': [
+            "https://github.com/graalvm/graalvm-ce-builds/releases/download/${graalvmRelease}/graalvm-community-jdk-25i6-${graalvmVersion}_windows-x64_bin.zip",
+            '1f534c46337f838880553c47f973a3d769b4058036288afcec930e2abddf06a1',
+            'zip',
+        ],
+    ]
+
+    def hasNativeImage = { File homeDir ->
+        if (homeDir == null || !homeDir.isDirectory()) return false
+        def names = graalOs.windows ? ['native-image.exe', 'native-image.cmd'] : ['native-image']
+        names.any { new File(homeDir, "bin/${it}").isFile() }
+    }
+    def resolveGraalHome = { File root ->
+        if (root == null) return null
+        for (File candidate : [root, new File(root, 'Contents/Home')]) {
+            if (hasNativeImage(candidate)) return candidate
+        }
+        return null
+    }
+
+    def envGraalHome = providers.environmentVariable('GRAALVM_HOME').map { new File(it) }.orNull
+    def resolvedExternalGraalHome = resolveGraalHome(envGraalHome)
+    def graalCacheDir = new File(gradle.gradleUserHomeDir, 'jdks/bitferry/graalvm')
+    def graalInstallDir = new File(graalCacheDir, "${graalvmRelease}-${graalPlatform}")
+    def graalMarkerFile = new File(graalInstallDir, '.graalvm-sha256')
+
+    def fetchGraalVm = tasks.register('fetchGraalVm') {
+        group = 'bitferry'
+        description = "Downloads, verifies, and extracts GraalVM CE ${graalvmVersion} (${graalPlatform}) for local native builds."
+        onlyIf { resolvedExternalGraalHome == null }
+        outputs.upToDateWhen {
+            def expectedSha = graalSpecs[graalPlatform]?.getAt(1)
+            expectedSha != null && graalMarkerFile.isFile() && graalMarkerFile.getText('UTF-8').trim() == expectedSha && resolveGraalHome(graalInstallDir) != null
+        }
+        doLast {
+            if (!(graalPlatform in graalSpecs.keySet())) {
+                throw new GradleException("No pinned GraalVM CE artifact for host '${graalPlatform}' (set GRAALVM_HOME manually).")
+            }
+            def (url, pinnedSha256, format) = graalSpecs[graalPlatform]
+            if (graalMarkerFile.isFile() && graalMarkerFile.getText('UTF-8').trim() == pinnedSha256
+                    && resolveGraalHome(graalInstallDir) != null) {
+                return
+            }
+
+            File archive = new File(graalCacheDir, url.substring(url.lastIndexOf('/') + 1))
+            if (!archive.isFile()) {
+                archive.parentFile.mkdirs()
+                logger.lifecycle("Downloading GraalVM CE ${graalvmVersion} (${graalPlatform}) from ${url}")
+                def res = providers.exec {
+                    commandLine 'curl', '-fsSL', '--retry', '3', '--connect-timeout', '30',
+                                '-o', archive.absolutePath, url
+                    ignoreExitValue = true
+                }.result.get()
+                if (res.exitValue != 0) {
+                    archive.delete()
+                    throw new GradleException("Failed to download ${url} (curl exit ${res.exitValue})")
+                }
+            }
+
+            def digest = java.security.MessageDigest.getInstance('SHA-256')
+            archive.withInputStream { stream ->
+                byte[] buf = new byte[64 * 1024]
+                int n
+                while ((n = stream.read(buf)) != -1) {
+                    digest.update(buf, 0, n)
+                }
+            }
+            def actualSha256 = digest.digest().collect { String.format('%02x', it & 0xff) }.join()
+            if (actualSha256 != pinnedSha256) {
+                archive.delete()
+                throw new GradleException("SHA-256 mismatch for ${archive.name}: expected ${pinnedSha256}, got ${actualSha256}")
+            }
+
+            File stageDir = new File(temporaryDir, 'unpack')
+            project.delete(stageDir, graalInstallDir)
+            stageDir.mkdirs()
+            if (format == 'zip') {
+                ant.unzip(src: archive, dest: stageDir)
+            } else {
+                providers.exec {
+                    commandLine 'tar', '-xzf', archive.absolutePath, '-C', stageDir.absolutePath
+                }.result.get().assertNormalExitValue()
+            }
+
+            def topDirs = (stageDir.listFiles() ?: ([] as File[])).findAll { it.isDirectory() }
+            File sourceRoot = topDirs.size() == 1 ? topDirs[0] : stageDir
+            File validated = resolveGraalHome(sourceRoot)
+            if (validated == null) {
+                throw new GradleException("Extracted GraalVM archive does not contain native-image under ${sourceRoot}")
+            }
+            graalInstallDir.parentFile.mkdirs()
+            java.nio.file.Files.move(sourceRoot.toPath(), graalInstallDir.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            graalMarkerFile.setText(pinnedSha256 + '\n', 'UTF-8')
+            project.delete(stageDir)
+            logger.lifecycle("Installed GraalVM CE ${graalvmVersion} (${graalPlatform}) into ${graalInstallDir}")
+        }
+    }
+
+    def graalHomeDirProvider = layout.dir(providers.provider {
+        File home = resolvedExternalGraalHome ?: resolveGraalHome(graalInstallDir)
+        if (home == null) {
+            throw new GradleException("GraalVM CE home not available; run :bitferry-cli:fetchGraalVm or set GRAALVM_HOME.")
+        }
+        return home
+    })
+    def javaMajorProvider = java.toolchain.languageVersion
+    def graalLauncherProvider = graalHomeDirProvider.map { org.gradle.api.file.Directory homeDir ->
+        def langVer = javaMajorProvider.get()
+        def javaExe = homeDir.file(graalOs.windows ? 'bin/java.exe' : 'bin/java')
+        def metaProxy = java.lang.reflect.Proxy.newProxyInstance(
+            org.gradle.jvm.toolchain.JavaInstallationMetadata.classLoader,
+            [org.gradle.jvm.toolchain.JavaInstallationMetadata] as Class[],
+            { proxy, method, args ->
+                switch (method.name) {
+                    case 'getLanguageVersion': return langVer
+                    case 'getJavaRuntimeVersion': return graalvmVersion
+                    case 'getJvmVersion': return graalvmVersion
+                    case 'getVendor': return 'GraalVM Community'
+                    case 'getInstallationPath': return homeDir
+                    case 'isCurrentJvm': return false
+                    case 'toString': return "GraalVM CE ${graalvmVersion} (${homeDir.asFile})"
+                    case 'hashCode': return System.identityHashCode(proxy)
+                    case 'equals': return proxy.is(args[0])
+                }
+                return null
+            } as java.lang.reflect.InvocationHandler
+        ) as org.gradle.jvm.toolchain.JavaInstallationMetadata
+        return java.lang.reflect.Proxy.newProxyInstance(
+            org.gradle.jvm.toolchain.JavaLauncher.classLoader,
+            [org.gradle.jvm.toolchain.JavaLauncher] as Class[],
+            { proxy, method, args ->
+                switch (method.name) {
+                    case 'getMetadata': return metaProxy
+                    case 'getExecutablePath': return javaExe
+                    case 'toString': return "JavaLauncher[${homeDir.asFile}]"
+                    case 'hashCode': return System.identityHashCode(proxy)
+                    case 'equals': return proxy.is(args[0])
+                }
+                return null
+            } as java.lang.reflect.InvocationHandler
+        ) as org.gradle.jvm.toolchain.JavaLauncher
+    }
+
     graalvmNative {
-        toolchainDetection = true
+        toolchainDetection = false
         binaries {
             main {
                 imageName = 'bitferry'
@@ -400,10 +569,7 @@ if (nativeCli) {
                 useFatJar = false
                 quickBuild = nativeQuickBuild
                 configurationFileDirectories.from(generateNativeReachabilityMetadata)
-                javaLauncher.set(javaToolchains.launcherFor {
-                    languageVersion = java.toolchain.languageVersion
-                    vendor = JvmVendorSpec.GRAAL_VM
-                })
+                javaLauncher.set(graalLauncherProvider)
                 buildArgs.addAll(
                     '--enable-native-access=ALL-UNNAMED',
                     '-H:+AddAllCharsets',
@@ -417,6 +583,10 @@ if (nativeCli) {
                 }
             }
         }
+    }
+
+    tasks.named('nativeCompile').configure {
+        dependsOn fetchGraalVm
     }
 }
 
