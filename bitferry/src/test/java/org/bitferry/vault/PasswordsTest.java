@@ -132,7 +132,7 @@ class PasswordsTest {
   private static String runRclone(String subcommand, String data) throws Exception {
     IllegalStateException failure = null;
     for (int attempt = 0; attempt < 2; attempt++) {
-      Process process = new ProcessBuilder("rclone", subcommand, data).start();
+      Process process = new ProcessBuilder("rclone", subcommand, "--", data).start();
       StringBuilder stderr = new StringBuilder();
       Thread errPump = new Thread(() -> {
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getErrorStream()))) {

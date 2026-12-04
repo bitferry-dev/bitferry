@@ -166,7 +166,23 @@ if (nativeCli) {
 
             def cf = java.lang.classfile.ClassFile.of()
             def allJars = (configurations.runtimeClasspath.files + [tasks.named('jar').get().archiveFile.get().asFile]).unique()
-            def credSuperMap = [:] as Map<String, String>
+            def superMap = [:] as Map<String, String>
+            def ifaceMap = [:] as Map<String, List<String>>
+            def interfaceFlag = [:] as Map<String, Boolean>
+            def fieldTypes = [:] as Map<String, Set<String>>
+            def methodSigTypes = [:] as Map<String, Set<String>>
+            def jnaSeeds = new LinkedHashSet<String>()
+
+            def collectDescriptorTypes = { String desc, Set<String> sink ->
+                int idx = 0
+                while ((idx = desc.indexOf('L', idx)) >= 0) {
+                    int semi = desc.indexOf(';', idx + 1)
+                    if (semi < 0) break
+                    sink.add(desc.substring(idx + 1, semi))
+                    idx = semi + 1
+                }
+            }
+
             for (File jarFile : allJars) {
                 if (!jarFile.isFile() || !jarFile.name.endsWith('.jar')) continue
                 new java.util.jar.JarFile(jarFile).withCloseable { jar ->
@@ -182,10 +198,11 @@ if (nativeCli) {
                             }
                             continue
                         }
-                        if (!entry.name.endsWith('.class') || entry.name == 'module-info.class') continue
+                        if (entry.name.startsWith('META-INF/') || !entry.name.endsWith('.class') || entry.name == 'module-info.class') continue
                         boolean isBitferry = entry.name.startsWith('org/bitferry/')
                         boolean isCredStorage = entry.name.startsWith('com/microsoft/credentialstorage/')
-                        if (!isBitferry && !isCredStorage) continue
+                        boolean isJna = entry.name.startsWith('com/sun/jna/')
+                        if (!isBitferry && !isCredStorage && !isJna) continue
 
                         byte[] bytes = jar.getInputStream(entry).readAllBytes()
                         def cm = cf.parse(bytes)
@@ -193,6 +210,22 @@ if (nativeCli) {
                         String className = internalName.replace('/', '.')
                         def sup = cm.superclass()
                         String sname = sup.isPresent() ? sup.get().asInternalName() : null
+
+                        interfaceFlag[internalName] = (cm.flags().flagsMask() & 0x0200) != 0
+                        if (sname != null) superMap[internalName] = sname
+                        ifaceMap[internalName] = cm.interfaces().collect { it.asInternalName() }
+
+                        def fTypes = new LinkedHashSet<String>()
+                        for (def f : cm.fields()) {
+                            collectDescriptorTypes(f.fieldType().stringValue(), fTypes)
+                        }
+                        fieldTypes[internalName] = fTypes
+
+                        def mTypes = new LinkedHashSet<String>()
+                        for (def m : cm.methods()) {
+                            collectDescriptorTypes(m.methodType().stringValue(), mTypes)
+                        }
+                        methodSigTypes[internalName] = mTypes
 
                         if (isBitferry) {
                             boolean hit = (sname == 'java/lang/Record')
@@ -206,34 +239,93 @@ if (nativeCli) {
                             if (hit) fullReflectTypes.add(className)
                         }
 
-                        // JNA Library proxies and Structure subclasses (including ByValue/ByReference)
-                        for (def iface : cm.interfaces()) {
-                            String iname = iface.asInternalName()
-                            if (iname == 'com/sun/jna/Library' || iname == 'com/sun/jna/win32/StdCallLibrary') {
-                                proxyInterfaces.add(className)
+                        if (isBitferry || isCredStorage) {
+                            for (def cpEntry : cm.constantPool()) {
+                                if (cpEntry instanceof java.lang.classfile.constantpool.ClassEntry) {
+                                    String ref = cpEntry.asInternalName()
+                                    if (ref.startsWith('[')) {
+                                        def arrTypes = new LinkedHashSet<String>()
+                                        collectDescriptorTypes(ref, arrTypes)
+                                        for (String t : arrTypes) {
+                                            if (t.startsWith('com/sun/jna/')) jnaSeeds.add(t)
+                                        }
+                                    } else if (ref.startsWith('com/sun/jna/')) {
+                                        jnaSeeds.add(ref)
+                                    }
+                                }
+                            }
+                            for (String t : fTypes + mTypes) {
+                                if (t.startsWith('com/sun/jna/')) jnaSeeds.add(t)
                             }
                         }
-                        if (sname != null) {
-                            credSuperMap[internalName] = sname
-                        }
                     }
-                }
-            }
-            for (String internalName : credSuperMap.keySet()) {
-                String cur = credSuperMap[internalName]
-                while (cur != null) {
-                    if (cur == 'com/sun/jna/Structure') {
-                        String structName = internalName.replace('/', '.')
-                        jniStructTypes.add(structName)
-                        fullReflectTypes.add(structName + '[]')
-                        break
-                    }
-                    cur = credSuperMap[cur]
                 }
             }
 
-            // Static JDK / Jackson-3 / JNA-Win32 runtime glue not present in the Bitferry jars
-            proxyInterfaces.add('com.sun.jna.platform.win32.Kernel32')
+            def hasAncestor = { String root, String target ->
+                def seen = new HashSet<String>()
+                def q = new ArrayDeque<String>([root])
+                while (!q.isEmpty()) {
+                    String cur = q.poll()
+                    if (!seen.add(cur)) continue
+                    if (cur == target) return true
+                    String s = superMap[cur]
+                    if (s != null) q.add(s)
+                    for (String i : (ifaceMap[cur] ?: [])) q.add(i)
+                }
+                return false
+            }
+
+            // Expand JNA Library/StdCallLibrary proxies, Structure types (including nested fields),
+            // Callback interfaces, and NativeMapped/ByReference value wrappers transitively.
+            def jnaVisited = new HashSet<String>()
+            def jnaQueue = new ArrayDeque<String>(jnaSeeds)
+            while (!jnaQueue.isEmpty()) {
+                String internalName = jnaQueue.poll()
+                if (!jnaVisited.add(internalName)) continue
+                String className = internalName.replace('/', '.')
+
+                String s = superMap[internalName]
+                if (s != null && s.startsWith('com/sun/jna/')) jnaQueue.add(s)
+                for (String i : (ifaceMap[internalName] ?: [])) {
+                    if (i.startsWith('com/sun/jna/')) jnaQueue.add(i)
+                }
+
+                boolean isLib = hasAncestor(internalName, 'com/sun/jna/Library') || hasAncestor(internalName, 'com/sun/jna/win32/StdCallLibrary')
+                boolean isStruct = hasAncestor(internalName, 'com/sun/jna/Structure')
+                boolean isCallback = hasAncestor(internalName, 'com/sun/jna/Callback')
+                boolean isNativeMapped = hasAncestor(internalName, 'com/sun/jna/NativeMapped') || hasAncestor(internalName, 'com/sun/jna/ptr/ByReference')
+
+                if (isLib && interfaceFlag[internalName]
+                        && !(internalName in ['com/sun/jna/Library', 'com/sun/jna/win32/StdCallLibrary', 'com/sun/jna/win32/W32APIOptions'])) {
+                    proxyInterfaces.add(className)
+                    fullReflectTypes.add(className)
+                    for (String t : (methodSigTypes[internalName] ?: [])) {
+                        if (t.startsWith('com/sun/jna/')) jnaQueue.add(t)
+                    }
+                }
+                if (isStruct) {
+                    jniStructTypes.add(className)
+                    fullReflectTypes.add(className + '[]')
+                    for (String t : (fieldTypes[internalName] ?: [])) {
+                        if (t.startsWith('com/sun/jna/')) jnaQueue.add(t)
+                    }
+                }
+                if (isCallback) {
+                    fullReflectTypes.add(className)
+                    for (String t : (methodSigTypes[internalName] ?: [])) {
+                        if (t.startsWith('com/sun/jna/')) jnaQueue.add(t)
+                    }
+                }
+                if (isNativeMapped) {
+                    fullReflectTypes.add(className)
+                    for (String t : (fieldTypes[internalName] ?: [])) {
+                        if (t.startsWith('com/sun/jna/')) jnaQueue.add(t)
+                    }
+                }
+            }
+
+            // Static JDK / Jackson-3 runtime glue not discoverable from app/JNA jars alone
             fullReflectTypes.addAll([
                 'org.bitferry.cli.Profiles',
                 'com.sun.org.apache.xerces.internal.jaxp.DocumentBuilderFactoryImpl',
@@ -270,6 +362,8 @@ if (nativeCli) {
                     jniAccessible: true,
                     allDeclaredConstructors: true,
                     allPublicConstructors: true,
+                    allDeclaredMethods: true,
+                    allPublicMethods: true,
                     allDeclaredFields: true,
                     allPublicFields: true,
                 ]
@@ -312,6 +406,7 @@ if (nativeCli) {
                 })
                 buildArgs.addAll(
                     '--enable-native-access=ALL-UNNAMED',
+                    '-H:+AddAllCharsets',
                     '-R:MaxHeapSize=128m'
                 )
                 if (nativeXmx != null && !nativeXmx.isBlank()) {
