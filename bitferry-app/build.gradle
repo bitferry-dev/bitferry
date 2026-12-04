@@ -571,6 +571,9 @@ if (nativeCli) {
             ]
             for (File target : targets) {
                 target.parentFile.mkdirs()
+                if (windowsTarget && target.exists()) {
+                    target.setWritable(true)
+                }
                 java.nio.file.Files.copy(src.toPath(), target.toPath(),
                         java.nio.file.StandardCopyOption.REPLACE_EXISTING)
                 if (!windowsTarget) {
