@@ -148,7 +148,6 @@ runs:
         fi
         ./gradlew --no-daemon --no-parallel \
           -Dorg.gradle.jvmargs=-Xmx768m \
-          -Dorg.gradle.java.installations.fromEnv=TEMURIN_HOME,GRAALVM_HOME,JAVA_HOME \
           "${version_args[@]}" \
           -PnativeCli=true \
           "-PnativeQuickBuild=${{ inputs.native-quick-build }}" \
@@ -165,9 +164,6 @@ runs:
         version_args=()
         if [ -n "${{ inputs.version }}" ]; then
           version_args+=("-Pversion=${{ inputs.version }}")
-        fi
-        if [ "${{ inputs.native-cli }}" = "true" ]; then
-          version_args+=("-Dorg.gradle.java.installations.fromEnv=TEMURIN_HOME,GRAALVM_HOME,JAVA_HOME")
         fi
         if [ "${{ inputs.native-cli }}" = "true" ]; then
           version_args+=(
@@ -187,9 +183,6 @@ runs:
         version_args=()
         if [ -n "${{ inputs.version }}" ]; then
           version_args+=("-Pversion=${{ inputs.version }}")
-        fi
-        if [ "${{ inputs.native-cli }}" = "true" ]; then
-          version_args+=("-Dorg.gradle.java.installations.fromEnv=TEMURIN_HOME,GRAALVM_HOME,JAVA_HOME")
         fi
         if [ "${{ inputs.native-cli }}" = "true" ]; then
           version_args+=(

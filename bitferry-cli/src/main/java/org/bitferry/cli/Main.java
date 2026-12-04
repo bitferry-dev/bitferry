@@ -93,6 +93,9 @@ public final class Main {
   }
 
   public static void main(String[] args) {
+    // Point JNA and Jansi at the packaged native libraries before touching either
+    // library, so native CLI images load them in-place instead of extracting to temp.
+    configureNativeLibraryPaths();
     // The jansi console translates the ANSI escapes and carries the unicode through
     // the Windows console API (WriteConsoleW): on modern Windows VirtualTerminal
     // mode writes narrow bytes using stdout/stderr.encoding, so we force UTF-8
@@ -111,6 +114,97 @@ public final class Main {
       AnsiConsole.systemUninstall();
     }
     System.exit(exitCode);
+  }
+
+  /// Point JNA and Jansi at the packaged native libraries relative to the running
+  /// executable when not already configured via system properties.
+  static void configureNativeLibraryPaths() {
+    List<Path> candidates = nativeLibraryCandidates(currentExecutable(), defaultJavaHome());
+    if (candidates.isEmpty()) return;
+    if (isBlank(System.getProperty("jna.boot.library.path"))) {
+      Path jnaDir = findNativeLibraryDir(candidates, mappedLibraryName("jnidispatch"));
+      if (jnaDir != null) {
+        System.setProperty("jna.boot.library.path", jnaDir.toString());
+        if (isBlank(System.getProperty("jna.nounpack"))) {
+          System.setProperty("jna.nounpack", "true");
+        }
+      }
+    }
+    if (isBlank(System.getProperty("library.jansi.path"))) {
+      Path jansiDir = findNativeLibraryDir(candidates, mappedLibraryName("jansi"));
+      if (jansiDir != null) {
+        System.setProperty("library.jansi.path", jansiDir.toString());
+      }
+    }
+  }
+
+  static List<Path> nativeLibraryCandidates(Path currentExecutable, Path javaHome) {
+    List<Path> dirs = new ArrayList<>();
+    if (currentExecutable != null) {
+      Path exeDir = currentExecutable.getParent();
+      if (exeDir != null) {
+        dirs.add(exeDir);                                           // colocated / Windows jlink bin/
+        dirs.add(exeDir.resolve("lib"));                            // Windows jpackage lib/
+        dirs.add(exeDir.resolve("runtime").resolve("bin"));         // Windows jpackage runtime/bin/
+        Path exeParent = exeDir.getParent();
+        if (exeParent != null) {
+          dirs.add(exeParent.resolve("lib"));                       // Linux/macOS jlink & jpackage lib/
+          dirs.add(exeParent.resolve("lib").resolve("runtime").resolve("lib")); // Linux jpackage/AppImage
+          dirs.add(exeParent.resolve("runtime").resolve("Contents").resolve("Home").resolve("lib")); // macOS jpackage
+        }
+      }
+    }
+    if (javaHome != null) {
+      dirs.add(javaHome.resolve("bin"));
+      dirs.add(javaHome.resolve("lib"));
+    }
+    return dirs.stream().filter(Objects::nonNull).distinct().toList();
+  }
+
+  static Path findNativeLibraryDir(List<Path> candidates, String libraryFileName) {
+    if (candidates == null || libraryFileName == null || libraryFileName.isBlank()) return null;
+    for (Path dir : candidates) {
+      if (Files.isRegularFile(dir.resolve(libraryFileName))) {
+        return dir;
+      }
+    }
+    return null;
+  }
+
+  static String mappedLibraryName(String baseName) {
+    String mapped = System.mapLibraryName(baseName);
+    return mapped.endsWith(".dylib") ? mapped.substring(0, mapped.length() - ".dylib".length()) + ".jnilib" : mapped;
+  }
+
+  private static boolean isBlank(String value) {
+    return value == null || value.isBlank();
+  }
+
+  private static Path currentExecutable() {
+    return ProcessHandle.current().info().command()
+      .map(cmd -> {
+        try {
+          Path p = Path.of(cmd);
+          try {
+            return p.toRealPath();
+          } catch (IOException | SecurityException e) {
+            return p.toAbsolutePath().normalize();
+          }
+        } catch (InvalidPathException e) {
+          return null;
+        }
+      })
+      .orElse(null);
+  }
+
+  private static Path defaultJavaHome() {
+    String home = System.getProperty("java.home");
+    if (isBlank(home)) return null;
+    try {
+      return Path.of(home).toAbsolutePath().normalize();
+    } catch (InvalidPathException e) {
+      return null;
+    }
   }
 
   // Jansi marks AnsiConsole.out/err deprecated in favor of out()/err(), but Picocli's

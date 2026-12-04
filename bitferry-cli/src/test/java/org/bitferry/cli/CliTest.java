@@ -133,6 +133,42 @@ class CliTest {
   }
 
   @Test
+  void nativeLibraryCandidatesResolveAcrossPackagedLayouts() throws IOException {
+    // Windows jpackage: <root>/bitferry.exe, lib/jnidispatch.dll, runtime/bin/jansi.dll
+    Path winRoot = tempDir.resolve("win-jpackage");
+    Path winExe = Files.createDirectories(winRoot).resolve("bitferry.exe");
+    Path winJnaDir = Files.createDirectories(winRoot.resolve("lib"));
+    Path winJansiDir = Files.createDirectories(winRoot.resolve("runtime/bin"));
+    Files.createFile(winJnaDir.resolve("jnidispatch.dll"));
+    Files.createFile(winJansiDir.resolve("jansi.dll"));
+    List<Path> winCandidates = Main.nativeLibraryCandidates(winExe, null);
+    assertEquals(winJnaDir, Main.findNativeLibraryDir(winCandidates, "jnidispatch.dll"));
+    assertEquals(winJansiDir, Main.findNativeLibraryDir(winCandidates, "jansi.dll"));
+
+    // Linux jpackage / AppImage: <root>/bin/bitferry, lib/libjnidispatch.so, lib/runtime/lib/libjansi.so
+    Path linuxRoot = tempDir.resolve("linux-jpackage");
+    Path linuxExe = Files.createDirectories(linuxRoot.resolve("bin")).resolve("bitferry");
+    Path linuxJnaDir = Files.createDirectories(linuxRoot.resolve("lib"));
+    Path linuxJansiDir = Files.createDirectories(linuxRoot.resolve("lib/runtime/lib"));
+    Files.createFile(linuxJnaDir.resolve("libjnidispatch.so"));
+    Files.createFile(linuxJansiDir.resolve("libjansi.so"));
+    List<Path> linuxCandidates = Main.nativeLibraryCandidates(linuxExe, null);
+    assertEquals(linuxJnaDir, Main.findNativeLibraryDir(linuxCandidates, "libjnidispatch.so"));
+    assertEquals(linuxJansiDir, Main.findNativeLibraryDir(linuxCandidates, "libjansi.so"));
+
+    // macOS jpackage: Contents/MacOS/bitferry, Contents/lib/libjnidispatch.jnilib, Contents/runtime/Contents/Home/lib/libjansi.jnilib
+    Path macContents = tempDir.resolve("bitferry.app/Contents");
+    Path macExe = Files.createDirectories(macContents.resolve("MacOS")).resolve("bitferry");
+    Path macJnaDir = Files.createDirectories(macContents.resolve("lib"));
+    Path macJansiDir = Files.createDirectories(macContents.resolve("runtime/Contents/Home/lib"));
+    Files.createFile(macJnaDir.resolve("libjnidispatch.jnilib"));
+    Files.createFile(macJansiDir.resolve("libjansi.jnilib"));
+    List<Path> macCandidates = Main.nativeLibraryCandidates(macExe, null);
+    assertEquals(macJnaDir, Main.findNativeLibraryDir(macCandidates, "libjnidispatch.jnilib"));
+    assertEquals(macJansiDir, Main.findNativeLibraryDir(macCandidates, "libjansi.jnilib"));
+  }
+
+  @Test
   void helpPagesPrintProfilesOnlyInVerboseMode() {
     // Non-verbose help: mentions profiles inline but does not dump profile contents
     CommandLine backupCmd = Main.createCommandLine();

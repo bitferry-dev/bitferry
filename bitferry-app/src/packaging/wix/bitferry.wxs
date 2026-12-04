@@ -18,7 +18,8 @@
 
         <!-- The UpgradeCode is stable across versions; regenerate only for a fork. -->
 
-        <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+        <MajorUpgrade AllowSameVersionUpgrades="yes"
+                      DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
         <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
         <Icon Id="BitferryIcon.ico" SourceFile="$(iconFile)" />
         <Property Id="ARPPRODUCTICON" Value="BitferryIcon.ico" />

@@ -183,81 +183,109 @@ if (nativeCli) {
                 }
             }
 
-            for (File jarFile : allJars) {
-                if (!jarFile.isFile() || !jarFile.name.endsWith('.jar')) continue
-                new java.util.jar.JarFile(jarFile).withCloseable { jar ->
-                    def entries = jar.entries()
-                    while (entries.hasMoreElements()) {
-                        def entry = entries.nextElement()
-                        if (entry.name == 'META-INF/services/org.slf4j.spi.SLF4JServiceProvider') {
-                            jar.getInputStream(entry).withReader('UTF-8') { r ->
-                                r.eachLine { line ->
-                                    def trimmed = line.replaceFirst(/#.*/, '').trim()
-                                    if (!trimmed.isEmpty()) fullReflectTypes.add(trimmed)
-                                }
-                            }
-                            continue
-                        }
-                        if (entry.name.startsWith('META-INF/') || !entry.name.endsWith('.class') || entry.name == 'module-info.class') continue
-                        boolean isBitferry = entry.name.startsWith('org/bitferry/')
-                        boolean isCredStorage = entry.name.startsWith('com/microsoft/credentialstorage/')
-                        boolean isJna = entry.name.startsWith('com/sun/jna/')
-                        if (!isBitferry && !isCredStorage && !isJna) continue
+            def processClassBytes = { byte[] bytes ->
+                def cm = cf.parse(bytes)
+                String internalName = cm.thisClass().asInternalName()
+                String className = internalName.replace('/', '.')
+                boolean isBitferry = internalName.startsWith('org/bitferry/')
+                boolean isCredStorage = internalName.startsWith('com/microsoft/credentialstorage/')
+                boolean isJna = internalName.startsWith('com/sun/jna/')
+                if (!isBitferry && !isCredStorage && !isJna) return
 
-                        byte[] bytes = jar.getInputStream(entry).readAllBytes()
-                        def cm = cf.parse(bytes)
-                        String internalName = cm.thisClass().asInternalName()
-                        String className = internalName.replace('/', '.')
-                        def sup = cm.superclass()
-                        String sname = sup.isPresent() ? sup.get().asInternalName() : null
+                def sup = cm.superclass()
+                String sname = sup.isPresent() ? sup.get().asInternalName() : null
 
-                        interfaceFlag[internalName] = (cm.flags().flagsMask() & 0x0200) != 0
-                        if (sname != null) superMap[internalName] = sname
-                        ifaceMap[internalName] = cm.interfaces().collect { it.asInternalName() }
+                interfaceFlag[internalName] = (cm.flags().flagsMask() & 0x0200) != 0
+                if (sname != null) superMap[internalName] = sname
+                ifaceMap[internalName] = cm.interfaces().collect { it.asInternalName() }
 
-                        def fTypes = new LinkedHashSet<String>()
-                        for (def f : cm.fields()) {
-                            collectDescriptorTypes(f.fieldType().stringValue(), fTypes)
-                        }
-                        fieldTypes[internalName] = fTypes
+                def fTypes = new LinkedHashSet<String>()
+                for (def f : cm.fields()) {
+                    collectDescriptorTypes(f.fieldType().stringValue(), fTypes)
+                }
+                fieldTypes[internalName] = fTypes
 
-                        def mTypes = new LinkedHashSet<String>()
-                        for (def m : cm.methods()) {
-                            collectDescriptorTypes(m.methodType().stringValue(), mTypes)
-                        }
-                        methodSigTypes[internalName] = mTypes
+                def mTypes = new LinkedHashSet<String>()
+                for (def m : cm.methods()) {
+                    collectDescriptorTypes(m.methodType().stringValue(), mTypes)
+                }
+                methodSigTypes[internalName] = mTypes
 
-                        if (isBitferry) {
-                            boolean hit = (sname == 'java/lang/Record')
-                            if (scanAnnotations(attrAnnotations(cm.attributes()))) hit = true
-                            for (def f : cm.fields()) {
-                                if (scanAnnotations(attrAnnotations(f.attributes()))) hit = true
-                            }
-                            for (def m : cm.methods()) {
-                                if (scanAnnotations(attrAnnotations(m.attributes()))) hit = true
-                            }
-                            if (hit) fullReflectTypes.add(className)
-                        }
+                if (isBitferry) {
+                    boolean hit = (sname == 'java/lang/Record')
+                    if (scanAnnotations(attrAnnotations(cm.attributes()))) hit = true
+                    for (def f : cm.fields()) {
+                        if (scanAnnotations(attrAnnotations(f.attributes()))) hit = true
+                    }
+                    for (def m : cm.methods()) {
+                        if (scanAnnotations(attrAnnotations(m.attributes()))) hit = true
+                    }
+                    if (hit) fullReflectTypes.add(className)
+                }
 
-                        if (isBitferry || isCredStorage) {
-                            for (def cpEntry : cm.constantPool()) {
-                                if (cpEntry instanceof java.lang.classfile.constantpool.ClassEntry) {
-                                    String ref = cpEntry.asInternalName()
-                                    if (ref.startsWith('[')) {
-                                        def arrTypes = new LinkedHashSet<String>()
-                                        collectDescriptorTypes(ref, arrTypes)
-                                        for (String t : arrTypes) {
-                                            if (t.startsWith('com/sun/jna/')) jnaSeeds.add(t)
-                                        }
-                                    } else if (ref.startsWith('com/sun/jna/')) {
-                                        jnaSeeds.add(ref)
+                if (isBitferry || isCredStorage) {
+                    // Seed app/credentialstorage classes directly so their own JNA
+                    // Library proxies, Structures, and Callbacks are inspected.
+                    jnaSeeds.add(internalName)
+                    for (def cpEntry : cm.constantPool()) {
+                        if (cpEntry instanceof java.lang.classfile.constantpool.ClassEntry) {
+                            String ref = cpEntry.asInternalName()
+                            if (ref.startsWith('[')) {
+                                def arrTypes = new LinkedHashSet<String>()
+                                collectDescriptorTypes(ref, arrTypes)
+                                for (String t : arrTypes) {
+                                    if (t.startsWith('com/sun/jna/') || t.startsWith('com/microsoft/credentialstorage/') || t.startsWith('org/bitferry/')) {
+                                        jnaSeeds.add(t)
                                     }
                                 }
-                            }
-                            for (String t : fTypes + mTypes) {
-                                if (t.startsWith('com/sun/jna/')) jnaSeeds.add(t)
+                            } else if (ref.startsWith('com/sun/jna/') || ref.startsWith('com/microsoft/credentialstorage/') || ref.startsWith('org/bitferry/')) {
+                                jnaSeeds.add(ref)
                             }
                         }
+                    }
+                    for (String t : fTypes + mTypes) {
+                        if (t.startsWith('com/sun/jna/') || t.startsWith('com/microsoft/credentialstorage/') || t.startsWith('org/bitferry/')) {
+                            jnaSeeds.add(t)
+                        }
+                    }
+                }
+            }
+
+            def processServiceStream = { InputStream input ->
+                input.withReader('UTF-8') { r ->
+                    r.eachLine { line ->
+                        def trimmed = line.replaceFirst(/#.*/, '').trim()
+                        if (!trimmed.isEmpty()) fullReflectTypes.add(trimmed)
+                    }
+                }
+            }
+
+            for (File classpathEntry : allJars) {
+                if (classpathEntry.isFile() && classpathEntry.name.endsWith('.jar')) {
+                    new java.util.jar.JarFile(classpathEntry).withCloseable { jar ->
+                        def entries = jar.entries()
+                        while (entries.hasMoreElements()) {
+                            def entry = entries.nextElement()
+                            if (entry.name == 'META-INF/services/org.slf4j.spi.SLF4JServiceProvider') {
+                                processServiceStream(jar.getInputStream(entry))
+                                continue
+                            }
+                            if (entry.name.startsWith('META-INF/') || !entry.name.endsWith('.class') || entry.name == 'module-info.class') continue
+                            if (!entry.name.startsWith('org/bitferry/') && !entry.name.startsWith('com/microsoft/credentialstorage/') && !entry.name.startsWith('com/sun/jna/')) continue
+                            processClassBytes(jar.getInputStream(entry).readAllBytes())
+                        }
+                    }
+                } else if (classpathEntry.isDirectory()) {
+                    def serviceFile = new File(classpathEntry, 'META-INF/services/org.slf4j.spi.SLF4JServiceProvider')
+                    if (serviceFile.isFile()) {
+                        serviceFile.withInputStream { processServiceStream(it) }
+                    }
+                    classpathEntry.eachFileRecurse(groovy.io.FileType.FILES) { file ->
+                        if (!file.name.endsWith('.class') || file.name == 'module-info.class') return
+                        String rel = classpathEntry.toPath().relativize(file.toPath()).toString().replace('\\', '/')
+                        if (rel.startsWith('META-INF/')) return
+                        if (!rel.startsWith('org/bitferry/') && !rel.startsWith('com/microsoft/credentialstorage/') && !rel.startsWith('com/sun/jna/')) return
+                        processClassBytes(file.bytes)
                     }
                 }
             }
@@ -276,6 +304,10 @@ if (nativeCli) {
                 return false
             }
 
+            def isJnaScope = { String n ->
+                n != null && (n.startsWith('com/sun/jna/') || n.startsWith('com/microsoft/credentialstorage/') || n.startsWith('org/bitferry/'))
+            }
+
             // Expand JNA Library/StdCallLibrary proxies, Structure types (including nested fields),
             // Callback interfaces, and NativeMapped/ByReference value wrappers transitively.
             def jnaVisited = new HashSet<String>()
@@ -285,45 +317,54 @@ if (nativeCli) {
                 if (!jnaVisited.add(internalName)) continue
                 String className = internalName.replace('/', '.')
 
-                String s = superMap[internalName]
-                if (s != null && s.startsWith('com/sun/jna/')) jnaQueue.add(s)
-                for (String i : (ifaceMap[internalName] ?: [])) {
-                    if (i.startsWith('com/sun/jna/')) jnaQueue.add(i)
-                }
-
                 boolean isLib = hasAncestor(internalName, 'com/sun/jna/Library') || hasAncestor(internalName, 'com/sun/jna/win32/StdCallLibrary')
                 boolean isStruct = hasAncestor(internalName, 'com/sun/jna/Structure')
                 boolean isCallback = hasAncestor(internalName, 'com/sun/jna/Callback')
                 boolean isNativeMapped = hasAncestor(internalName, 'com/sun/jna/NativeMapped') || hasAncestor(internalName, 'com/sun/jna/ptr/ByReference')
+
+                if (!isLib && !isStruct && !isCallback && !isNativeMapped) continue
+
+                String s = superMap[internalName]
+                if (isJnaScope(s)) jnaQueue.add(s)
+                for (String i : (ifaceMap[internalName] ?: [])) {
+                    if (isJnaScope(i)) jnaQueue.add(i)
+                }
 
                 if (isLib && interfaceFlag[internalName]
                         && !(internalName in ['com/sun/jna/Library', 'com/sun/jna/win32/StdCallLibrary', 'com/sun/jna/win32/W32APIOptions'])) {
                     proxyInterfaces.add(className)
                     fullReflectTypes.add(className)
                     for (String t : (methodSigTypes[internalName] ?: [])) {
-                        if (t.startsWith('com/sun/jna/')) jnaQueue.add(t)
+                        if (isJnaScope(t)) jnaQueue.add(t)
                     }
                 }
                 if (isStruct) {
                     jniStructTypes.add(className)
                     fullReflectTypes.add(className + '[]')
                     for (String t : (fieldTypes[internalName] ?: [])) {
-                        if (t.startsWith('com/sun/jna/')) jnaQueue.add(t)
+                        if (isJnaScope(t)) jnaQueue.add(t)
                     }
                 }
                 if (isCallback) {
                     fullReflectTypes.add(className)
                     for (String t : (methodSigTypes[internalName] ?: [])) {
-                        if (t.startsWith('com/sun/jna/')) jnaQueue.add(t)
+                        if (isJnaScope(t)) jnaQueue.add(t)
                     }
                 }
                 if (isNativeMapped) {
                     fullReflectTypes.add(className)
                     for (String t : (fieldTypes[internalName] ?: [])) {
-                        if (t.startsWith('com/sun/jna/')) jnaQueue.add(t)
+                        if (isJnaScope(t)) jnaQueue.add(t)
                     }
                 }
             }
+
+            // JNA native dispatch (jnidispatch) JNI lookups omitted from the metadata repository
+            jniStructTypes.addAll([
+                'com.sun.jna.LastErrorException',
+                'com.sun.jna.Callback$UncaughtExceptionHandler',
+                'com.sun.jna.ToNativeConverter',
+            ])
 
             // Static JDK / Jackson-3 runtime glue not discoverable from app/JNA jars alone
             fullReflectTypes.addAll([
@@ -488,28 +529,32 @@ if (nativeCli) {
                 throw new GradleException("SHA-256 mismatch for ${archive.name}: expected ${pinnedSha256}, got ${actualSha256}")
             }
 
-            File stageDir = new File(temporaryDir, 'unpack')
+            // Stage on the same directory/filesystem as graalInstallDir so Files.move never crosses volumes.
+            File stageDir = new File(graalCacheDir, ".unpack-${graalvmRelease}-${graalPlatform}")
             project.delete(stageDir, graalInstallDir)
             stageDir.mkdirs()
-            if (format == 'zip') {
-                ant.unzip(src: archive, dest: stageDir)
-            } else {
-                providers.exec {
-                    commandLine 'tar', '-xzf', archive.absolutePath, '-C', stageDir.absolutePath
-                }.result.get().assertNormalExitValue()
-            }
+            try {
+                if (format == 'zip') {
+                    ant.unzip(src: archive, dest: stageDir)
+                } else {
+                    providers.exec {
+                        commandLine 'tar', '-xzf', archive.absolutePath, '-C', stageDir.absolutePath
+                    }.result.get().assertNormalExitValue()
+                }
 
-            def topDirs = (stageDir.listFiles() ?: ([] as File[])).findAll { it.isDirectory() }
-            File sourceRoot = topDirs.size() == 1 ? topDirs[0] : stageDir
-            File validated = resolveGraalHome(sourceRoot)
-            if (validated == null) {
-                throw new GradleException("Extracted GraalVM archive does not contain native-image under ${sourceRoot}")
+                def topDirs = (stageDir.listFiles() ?: ([] as File[])).findAll { it.isDirectory() }
+                File sourceRoot = topDirs.size() == 1 ? topDirs[0] : stageDir
+                File validated = resolveGraalHome(sourceRoot)
+                if (validated == null) {
+                    throw new GradleException("Extracted GraalVM archive does not contain native-image under ${sourceRoot}")
+                }
+                graalInstallDir.parentFile.mkdirs()
+                java.nio.file.Files.move(sourceRoot.toPath(), graalInstallDir.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                graalMarkerFile.setText(pinnedSha256 + '\n', 'UTF-8')
+            } finally {
+                project.delete(stageDir)
             }
-            graalInstallDir.parentFile.mkdirs()
-            java.nio.file.Files.move(sourceRoot.toPath(), graalInstallDir.toPath(),
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-            graalMarkerFile.setText(pinnedSha256 + '\n', 'UTF-8')
-            project.delete(stageDir)
             logger.lifecycle("Installed GraalVM CE ${graalvmVersion} (${graalPlatform}) into ${graalInstallDir}")
         }
     }

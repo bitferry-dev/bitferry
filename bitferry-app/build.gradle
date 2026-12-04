@@ -550,44 +550,68 @@ tasks.register('copyAotCachesToJpackageImage', Copy) {
 }
 
 if (nativeCli) {
-    tasks.register('copyNativeCliToImages') {
+    def exeSuffix = windowsTarget ? '.exe' : ''
+    def nativeCliExe = project(':bitferry-cli').layout.buildDirectory.file("native/nativeCompile/bitferry${exeSuffix}")
+    def packagedRuntimeBinDir = new File(jpackageRootDir,
+            windowsTarget ? 'runtime/bin'
+                    : (macTarget ? 'runtime/Contents/Home/bin' : 'lib/runtime/bin'))
+    def jpackageCliTarget = windowsTarget
+            ? new File(jpackageRootDir, 'bitferry.exe')
+            : (macTarget ? new File(jpackageRootDir, 'MacOS/bitferry') : new File(jpackageRootDir, 'bin/bitferry'))
+    def cliCfg = (windowsTarget || macTarget)
+            ? new File(jpackageRootDir, 'app/bitferry.cfg')
+            : new File(jpackageRootDir, 'lib/app/bitferry.cfg')
+
+    def installNativeBinary = { File src, File target ->
+        if (!src.isFile()) {
+            throw new GradleException("Native CLI executable not found: ${src}")
+        }
+        target.parentFile.mkdirs()
+        if (windowsTarget && target.exists()) {
+            target.setWritable(true)
+        }
+        java.nio.file.Files.copy(src.toPath(), target.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        if (!windowsTarget) {
+            ant.chmod(file: target, perm: '755')
+        }
+    }
+
+    tasks.register('copyNativeCliToRuntimeImage') {
         group = 'bitferry'
-        description = 'Installs the GraalVM native CLI binary into the jlink and jpackage image trees.'
-        dependsOn ':bitferry-cli:nativeCompile', tasks.named('jlink'), tasks.named('jpackageImage')
-        def exeSuffix = windowsTarget ? '.exe' : ''
-        def nativeCliExe = project(':bitferry-cli').layout.buildDirectory.file("native/nativeCompile/bitferry${exeSuffix}")
+        description = 'Installs the GraalVM native CLI binary into the jlink runtime image tree.'
+        dependsOn ':bitferry-cli:nativeCompile', tasks.named('jlink')
+        // Never overwrite runtimeImageDir before jpackageImage copies it, or jpackage will
+        // embed a duplicate native CLI binary inside the packaged runtime/bin directory.
+        mustRunAfter tasks.named('jpackageImage'), tasks.named('trainGuiAot'), tasks.named('fetchTools')
         inputs.file nativeCliExe
         doLast {
-            File src = nativeCliExe.get().asFile
-            if (!src.isFile()) {
-                throw new GradleException("Native CLI executable not found: ${src}")
-            }
-            def jpackageCliTarget = windowsTarget
-                    ? new File(jpackageRootDir, 'bitferry.exe')
-                    : (macTarget ? new File(jpackageRootDir, 'MacOS/bitferry') : new File(jpackageRootDir, 'bin/bitferry'))
-            def targets = [
-                    new File(runtimeImageDir, "bin/bitferry${exeSuffix}"),
-                    jpackageCliTarget,
-            ]
-            for (File target : targets) {
-                target.parentFile.mkdirs()
-                if (windowsTarget && target.exists()) {
-                    target.setWritable(true)
-                }
-                java.nio.file.Files.copy(src.toPath(), target.toPath(),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-                if (!windowsTarget) {
-                    ant.chmod(file: target, perm: '755')
-                }
-            }
-            def cliCfg = (windowsTarget || macTarget)
-                    ? new File(jpackageRootDir, 'app/bitferry.cfg')
-                    : new File(jpackageRootDir, 'lib/app/bitferry.cfg')
-            cliCfg.delete()
-            new File(jpackageRootDir, 'lib/' + cliAotCache.name).delete()
+            installNativeBinary(nativeCliExe.get().asFile, new File(runtimeImageDir, "bin/bitferry${exeSuffix}"))
             new File(aotDir, cliAotCache.name).delete()
         }
     }
+
+    tasks.register('copyNativeCliToJpackageImage') {
+        group = 'bitferry'
+        description = 'Installs the GraalVM native CLI binary into the jpackage app-image and removes JVM CLI artifacts.'
+        dependsOn ':bitferry-cli:nativeCompile', tasks.named('jpackageImage')
+        inputs.file nativeCliExe
+        doLast {
+            installNativeBinary(nativeCliExe.get().asFile, jpackageCliTarget)
+            cliCfg.delete()
+            new File(jpackageRootDir, 'lib/' + cliAotCache.name).delete()
+            new File(packagedRuntimeBinDir, "bitferry${exeSuffix}").delete()
+        }
+    }
+
+    tasks.register('copyNativeCliToImages') {
+        group = 'bitferry'
+        description = 'Installs the GraalVM native CLI binary into the jlink and jpackage image trees.'
+        dependsOn 'copyNativeCliToRuntimeImage', 'copyNativeCliToJpackageImage'
+    }
+
+    tasks.named('jlink').configure { finalizedBy 'copyNativeCliToRuntimeImage' }
+    tasks.named('jpackageImage').configure { finalizedBy 'copyNativeCliToJpackageImage' }
 
     tasks.matching { it.name in ['msi', 'prepareAppImageDir', 'signMacApp', 'dist'] }.configureEach {
         dependsOn 'copyNativeCliToImages'

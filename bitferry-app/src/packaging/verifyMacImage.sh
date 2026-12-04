@@ -44,7 +44,7 @@ for rel in "${required_files[@]}"; do
 done
 
 if [ "$native_cli" -eq 1 ]; then
-  for forbidden in "Contents/lib/bitferry-cli.aot" "Contents/app/bitferry.cfg"; do
+  for forbidden in "Contents/lib/bitferry-cli.aot" "Contents/app/bitferry.cfg" "Contents/runtime/Contents/Home/bin/bitferry"; do
     if [ -e "$image/$forbidden" ]; then
       echo "Unexpected JVM CLI artifact in native-cli image: $forbidden" >&2
       exit 1
@@ -124,6 +124,19 @@ verify_aot() {
 if [ "$native_cli" -eq 1 ]; then
   "$image/Contents/MacOS/bitferry" -V
   "$image/Contents/MacOS/bitferry" info >/dev/null
+  smoke_root="$(mktemp -d)"
+  trap 'rm -rf "$smoke_root"' EXIT
+  mkdir -p "$smoke_root/vol/src" "$smoke_root/vol/dst"
+  vol_out="$("$image/Contents/MacOS/bitferry" create volume "$smoke_root/vol")"
+  vol_tag="$(printf '%s\n' "$vol_out" | sed -nE 's/^Volume ([0-9a-f]{8}) created.*/\1/p' | head -n1)"
+  [ -n "$vol_tag" ]
+  BITFERRY_PATH="$smoke_root/vol" "$image/Contents/MacOS/bitferry" create task copy "$smoke_root/vol/src" "$smoke_root/vol/dst" >/dev/null
+  task_tag="$(BITFERRY_PATH="$smoke_root/vol" "$image/Contents/MacOS/bitferry" info | sed -nE "s/^[[:space:]]*([0-9a-f]{8})[[:space:]]+copy :$vol_tag:.*/\\1/p" | head -n1)"
+  [ -n "$task_tag" ]
+  BITFERRY_PATH="$smoke_root/vol" "$image/Contents/MacOS/bitferry" delete task --force "$task_tag" >/dev/null
+  BITFERRY_PATH="$smoke_root/vol" "$image/Contents/MacOS/bitferry" delete volume --force "$vol_tag" >/dev/null
+  rm -rf "$smoke_root"
+  trap - EXIT
 else
   verify_aot "bitferry" "$image/Contents/MacOS/bitferry" -V
 fi

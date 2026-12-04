@@ -30,7 +30,7 @@ foreach ($relativePath in $requiredFiles) {
 }
 
 if ($NativeCli) {
-    foreach ($forbiddenPath in @('lib\bitferry-cli.aot', 'app\bitferry.cfg')) {
+    foreach ($forbiddenPath in @('lib\bitferry-cli.aot', 'app\bitferry.cfg', 'runtime\bin\bitferry.exe')) {
         if (Test-Path (Join-Path $image $forbiddenPath)) {
             throw "Unexpected JVM CLI artifact in native-cli image: $forbiddenPath"
         }
@@ -80,13 +80,69 @@ foreach ($engine in @('rclone', 'restic')) {
 }
 
 if ($NativeCli) {
-    & (Join-Path $image 'bitferry.exe') -V
+    $nativeExe = Join-Path $image 'bitferry.exe'
+    & $nativeExe -V
     if ($LASTEXITCODE -ne 0) {
         throw "native bitferry.exe -V exited with code $LASTEXITCODE"
     }
-    & (Join-Path $image 'bitferry.exe') info | Out-Null
+    & $nativeExe info | Out-Null
     if ($LASTEXITCODE -ne 0) {
         throw "native bitferry.exe info exited with code $LASTEXITCODE"
+    }
+    $smokeRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("bitferry-smoke-" + [guid]::NewGuid())
+    $smokeTmp = Join-Path $smokeRoot 'tmp'
+    $smokeVol = Join-Path $smokeRoot 'vol'
+    New-Item -ItemType Directory -Force -Path $smokeTmp, (Join-Path $smokeVol 'src'), (Join-Path $smokeVol 'dst') | Out-Null
+    $prevTemp = $env:TEMP
+    $prevTmp = $env:TMP
+    $prevPath = $env:BITFERRY_PATH
+    try {
+        $env:TEMP = $smokeTmp
+        $env:TMP = $smokeTmp
+        $volOut = & $nativeExe create volume $smokeVol | Out-String
+        if ($LASTEXITCODE -ne 0) {
+            throw "native bitferry.exe create volume exited with code $LASTEXITCODE"
+        }
+        $volMatch = [regex]::Match($volOut, 'Volume ([0-9a-f]{8}) created')
+        if (-not $volMatch.Success) {
+            throw "Could not parse created volume tag from: $volOut"
+        }
+        $volTag = $volMatch.Groups[1].Value
+        $env:BITFERRY_PATH = $smokeVol
+        & $nativeExe create task copy (Join-Path $smokeVol 'src') (Join-Path $smokeVol 'dst') | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            throw "native bitferry.exe create task exited with code $LASTEXITCODE"
+        }
+        $infoOut = & $nativeExe info | Out-String
+        if ($LASTEXITCODE -ne 0) {
+            throw "native bitferry.exe info exited with code $LASTEXITCODE"
+        }
+        $taskMatch = [regex]::Match($infoOut, "(?m)^\s+([0-9a-f]{8})\s+copy :${volTag}:")
+        if (-not $taskMatch.Success) {
+            throw "Could not parse created task tag from: $infoOut"
+        }
+        $taskTag = $taskMatch.Groups[1].Value
+        & $nativeExe delete task --force $taskTag | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            throw "native bitferry.exe delete task exited with code $LASTEXITCODE"
+        }
+        & $nativeExe delete volume --force $volTag | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            throw "native bitferry.exe delete volume exited with code $LASTEXITCODE"
+        }
+        $extracted = Get-ChildItem -Path $smokeTmp -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(jna|jansi)' }
+        if ($extracted) {
+            throw "Native CLI extracted libraries into TEMP: $($extracted.Name -join ', ')"
+        }
+    } finally {
+        $env:TEMP = $prevTemp
+        $env:TMP = $prevTmp
+        if ($null -eq $prevPath) {
+            Remove-Item Env:BITFERRY_PATH -ErrorAction SilentlyContinue
+        } else {
+            $env:BITFERRY_PATH = $prevPath
+        }
+        Remove-Item -Recurse -Force $smokeRoot -ErrorAction SilentlyContinue
     }
 } else {
     $env:JAVA_TOOL_OPTIONS = '-Xlog:aot'
