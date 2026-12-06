@@ -105,14 +105,22 @@ jobs:
         run: |
           ver="${{ needs.prepare.outputs.version }}"
           target="${{ matrix.target }}"
-          mkdir -p release-assets
-          shopt -s nullglob
-          installers=("bitferry-app/build/installer/bitferry-${ver}-${target}."*)
-          if [ "${#installers[@]}" -eq 0 ]; then
-            echo "::error::No installer found for ${target} (bitferry-${ver}-${target}.*)" >&2
+          # One installer per target. The extension is spelled out on purpose: WiX leaves
+          # the bitferry-<ver>-windows-x64.wixpdb symbol file next to the MSI, which a
+          # wildcard picks up along with the installer
+          case "${target}" in
+            windows-*) ext=msi ;;
+            linux-*) ext=AppImage ;;
+            macos-*) ext=dmg ;;
+            *) echo "::error::Unsupported target ${target}" >&2; exit 1 ;;
+          esac
+          installer="bitferry-app/build/installer/bitferry-${ver}-${target}.${ext}"
+          if [ ! -f "${installer}" ]; then
+            echo "::error::No installer found for ${target} (expected ${installer})" >&2
             exit 1
           fi
-          cp -f "${installers[@]}" release-assets/
+          mkdir -p release-assets
+          cp -f "${installer}" release-assets/
           if [ "${{ matrix.upload_bundle }}" = "true" ]; then
             for f in \
               "bitferry-app/build/distributions/bitferry-${ver}.zip" \

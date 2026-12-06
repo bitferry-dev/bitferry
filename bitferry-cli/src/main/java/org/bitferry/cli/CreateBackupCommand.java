@@ -10,7 +10,8 @@ import picocli.CommandLine.Help.Ansi;
 import picocli.CommandLine.Model.*;
 
 /// Create incremental backup task with snapshotting (Restic).
-@Command(name = "backup", aliases = {"b"}, description = "Create incremental backup task.")
+@Command(name = "backup", aliases = {"b"}, description = "Create incremental backup task.\n" +
+  "An existing repository at REPOSITORY is attached to; with --force it is wiped and re-initialized instead - every snapshot it holds is destroyed.")
 public class CreateBackupCommand implements Callable<Integer>, HasCommonOptions {
 
   // Explicit no-arg constructor: the command classes are instantiated
@@ -29,7 +30,7 @@ public class CreateBackupCommand implements Callable<Integer>, HasCommonOptions 
   @Parameters(index = "0", description = "Source endpoint.", paramLabel = "SOURCE")
   String source;
 
-  @Parameters(index = "1", description = "Repository endpoint.", paramLabel = "REPOSITORY")
+  @Parameters(index = "1", description = "Repository endpoint (an existing repository is attached to unless --force wipes it).", paramLabel = "REPOSITORY")
   String repository;
 
   @Profiles(value = Backup.class, field = "FORGET")
@@ -86,6 +87,7 @@ public class CreateBackupCommand implements Callable<Integer>, HasCommonOptions 
     Boolean manual = manualExecution ? Boolean.TRUE : CliUtils.resolveExecution(execution);
     CommonOptions opts = CliUtils.resolveOptions(spec, options);
     Manager m = CliUtils.restoreManager(spec, opts);
+    boolean incomplete = CliUtils.noteLoadErrors(spec, m);
     // The bare paths encompassed by the intact volumes are attached to them
     Endpoint src = Endpoints.parse(m, source);
     Endpoint repo = Endpoints.parse(m, repository);
@@ -103,12 +105,30 @@ public class CreateBackupCommand implements Callable<Integer>, HasCommonOptions 
     if (m.volumes().values().stream().noneMatch(v -> task.refersVolume(v.tag()))) {
       throw new BitferryError("Task " + task.tag() + " does not belong to any registered volume; it cannot be persisted");
     }
+    // The forced re-initialization destroys an existing repository: say so before it
+    // happens (the shared --force help is generic, and the wipe itself is a
+    // backend-side action). The simulation only previews the wipe it does not perform
+    if (Boolean.TRUE.equals(format) && Restic.isRepository(repo)) {
+      // The wipe guard of the core consults the registered co-repository tasks: a task
+      // on an unreadable storage is invisible to it, so the wipe waits until every
+      // storage reads again
+      if (incomplete) {
+        throw new BitferryError("--force refuses to wipe the existing Restic repository at " + repo.processOpts()
+          + " while " + m.loadErrors().size() + " volume(s)/task(s) could not be restored: a task on an unreadable storage may share the repository and would lose its snapshots; fix the storages first");
+      }
+      if (!m.quiet) {
+        spec.commandLine().getErr().println(Ansi.AUTO.string("@|bold,yellow Warning:|@ --force "
+          + (m.simulate ? "would wipe" : "wipes") + " the existing Restic repository at " + repo.processOpts()
+          + ": all its snapshots " + (m.simulate ? "would be" : "are") + " destroyed"
+          + (m.simulate ? " (simulated - nothing was written)" : "") + "|@"));
+      }
+    }
     m.commit(task);
     // The simulated creation writes nothing (the storages hold no such task) and skips
     // the backend initialization: surface it - the silent exit would read as a success
     if (m.simulate()) {
       spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint the task creation simulated (nothing was written, repository not initialized); re-run without --dry-run to create the task for real|@"));
     }
-    return 0;
+    return incomplete ? 1 : 0;
   }
 }

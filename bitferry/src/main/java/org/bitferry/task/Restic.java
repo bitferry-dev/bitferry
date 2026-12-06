@@ -338,6 +338,21 @@ public abstract class Restic extends Task {
   /// the source of the restore ones).
   public abstract Endpoint repoEndpoint();
 
+  /// Whether the specified endpoint currently hosts a Restic repository (the
+  /// repository config file is present): the existing-repository detection shared
+  /// by the frontends (e.g. the warning ahead of the forced re-initialization
+  /// that wipes it). The endpoints whose path cannot be resolved (their volume
+  /// is absent) report false.
+  public static boolean isRepository(Endpoint repository) {
+    java.nio.file.Path repo;
+    try {
+      repo = java.nio.file.Path.of(repository.processOpts());
+    } catch (BitferryError e) {
+      return false;
+    }
+    return java.nio.file.Files.isRegularFile(repo.resolve("config"));
+  }
+
   /// Whether the two repo path strings denote the same repository: when both paths
   /// exist on disk, the file system is the authority (Files.isSameFile resolves the
   /// letter case, the symlinks and the bind mounts exactly - the case-insensitive

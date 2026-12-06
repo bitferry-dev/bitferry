@@ -43,6 +43,7 @@ public class RepairCommand implements Callable<Integer>, HasCommonOptions {
     PrintWriter err = spec != null ? spec.commandLine().getErr() : new PrintWriter(System.err, true);
     CommonOptions opts = CliUtils.resolveOptions(spec, options);
     Manager m = CliUtils.restoreManager(spec, opts);
+    boolean incomplete = CliUtils.noteLoadErrors(spec, m);
     var selected = m.selectTasks(tags).values();
 
     // The resolution and the validation run upfront (mirroring the modify command):
@@ -106,6 +107,7 @@ public class RepairCommand implements Callable<Integer>, HasCommonOptions {
         out.println(status);
       }
     }
-    return outcome ? 0 : 1;
+    // The failed repair of any task, or the incomplete restoration, fails the exit status
+    return outcome && !incomplete ? 0 : 1;
   }
 }

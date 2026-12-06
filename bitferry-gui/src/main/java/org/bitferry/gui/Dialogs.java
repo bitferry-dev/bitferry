@@ -313,6 +313,15 @@ final class Dialogs {
       try {
         task = buildCandidateTask(context, form, logs);
         Task candidate = task;
+        // The forced re-initialization destroys an existing repository: record it
+        // before it happens (the wipe itself is a backend-side action visible nowhere
+        // else in the GUI). The simulation previews the wipe it does not perform
+        if (candidate instanceof Backup backup && Boolean.TRUE.equals(backup.formatMode()) && Restic.isRepository(backup.repoEndpoint())) {
+          String repository = AnsiFormat.endpoint(backup.repoEndpoint());
+          logs.log(AnsiFormat.warning(manager.simulate
+            ? "The existing Restic repository " + repository + " would be wiped with all its snapshots (simulated - nothing was written)"
+            : "Wiping the existing Restic repository " + repository + " - all its snapshots are destroyed"));
+        }
         manager.commit(task);
         // The simulated creation writes nothing (the storages hold no such task) and
         // skips the backend initialization (the restic repository init): say so instead
@@ -354,35 +363,19 @@ final class Dialogs {
         Endpoint nextDestination = form.isDestinationEditable() ? Endpoints.parse(manager, form.destination()) : current.destination();
         current.validateEndpoints(nextSource, nextDestination);
 
-        // Rotate repository password if entered (restic only); the invisible
-        // co-repository tasks (their volumes are absent) keep the stale token:
-        // their runs fail the authentication until re-synced (by the auto-heal
-        // upon the next run, or by re-entering the password)
-        if (form.resticMode() && !form.password().isEmpty()) {
-          List<String> stale = manager.passwd((Restic) current, form.password());
-          logs.log("Password updated for task " + AnsiFormat.tag(current.tag()));
-          if (!stale.isEmpty()) {
-            logs.log(AnsiFormat.error("Warning: the co-repository task(s) " + String.join(", ", stale)
-              + " were not reachable - their stored passwords were not updated (their hosting volumes are not restored)."
-              + " The unreachable tasks' runs will fail the authentication until the token is re-synced (by the auto-heal upon their next run, or by re-entering the password)"));
-          }
-        }
+        // The value validation of everything applied below runs BEFORE any mutation:
+        // the password rotation is the only step with an effect outside the storages
+        // (the repository key changes for good), so it rides last among the
+        // mutations, and nothing that can still be rejected may follow it. The
+        // execution options are value-checked against the effective (the post-morph)
+        // profile route: the morph is destructive (an equalize task loses its
+        // bisync baseline on disk), so a failing set after it would leave the
+        // half-applied morph behind
+        Task.checkProcessOptions(form.execute(), Task.processRouteFor(form.type()));
 
-        // The execution options are value-checked against the effective (the post-morph)
-        // profile route BEFORE the destructive morph: the morph is irreversible on disk
-        // (the equalize baseline deletion), so a failing set after it would strand the
-        // half-applied morph with the storage uncommitted
-        if (!current.operation().equals(form.type())) {
-          Task.checkProcessOptions(form.execute(), Task.processRouteFor(form.type()));
-        }
-
-        // The applicability guards and the value validation run BEFORE the morph (the
-        // password rotation above included): the morph is destructive (an equalize task
-        // loses its bisync baseline on disk), so a failing mutation after it would
-        // leave the half-applied morph behind. The mutation calls themselves ride the
-        // morphed task: the morph carries the prior state over (the process options,
-        // the filters, the flags), so the resolution against the target operation's
-        // profile route matches the user's selection
+        // The morph carries the prior state over (the process options, the filters,
+        // the flags), so the mutations below ride the morphed task and resolve
+        // against the target operation's profile route
         if (!current.operation().equals(form.type())) {
           current = current.morph(form.type());
         }
@@ -450,8 +443,9 @@ final class Dialogs {
 
         // The password-storage migration: the radio selection (mirroring the task's
         // current provider) differing from the actual one moves the token between the
-        // volume vault and the OS keyring. The rotation above keeps the current
-        // provider, so the migration runs after it deliberately.
+        // volume vault and the OS keyring. It precedes the rotation: it can still
+        // fail (the keyring write), and the rotation that follows stores the new
+        // password with the provider holding the token anyway - the migrated-to one
         if (current.usesVault()) {
           boolean wantKeyring = form.keyring();
           boolean heldKeyring = current.vaultProvider().orElse(org.bitferry.vault.Vault.volume()) == org.bitferry.vault.Vault.keyring();
@@ -464,6 +458,21 @@ final class Dialogs {
           } else if (wantKeyring != heldKeyring) {
             current.migrateVault(wantKeyring);
             logs.log("Password storage moved to the " + (wantKeyring ? "OS keyring" : "volume vault") + " for task " + AnsiFormat.tag(current.tag()));
+          }
+        }
+
+        // The rotation rides last among the mutations (restic only): nothing that can
+        // still be rejected may leave the repository re-keyed with the new password
+        // unpersisted. The invisible co-repository tasks (their volumes are absent)
+        // keep the stale token: their runs fail the authentication until re-synced
+        // (by the auto-heal upon the next run, or by re-entering the password)
+        if (form.resticMode() && !form.password().isEmpty()) {
+          List<String> stale = manager.passwd((Restic) current, form.password());
+          logs.log("Password updated for task " + AnsiFormat.tag(current.tag()));
+          if (!stale.isEmpty()) {
+            logs.log(AnsiFormat.error("Warning: the co-repository task(s) " + String.join(", ", stale)
+              + " were not reachable - their stored passwords were not updated (their hosting volumes are not restored)."
+              + " The unreachable tasks' runs will fail the authentication until the token is re-synced (by the auto-heal upon their next run, or by re-entering the password)"));
           }
         }
 

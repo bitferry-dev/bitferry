@@ -4,7 +4,7 @@ plugins {
     alias(libs.plugins.graalvm.native) apply false
 }
 
-def resolvedVersion = providers.gradleProperty('version').getOrElse('0.1.0')
+def resolvedVersion = providers.gradleProperty('version').getOrElse('0.0.0')
 
 allprojects {
     group = 'org.bitferry'

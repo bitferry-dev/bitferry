@@ -63,11 +63,11 @@ It is designed to automatize the Rclone and Restic operations by memorizing the 
 
 ## Implementation
 
-Bitferry itself is written in the [Java](https://openjdk.org) programming language organized as a set of the Java platform modules: the core library along with the two frontends - the command line interface and the graphical one. Being a Java code, Bitferry requires the platform-specific Java runtime, version 25 or higher, which however is bundled with every packaged distribution so no separate runtime installation is needed.
+Bitferry itself is written in the [Java](https://openjdk.org) programming language organized as a set of the Java platform modules: the core library along with the two frontends - the command line interface and the graphical one. Being a Java code, Bitferry requires the platform-specific Java runtime, version 25 or higher, which however is bundled with every installer so no separate runtime installation is needed.
 
-The source code is hosted on [GitHub](https://github.com/bitferry-dev/bitferry) and the binary releases in form of the platform-specific packages (the Windows MSI installer, the Linux AppImage, the portable zip/tar.gz archives and the plain runtime image trees) are produced by the [Gradle](https://gradle.org) build.
+The source code is hosted on [GitHub](https://github.com/bitferry-dev/bitferry) and the binary releases in form of the platform-specific packages (the Windows MSI installer, the Linux AppImage, the macOS DMG and the portable zip/tar.gz archives) are produced by the [Gradle](https://gradle.org) build.
 
-In addition, the platform-specific [Rclone](https://github.com/rclone/rclone/releases) and [Restic](https://github.com/restic/restic/releases) executables ship inside the packaged distributions. The standalone deployments resolve them through the `RCLONE` and `RESTIC` environment variables or through the `PATH` directory list.
+In addition, the platform-specific [Rclone](https://github.com/rclone/rclone/releases) and [Restic](https://github.com/restic/restic/releases) executables ship inside the installers. The portable archives resolve them through the `RCLONE` and `RESTIC` environment variables or through the `PATH` directory list.
 
 
 ## Kickstart
@@ -80,15 +80,19 @@ Download the release package for your platform from the [releases](https://githu
 
 * Linux -- make the downloaded AppImage executable and run it (just don't forget to make it executable with `chmod +x` before running). The optional `--install` option integrates it with the desktop environment and the `PATH` (the `--uninstall` option undoes that), while running the AppImage directly keeps working as is
 
-* The other platforms -- unpack the runtime image tree and run the `bitferry` launcher from its `bin` directory
+* macOS (Apple Silicon) -- open the DMG and drop `bitferry` into the Applications folder. The application is ad-hoc signed and not notarized, so macOS requires an explicit permission to open it on the first launch; the command line frontend stays inside the bundle as `bitferry.app/Contents/MacOS/bitferry` and is not added to the `PATH`. This build, like the ARM64 Linux AppImage, is not tested yet
 
-Every package carries its own Java runtime along with the bundled backend tools, so nothing else needs to be installed. The following examples assume the `bitferry` launcher is accessible through the `PATH` directory list.
+* Any platform, without an installation -- unpack the portable zip/tar.gz archive and run the `bitferry` launcher from its `bin` directory. The archive carries the application jars and the launcher scripts only, so it needs a Java 25 runtime and the Rclone and Restic executables (resolved through the `RCLONE` and `RESTIC` environment variables or through the `PATH` directory list); the graphical frontend also needs the OpenJFX runtime placed into the archive's `lib` directory
+
+The installers carry their own Java runtime along with the bundled backend tools, so nothing else needs to be installed. The following examples assume the `bitferry` launcher is accessible through the `PATH` directory list.
 
 ### Run the graphical frontend
 
 * Windows -- launch the `Bitferry` Start Menu shortcut, or run `bitferry-gui` from the command line
 
 * Linux -- launch the `Bitferry` desktop menu entry (created by the AppImage `--install`), run the AppImage with the `--gui` argument, or run `bitferry --gui` from the command line
+
+* macOS -- launch `bitferry` from the Applications folder (opening the bundle starts the graphical frontend)
 
 ### Prepare source Bitferry volume for a mounted local filesystem
 
@@ -141,7 +145,7 @@ The quick reference of the task operations (the short aliases in parentheses):
 | `backup` (`b`) | Restic | one way, into the repository | managed through the snapshots and the retention policy | Deduplicated incremental backup with the point-in-time recovery |
 | `restore` (`r`) | Restic | out of the repository | not applicable | Extract the snapshots (or their subsets) back to the filesystem |
 
-Beyond the execution of the tasks themselves, the `bitferry serve` command performs the service operations on the matched tasks and repositories - the integrity checks, the snapshot retention and the repository pruning - while the `bitferry repair` one remedies the occasional backend inconsistencies, e.g. removes the stale Restic repository locks or rebuilds the broken Rclone bisync baselines.
+Beyond the execution of the tasks themselves, the `bitferry serve` command performs the service operations on the matched tasks and repositories - the integrity checks, the snapshot retention and the repository pruning - while the `bitferry repair` one remedies the occasional backend inconsistencies, e.g. removes the stale Restic repository locks.
 
 ### Review the changes
 
@@ -228,6 +232,10 @@ ls -l /mnt/usb-drive/backup
 ```
 
 </details>
+
+### Rely on the exit status
+
+The commands exit with `0` on success, `2` on a usage error, `3` when some of the matched tasks completed with tolerated warnings (`execute` and `serve`) and `1` on a failure -- including a volume that could not be restored and a storage that could not be committed after the run.
 
 ### Examine the detailed usage instructions
 

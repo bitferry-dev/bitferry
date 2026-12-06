@@ -34,6 +34,7 @@ public class DeleteTaskCommand implements Callable<Integer>, HasCommonOptions {
   public Integer call() {
     CommonOptions opts = CliUtils.resolveOptions(spec, options);
     Manager m = CliUtils.restoreManager(spec, opts);
+    boolean incomplete = CliUtils.noteLoadErrors(spec, m);
     // The deletion is irreversible (the deletion tombstone propagates to all the
     // referring storages; only the payload data is deliberately preserved) and the
     // selection is fuzzy (a substring match), so the accidental one-keystroke
@@ -44,7 +45,7 @@ public class DeleteTaskCommand implements Callable<Integer>, HasCommonOptions {
     var selected = m.selectLiveTasks(tags);
     if (selected.isEmpty()) {
       spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint No task(s) match " + String.join(" ", tags) + "|@"));
-      return 0;
+      return incomplete ? 1 : 0;
     }
     for (Task t : selected) {
       // The selection echo doubles as the promised --dry-run preview (the deletion
@@ -56,6 +57,6 @@ public class DeleteTaskCommand implements Callable<Integer>, HasCommonOptions {
     if (m.simulate()) {
       spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint The deletion simulated (nothing was written); re-run without --dry-run to delete for real|@"));
     }
-    return 0;
+    return incomplete ? 1 : 0;
   }
 }

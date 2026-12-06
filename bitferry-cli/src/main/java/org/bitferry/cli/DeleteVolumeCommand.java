@@ -33,6 +33,7 @@ public class DeleteVolumeCommand implements Callable<Integer>, HasCommonOptions 
   public Integer call() {
     CommonOptions opts = CliUtils.resolveOptions(spec, options);
     Manager m = CliUtils.restoreManager(spec, opts);
+    boolean incomplete = CliUtils.noteLoadErrors(spec, m);
     // The deletion is irreversible (the storage file is physically removed and every
     // task on the volume is tombstoned across the peer storages) and the selection is
     // fuzzy (a substring match), so the accidental one-keystroke destruction is gated
@@ -43,7 +44,7 @@ public class DeleteVolumeCommand implements Callable<Integer>, HasCommonOptions 
     var selected = m.selectVolumes(tags);
     if (selected.isEmpty()) {
       spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint No volume(s) match " + String.join(" ", tags) + "|@"));
-      return 0;
+      return incomplete ? 1 : 0;
     }
     for (Volume v : selected) {
       // The selection echo doubles as the promised --dry-run preview (the deletion
@@ -55,6 +56,6 @@ public class DeleteVolumeCommand implements Callable<Integer>, HasCommonOptions 
     if (m.simulate()) {
       spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint The deletion simulated (nothing was written); re-run without --dry-run to delete for real|@"));
     }
-    return 0;
+    return incomplete ? 1 : 0;
   }
 }

@@ -2457,6 +2457,240 @@ class CliTest {
     assertTrue(outWriter.toString().contains("completed with warnings"));
   }
 
+  // A fresh command line per run: the captured streams and the plain color scheme
+  // of the fixture, so the assertions address exactly one execution
+  private int run(String... args) {
+    cmd = Main.createCommandLine();
+    cmd.setColorScheme(CommandLine.Help.defaultColorScheme(CommandLine.Help.Ansi.OFF));
+    out = new StringWriter();
+    err = new StringWriter();
+    cmd.setOut(new PrintWriter(out));
+    cmd.setErr(new PrintWriter(err));
+    return cmd.execute(args);
+  }
+
+  // Whether the Restic repository accepts the specified password (the exit code of
+  // the repository probe)
+  private static int resticAccepts(Path repoDir, String password) throws IOException {
+    try {
+      return CommandExecutor.system().execute(List.of("restic", "-r", repoDir.toString(), "cat", "config"),
+        null, Map.of("RESTIC_PASSWORD", password), null);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(e);
+    }
+  }
+
+  @Test
+  void commandsExitNonZeroWhenAStorageCannotBeRestored() throws IOException {
+    Path goodDir = tempDir.resolve("load_ok_vol");
+    Path badDir = tempDir.resolve("load_bad_vol");
+    Path dstDir = tempDir.resolve("load_ok_dst");
+    Files.createDirectories(goodDir);
+    Files.createDirectories(badDir);
+    Files.createDirectories(dstDir);
+    assertEquals(0, run("create", "volume", goodDir.toString()));
+    probeRoot(goodDir);
+    String vtag = volumeTag(managerFor(goodDir), goodDir);
+    assertEquals(0, run("create", "task", "copy", ":" + vtag + ":", "local:" + dstDir));
+    Task task = managerFor(goodDir).selectTasks().values().iterator().next();
+
+    // The healthy model alone: the baseline exit status
+    assertEquals(0, run("info"));
+
+    // A volume storage nothing can parse
+    Files.writeString(badDir.resolve(Bitferry.STORAGE), "{ this is not a JSON descriptor");
+    probeRoot(badDir);
+
+    // The restored part stays actionable, but the failure is reported and fails the status
+    assertEquals(1, run("info"));
+    assertTrue(err.toString().contains("1 volume(s)/task(s) could not be restored"), () -> "stderr: " + err);
+
+    // The quiet mode turns the logger off, so the failures are repeated by the CLI itself
+    assertEquals(1, run("--quiet", "info"));
+    assertTrue(err.toString().contains("Failed to restore Bitferry volume from"), () -> "stderr: " + err);
+    assertTrue(err.toString().contains("could not be restored"), () -> "stderr: " + err);
+
+    // The simulated deletion (no backend involved) proceeds and still fails the status
+    assertEquals(1, run("delete", "task", "--dry-run", task.tag()));
+    assertTrue(out.toString().contains("Deleting"), () -> "stdout: " + out);
+
+    // The batch run: the healthy task runs, the unreadable volume's tasks never do
+    Assumptions.assumeTrue(available("rclone"), "rclone not available for the integration check");
+    assertEquals(1, run("execute", "--dry-run"));
+    assertTrue(out.toString().contains("All 1 task(s) executed successfully"), () -> "stdout: " + out);
+  }
+
+  @Test
+  void runBatchReturnsCode1WhenThePostRunCommitFails() throws IOException {
+    Path volDir = tempDir.resolve("commit_fail_vol");
+    Path dstDir = tempDir.resolve("commit_fail_dst");
+    Files.createDirectories(volDir);
+    Files.createDirectories(dstDir);
+    assertEquals(0, run("create", "volume", volDir.toString()));
+    probeRoot(volDir);
+    String vtag = volumeTag(managerFor(volDir), volDir);
+    assertEquals(0, run("create", "task", "copy", ":" + vtag + ":", "local:" + dstDir));
+
+    // The storage file that cannot be replaced: a non-empty directory sits in its place.
+    // The sabotage happens inside the batch operation (after the restoration): done
+    // beforehand it would only keep the volume from being discovered at all
+    Path storage = volDir.resolve(Bitferry.STORAGE);
+
+    CommandLine commandLine = Main.createCommandLine();
+    StringWriter outWriter = new StringWriter();
+    StringWriter errWriter = new StringWriter();
+    commandLine.setOut(new PrintWriter(outWriter));
+    commandLine.setErr(new PrintWriter(errWriter));
+
+    // The operation flags its task out-of-date, so the post-batch commit has something
+    // to write; every task succeeds, yet the lost commit fails the status
+    int exitCode = CliUtils.runBatch(commandLine.getCommandSpec(), new CommonOptions(), null,
+      t -> {
+        try {
+          Files.delete(storage);
+          Files.createDirectories(storage.resolve("occupied"));
+        } catch (IOException e) {
+          throw new UncheckedIOException(e);
+        }
+        t.touch();
+        return Task.Outcome.SUCCESS;
+      },
+      "execute",
+      "@|green All %d task(s) executed successfully.|@",
+      "@|yellow Some of the %d task(s) completed with warnings (partial success).|@",
+      "@|red Some of the %d task(s) failed to execute.|@",
+      "commit failed");
+
+    assertEquals(1, exitCode);
+    assertTrue(outWriter.toString().contains("All 1 task(s) executed successfully"), () -> "stdout: " + outWriter);
+    assertTrue(errWriter.toString().contains("commit failed"), () -> "stderr: " + errWriter);
+  }
+
+  @Test
+  void modifyTaskValidatesEveryOptionBeforeRotatingThePassword() throws Exception {
+    Assumptions.assumeTrue(available("restic"), "restic not available for integration check");
+
+    Path volDir = tempDir.resolve("mod_order_vol");
+    Path repoDir = tempDir.resolve("mod_order_repo");
+    Files.createDirectories(volDir);
+    Files.createDirectories(repoDir);
+    assertEquals(0, run("create", "volume", volDir.toString()));
+    probeRoot(volDir);
+    String vtag = volumeTag(managerFor(volDir), volDir);
+    run();
+    assertEquals(0, executeWithPassword("initial-secret", "create", "task", "backup", ":" + vtag + ":", "local:" + repoDir),
+      () -> "stderr: " + err);
+    Backup task = (Backup) managerFor(volDir).selectTasks().values().iterator().next();
+
+    // The rejected option is detected before the password is even prompted for:
+    // the rotation used to run first, leaving the repository re-keyed with the new
+    // password that was never stored
+    java.util.concurrent.atomic.AtomicBoolean prompted = new java.util.concurrent.atomic.AtomicBoolean();
+    java.util.function.Supplier<String> original = CliUtils.passwordSource;
+    try {
+      CliUtils.passwordSource = () -> {
+        prompted.set(true);
+        return "rotated-secret";
+      };
+      assertEquals(1, run("m", "t", task.tag(), "-p", "--check", "@bogus"));
+      assertFalse(prompted.get(), "the password must not be prompted for before the options are validated");
+      assertTrue(err.toString().contains("Unknown options profile @bogus"), () -> "stderr: " + err);
+    } finally {
+      CliUtils.passwordSource = original;
+    }
+
+    // The repository and the stored token are untouched
+    assertEquals(0, resticAccepts(repoDir, "initial-secret"));
+    assertNotEquals(0, resticAccepts(repoDir, "rotated-secret"));
+    assertEquals("initial-secret", ((Backup) managerFor(volDir).selectTasks().get(task.tag())).password());
+
+    // The valid combination rotates as the last step: the other options apply as well
+    run();
+    assertEquals(0, executeWithPassword("rotated-secret", "m", "t", task.tag(), "-p", "--check", "@full"),
+      () -> "stderr: " + err);
+    assertEquals(0, resticAccepts(repoDir, "rotated-secret"));
+    assertNotEquals(0, resticAccepts(repoDir, "initial-secret"));
+    Backup updated = (Backup) managerFor(volDir).selectTasks().get(task.tag());
+    assertEquals("rotated-secret", updated.password());
+    assertEquals(List.of("--read-data"), updated.check());
+  }
+
+  @Test
+  void createBackupHelpDocumentsTheForcedRepositoryWipe() {
+    assertEquals(0, run("create", "task", "backup", "--help"));
+    // The help wraps its text to the terminal width: compare with the line breaks collapsed
+    String help = out.toString().replaceAll("\\s+", " ");
+    assertTrue(help.contains("with --force it is wiped and re-initialized instead"), () -> "stdout: " + out);
+    assertTrue(help.contains("every snapshot it holds is destroyed"), () -> "stdout: " + out);
+  }
+
+  @Test
+  void createBackupForceWarnsBeforeWipingAnExistingRepository() throws Exception {
+    Assumptions.assumeTrue(available("restic"), "restic not available for integration check");
+
+    Path volDir = tempDir.resolve("force_warn_vol");
+    Path repoDir = tempDir.resolve("force_warn_repo");
+    Files.createDirectories(volDir);
+    Files.createDirectories(repoDir);
+    assertEquals(0, run("create", "volume", volDir.toString()));
+    probeRoot(volDir);
+    String vtag = volumeTag(managerFor(volDir), volDir);
+    Path repository = Bitferry.canonicalize(repoDir);
+
+    // A repository created outside Bitferry
+    assertEquals(0, CommandExecutor.system().execute(List.of("restic", "init", "-r", repoDir.toString()),
+      null, Map.of("RESTIC_PASSWORD", "original-secret"), null));
+
+    // The simulation only previews the wipe
+    run();
+    assertEquals(0, executeWithPassword("replacement-secret", "create", "task", "backup",
+      ":" + vtag + ":", "local:" + repoDir, "--force", "--dry-run"), () -> "stderr: " + err);
+    assertTrue(err.toString().contains("Warning: --force would wipe the existing Restic repository at " + repository),
+      () -> "stderr: " + err);
+    assertTrue(err.toString().contains("simulated - nothing was written"), () -> "stderr: " + err);
+    assertEquals(0, resticAccepts(repoDir, "original-secret"));
+
+    // The real creation warns first, then wipes
+    run();
+    assertEquals(0, executeWithPassword("replacement-secret", "create", "task", "backup",
+      ":" + vtag + ":", "local:" + repoDir, "--force"), () -> "stderr: " + err);
+    assertTrue(err.toString().contains("Warning: --force wipes the existing Restic repository at " + repository),
+      () -> "stderr: " + err);
+    assertTrue(err.toString().contains("all its snapshots are destroyed"), () -> "stderr: " + err);
+    assertNotEquals(0, resticAccepts(repoDir, "original-secret"));
+    assertEquals(0, resticAccepts(repoDir, "replacement-secret"));
+  }
+
+  @Test
+  void createBackupForceRefusesToWipeOnAnIncompleteRestoration() throws Exception {
+    Assumptions.assumeTrue(available("restic"), "restic not available for integration check");
+
+    Path volDir = tempDir.resolve("force_guard_vol");
+    Path repoDir = tempDir.resolve("force_guard_repo");
+    Path badDir = tempDir.resolve("force_guard_bad");
+    Files.createDirectories(volDir);
+    Files.createDirectories(repoDir);
+    Files.createDirectories(badDir);
+    assertEquals(0, run("create", "volume", volDir.toString()));
+    String vtag = volumeTag(managerFor(volDir), volDir);
+    assertEquals(0, CommandExecutor.system().execute(List.of("restic", "init", "-r", repoDir.toString()),
+      null, Map.of("RESTIC_PASSWORD", "original-secret"), null));
+
+    // A task on an unreadable storage is invisible to the wipe guard of the core
+    Files.writeString(badDir.resolve(Bitferry.STORAGE), "{ this is not a JSON descriptor");
+    probeRoot(volDir, badDir);
+
+    run();
+    assertEquals(1, executeWithPassword("replacement-secret", "create", "task", "backup",
+      ":" + vtag + ":", "local:" + repoDir, "--force"), () -> "stderr: " + err);
+    assertTrue(err.toString().contains("--force refuses to wipe the existing Restic repository at"), () -> "stderr: " + err);
+
+    // The repository survived
+    assertEquals(0, resticAccepts(repoDir, "original-secret"));
+    assertNotEquals(0, resticAccepts(repoDir, "replacement-secret"));
+  }
+
   @Test
   void createAndModifyRestoreAcceptsForeignSnapshotTag() throws Exception {
     Assumptions.assumeTrue(available("restic"), "restic not available for integration check");

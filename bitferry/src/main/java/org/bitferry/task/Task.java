@@ -589,16 +589,23 @@ public abstract class Task {
   }
 
   /// Value-check the processing options specification against the given profile
-  /// route without applying it: the '@'-references must resolve (mirroring
-  /// [optional]'s error), the disable marker and the raw option lists pass as-is.
-  /// The null route (the unknown operation) skips the check. The frontends run it
-  /// before the destructive mutations so a rejected value cannot strand a
-  /// half-applied change.
+  /// route without applying it (see [checkProfileOption]).
   public static void checkProcessOptions(String process, Map<String, List<String>> route) {
-    if (process == null || route == null || !process.startsWith("@")) return;
-    String name = process.substring(1);
+    checkProfileOption(process, route);
+  }
+
+  /// Value-check an options profile specifier (the processing, retention, checking
+  /// and pruning ones alike) against the given profile route without applying it:
+  /// the '@'-references must resolve (mirroring [optional]'s error), the disable
+  /// marker and the raw option lists pass as-is. The null route (the unknown
+  /// operation) skips the check. The frontends run it before the mutations with
+  /// effects outside the storages (the password rotation above all) so a rejected
+  /// value cannot leave them half-applied.
+  public static void checkProfileOption(String option, Map<String, List<String>> route) {
+    if (option == null || route == null || !option.startsWith("@")) return;
+    String name = option.substring(1);
     if (!"-".equals(name) && !route.containsKey(name)) {
-      throw new BitferryError("Unknown options profile " + process);
+      throw new BitferryError("Unknown options profile " + option);
     }
   }
 

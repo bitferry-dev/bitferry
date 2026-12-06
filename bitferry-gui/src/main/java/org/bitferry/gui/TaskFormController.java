@@ -1004,6 +1004,10 @@ public final class TaskFormController {
   void validate() {
     if (source().isEmpty()) throw new BitferryError("Source endpoint must be specified");
     if (destination().isEmpty()) throw new BitferryError("Destination endpoint must be specified");
+    // The backend execution options are value-checked here, against the effective (the
+    // post-morph) profile route, so the mistyped profile keeps the dialog open with the
+    // typed input intact instead of failing the modification after it closed
+    Task.checkProcessOptions(execute(), Task.processRouteFor(type()));
     // The snapshot scope must name a live backup task or discovered repository snapshot
     // (only validated when restoring "latest", unless skipped because unchanged or already
     // discovered in SnapshotTagDialog).

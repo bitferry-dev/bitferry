@@ -673,6 +673,33 @@ class TaskFormControllerTest {
         }
     }
 
+    @Test
+    void validationRejectsAnUnknownExecutionProfileWhileTheDialogIsOpen() throws Exception {
+        TaskFormController form = load(null);
+        TextField options = execute(form);
+        TextField source = field(form, "source");
+        TextField destination = field(form, "destination");
+        runFx(() -> {
+            source.setText(":" + volume.tag() + ":order-src");
+            destination.setText(":" + volume.tag() + ":order-dst");
+        });
+
+        // The filled form and the raw option lists pass
+        assertDoesNotThrow(form::validate);
+        runFx(() -> options.setText("--checksum,--size-only"));
+        assertDoesNotThrow(form::validate);
+
+        // The mistyped profile name: caught by the OK pre-flight, not by the
+        // modification applying after the dialog closed
+        runFx(() -> options.setText("@defalt"));
+        BitferryError err = assertThrows(BitferryError.class, form::validate);
+        assertTrue(err.getMessage().contains("Unknown options profile @defalt"), err.getMessage());
+
+        // The known profile passes again
+        runFx(() -> options.setText("@default"));
+        assertDoesNotThrow(form::validate);
+    }
+
     private static boolean available(String executable) {
         String env = System.getenv(executable.toUpperCase());
         String command = env != null && !env.isBlank() ? env : executable;

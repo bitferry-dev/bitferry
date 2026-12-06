@@ -121,6 +121,7 @@ public abstract class RcloneTaskCommand implements Callable<Integer>, HasCommonO
     }
     CommonOptions opts = CliUtils.resolveOptions(spec, options);
     Manager m = CliUtils.restoreManager(spec, opts);
+    boolean incomplete = CliUtils.noteLoadErrors(spec, m);
     // The bare paths encompassed by the intact volumes are attached to them
     Endpoint src = Endpoints.parse(m, source);
     Endpoint dst = Endpoints.parse(m, destination);
@@ -153,6 +154,6 @@ public abstract class RcloneTaskCommand implements Callable<Integer>, HasCommonO
     if (m.simulate()) {
       spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint the task creation simulated (nothing was written); re-run without --dry-run to create the task for real|@"));
     }
-    return 0;
+    return incomplete ? 1 : 0;
   }
 }

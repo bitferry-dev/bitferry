@@ -86,6 +86,7 @@ public class CreateRestoreCommand implements Callable<Integer>, HasCommonOptions
     Boolean manual = manualExecution ? Boolean.TRUE : CliUtils.resolveExecution(execution);
     CommonOptions opts = CliUtils.resolveOptions(spec, options);
     Manager m = CliUtils.restoreManager(spec, opts);
+    boolean incomplete = CliUtils.noteLoadErrors(spec, m);
     // The bare paths encompassed by the intact volumes are attached to them
     Endpoint repo = Endpoints.parse(m, repository);
     Endpoint dst = Endpoints.parse(m, destination);
@@ -128,6 +129,6 @@ public class CreateRestoreCommand implements Callable<Integer>, HasCommonOptions
     if (m.simulate()) {
       spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint the task creation simulated (nothing was written); re-run without --dry-run to create the task for real|@"));
     }
-    return 0;
+    return incomplete ? 1 : 0;
   }
 }

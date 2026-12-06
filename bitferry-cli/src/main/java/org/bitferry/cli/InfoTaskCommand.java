@@ -40,6 +40,7 @@ public class InfoTaskCommand implements Callable<Integer>, HasCommonOptions {
     PrintWriter err = spec != null ? spec.commandLine().getErr() : new PrintWriter(System.err, true);
     CommonOptions opts = CliUtils.resolveOptions(spec, options);
     Manager m = CliUtils.restoreManager(spec, opts);
+    boolean incomplete = CliUtils.noteLoadErrors(spec, m);
     List<Task> tasks = m.selectLiveTasks(tags);
     boolean first = true;
     for (Task t : tasks) {
@@ -65,6 +66,6 @@ public class InfoTaskCommand implements Callable<Integer>, HasCommonOptions {
       }
     }
     out.flush();
-    return 0;
+    return incomplete ? 1 : 0;
   }
 }

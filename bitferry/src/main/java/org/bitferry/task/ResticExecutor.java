@@ -106,7 +106,9 @@ final class ResticExecutor {
         if (!hasRepository(repo) && !empty) {
           throw new BitferryError("Refusing to wipe " + repo + ": it is not a Restic repository (no config file) but is not empty; re-point the task or empty the directory explicitly");
         }
-        LOG.log(Level.INFO, () -> "Wiping the existing Restic repository for task " + backup.tag() + " in " + repo);
+        // The destructive wipe is announced at the warning level: at the normal
+        // verbosity only the warnings and errors travel through the logger
+        LOG.log(Level.WARNING, () -> "Wiping the existing Restic repository for task " + backup.tag() + " in " + repo + " - all its snapshots are destroyed");
         wipeRepository(repoDir);
       }
     } else if (hasRepository(repo)) {

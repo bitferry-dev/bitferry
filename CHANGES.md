@@ -1,8 +1,18 @@
 #
 
+### Fixes
+
+- Certain GUI freeze
+- Password rotations on rejected command
+
+### CLI
+
+- Wipe aloud of existing Restic repository
+- Exit status corrections
+
 ### GUI
 
-- Single application instance
+- Maintain single application instance
 
 
 # 0.1.0

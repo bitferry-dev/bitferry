@@ -142,6 +142,7 @@ public class ModifyTaskCommand implements Callable<Integer>, HasCommonOptions {
     }
 
     Manager m = CliUtils.restoreManager(spec, opts);
+    boolean incomplete = CliUtils.noteLoadErrors(spec, m);
     List<Task> selected = m.selectLiveTasks(List.of(tag));
     Task task = selected.get(0);
 
@@ -188,16 +189,33 @@ public class ModifyTaskCommand implements Callable<Integer>, HasCommonOptions {
       throw new BitferryError("Password update is only applicable to restic tasks (rclone crypt encryption is immutable on existing tasks)");
     }
 
+    // The value validation of everything applied below runs BEFORE any mutation and
+    // before the password prompt: the password rotation is the only step with an
+    // effect outside the storages (the repository key changes for good), so it rides
+    // last among the mutations, and nothing that can still be rejected may follow it.
+    //
     // The execution options are value-checked against the effective (the post-morph)
-    // profile route BEFORE the destructive morph: the morph is irreversible on disk
-    // (the equalize baseline deletion), so a failing set after it would strand the
-    // half-applied morph with the storage uncommitted
+    // profile route: the morph is irreversible on disk (the equalize baseline
+    // deletion), so a failing set after it would strand the half-applied morph with
+    // the storage uncommitted
     if (hasExecute) {
       Task.checkProcessOptions(execute, Task.processRouteFor(hasType ? type : task.operation()));
     }
 
-    // Resolve and validate endpoint changes, keyring availability, and new password
-    // up front before any destructive morph or baseline cleanup.
+    // The policy profiles are value-checked against the routes of the task being
+    // modified (the morph never leaves the rclone family, so the restic routes are
+    // the effective ones already)
+    if (task instanceof Backup) {
+      if (hasForget) Task.checkProfileOption(forget, Backup.FORGET);
+      if (hasPrune) Task.checkProfileOption(prune, Backup.PRUNE);
+      if (hasServe) Cadence.parse(serve);
+    }
+    if (hasCheck) {
+      Task.checkProfileOption(check, Restic.CHECK);
+    }
+
+    // Resolve and validate endpoint changes and keyring availability up front before
+    // any destructive morph or baseline cleanup.
     Endpoint nextSource = hasSource ? Endpoints.parse(m, source) : task.source();
     Endpoint nextDestination = hasDestination ? Endpoints.parse(m, destination) : task.destination();
     if (hasSource || hasDestination) {
@@ -206,7 +224,27 @@ public class ModifyTaskCommand implements Callable<Integer>, HasCommonOptions {
     if (hasVault && targetKeyring && !org.bitferry.vault.KeyringVault.INSTANCE.available()) {
       throw new BitferryError("No usable OS keyring on this host - the password storage cannot be migrated");
     }
+
+    // The password is obtained once everything checkable has been checked
     String newPassword = password ? CliUtils.obtainPassword() : null;
+
+    // The snapshot scope re-selection (restore tasks only, guarded upfront): '-'
+    // clears the explicit scope (the default derived selection applies at the run
+    // time); the explicit tag must name a live backup task (the create-path rule).
+    // The resolution does not depend on the rotation below (which rides last): the
+    // typed new password takes precedence - a restore task cannot rotate the
+    // repository key, so the new password opens the repository already
+    String scope = null;
+    if (hasBackupTask && !"-".equals(backupTask)) {
+      Restore restore = (Restore) task;
+      String pwd = newPassword;
+      if (pwd == null) {
+        try {
+          pwd = restore.password();
+        } catch (Exception ignored) {}
+      }
+      scope = Restore.resolveSnapshotTag(m, task.source(), backupTask, pwd);
+    }
 
     if (hasType) {
       task = task.morph(type);
@@ -216,20 +254,6 @@ public class ModifyTaskCommand implements Callable<Integer>, HasCommonOptions {
       task.setEndpoints(nextSource, nextDestination);
     }
 
-    if (password) {
-      List<String> stale = m.passwd((Restic) task, newPassword);
-      if (!stale.isEmpty()) {
-        spec.commandLine().getErr().println(Ansi.AUTO.string("@|bold,yellow Warning:|@ the co-repository task(s) " + String.join(", ", stale)
-          + " were not reachable - their stored passwords were not updated (their volumes are not restored, or the tasks were deleted)."
-          + " The unreachable tasks' runs will fail the authentication until the token is re-synced (by the auto-heal upon their next run, or by re-entering the password)"));
-      }
-    }
-
-    if (hasVault) {
-      task.migrateVault(targetKeyring);
-      CliUtils.noteKeyringStorage(spec, task, targetKeyring);
-    }
-
     if (hasExecute) {
       task.setProcessOptions(execute);
     }
@@ -237,16 +261,8 @@ public class ModifyTaskCommand implements Callable<Integer>, HasCommonOptions {
     // The resolved policies
     task.applyPolicyOptions(forget, check, prune, serve);
 
-    // The snapshot scope re-selection (restore tasks only, guarded upfront): '-'
-    // clears the explicit scope (the default derived selection applies at the run
-    // time); the explicit tag must name a live backup task (the create-path rule)
     if (hasBackupTask) {
-      Restore restore = (Restore) task;
-      String pwd = null;
-      try {
-        pwd = restore.password();
-      } catch (Exception ignored) {}
-      restore.setSnapshotTag("-".equals(backupTask) ? null : Restore.resolveSnapshotTag(m, task.source(), backupTask, pwd));
+      ((Restore) task).setSnapshotTag(scope);
     }
 
     if (hasSnapshot) {
@@ -273,10 +289,32 @@ public class ModifyTaskCommand implements Callable<Integer>, HasCommonOptions {
       task.setManual(manual);
     }
 
+    // The vault migration precedes the rotation: it can still fail (the keyring
+    // write), and the rotation that follows stores the new password with the
+    // provider holding the token anyway - the migrated-to one
+    if (hasVault) {
+      task.migrateVault(targetKeyring);
+      CliUtils.noteKeyringStorage(spec, task, targetKeyring);
+    }
+
+    // The rotation rides last among the mutations: nothing that can still be
+    // rejected may leave the repository re-keyed with the new password unpersisted.
+    // The invisible co-repository tasks (their volumes are absent) keep the stale
+    // token: their runs fail the authentication until re-synced (by the auto-heal
+    // upon the next run, or by re-entering the password)
+    if (password) {
+      List<String> stale = m.passwd((Restic) task, newPassword);
+      if (!stale.isEmpty()) {
+        spec.commandLine().getErr().println(Ansi.AUTO.string("@|bold,yellow Warning:|@ the co-repository task(s) " + String.join(", ", stale)
+          + " were not reachable - their stored passwords were not updated (their volumes are not restored, or the tasks were deleted)."
+          + " The unreachable tasks' runs will fail the authentication until the token is re-synced (by the auto-heal upon their next run, or by re-entering the password)"));
+      }
+    }
+
     m.commit();
     if (!m.quiet) {
       out.println(Ansi.AUTO.string("@|green Task " + task.tag() + " modified successfully.|@"));
     }
-    return 0;
+    return incomplete ? 1 : 0;
   }
 }

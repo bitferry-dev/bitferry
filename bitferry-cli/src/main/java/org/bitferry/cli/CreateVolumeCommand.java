@@ -36,6 +36,7 @@ public class CreateVolumeCommand implements Callable<Integer>, HasCommonOptions 
     // the whole volume set, so the collected tombstones materialize their removal
     // from the other storages within this very command
     Manager m = CliUtils.restoreManager(spec, opts);
+    boolean incomplete = CliUtils.noteLoadErrors(spec, m);
     // The non-existent root is refused: the storage writing would silently materialize
     // the whole (possibly typo'd) hierarchy. The explicit --force keeps the old
     // auto-create behavior for the scripting flows.
@@ -62,6 +63,6 @@ public class CreateVolumeCommand implements Callable<Integer>, HasCommonOptions 
     if (m.simulate()) {
       spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint the volume creation simulated (nothing was written); re-run without --dry-run to create the volume for real|@"));
     }
-    return 0;
+    return incomplete ? 1 : 0;
   }
 }

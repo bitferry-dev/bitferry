@@ -254,6 +254,26 @@ public final class CliUtils {
     return m.restore(roots);
   }
 
+  /// Surface the restoration failures recorded by the manager (the volumes or the
+  /// single task descriptors that could not be restored). They never abort the
+  /// command - the restored part of the model stays actionable (mirroring the GUI) -
+  /// but they always fail its exit status: the tasks carried by the unreadable
+  /// storages silently stay out of the run, and the scripts must notice. The logger
+  /// has already reported the individual failures unless the logging is off (the
+  /// quiet mode), where they are repeated here. Return true when the restored model
+  /// is incomplete.
+  public static boolean noteLoadErrors(CommandSpec spec, Manager m) {
+    List<String> errors = m.loadErrors();
+    if (errors.isEmpty()) return false;
+    PrintWriter err = spec != null ? spec.commandLine().getErr() : new PrintWriter(System.err, true);
+    if (m.quiet) {
+      for (String error : errors) err.println(Ansi.AUTO.string("@|red     ✗ " + error + "|@"));
+    }
+    err.println(Ansi.AUTO.string("@|red     ✗ " + errors.size()
+      + " volume(s)/task(s) could not be restored; the tasks they carry were not available to this command|@"));
+    return true;
+  }
+
   /// Configure root logging level corresponding to the specified verbosity.
   /// The verbose mode keeps the informational logging reserved for the debug
   /// mode (only the WARNING and higher messages travel through the logger);
@@ -358,6 +378,7 @@ public final class CliUtils {
     PrintWriter err = spec != null ? spec.commandLine().getErr() : new PrintWriter(System.err, true);
     CommonOptions opts = resolveOptions(spec, options);
     Manager m = restoreManager(spec, opts);
+    boolean incomplete = noteLoadErrors(spec, m);
     // The tasks skipped due to the absent volumes are surfaced in verbose mode
     List<Task> stale = m.liveTasks().values().stream().filter(t -> !t.isIntact()).toList();
     if (!stale.isEmpty() && m.verbose()) {
@@ -371,8 +392,8 @@ public final class CliUtils {
       }
     }
     Map<String, Task> tasks = m.selectTasks(tags);
-    // An empty selection succeeds silently
-    if (tasks.isEmpty()) return 0;
+    // An empty selection succeeds silently (the incomplete restoration still fails)
+    if (tasks.isEmpty()) return incomplete ? 1 : 0;
     int n = tasks.size();
     Task.Outcome overallOutcome = Task.Outcome.SUCCESS;
     int i = 0;
@@ -416,13 +437,20 @@ public final class CliUtils {
       if (m.simulate) summary = summary + " (simulated)";
       out.println(Ansi.AUTO.string(summary));
     }
+    boolean committed = true;
     if (m.isModified()) {
       try {
         m.commit();
       } catch (BitferryError e) {
+        // The unpersisted bookkeeping (the re-synced password tokens, the equalize
+        // baselines) dies with the process: the failure must reach the caller too
+        committed = false;
         err.println(Ansi.AUTO.string("@|red     ✗ " + commitFailureLabel + ": " + e.getMessage() + "|@"));
       }
     }
+    // The failed post-batch commit and the incomplete restoration are the failures
+    // for the caller regardless of the tasks' own outcome
+    if (!committed || incomplete) return 1;
     return switch (overallOutcome) {
       case SUCCESS -> 0;
       case PARTIAL -> 3;

@@ -218,12 +218,23 @@ public class Manager {
   }
 
   /// Return the registered live volumes.
+  ///
+  /// <p>The registry lock guards the snapshot copy alone: the per-volume liveness probe
+  /// ([Volume#isLive]) takes the volume's own state lock, and every volume method that
+  /// reaches [tasks] takes that lock before the registry one (see the lock order note
+  /// in [Volume]). Probing the volumes under the registry lock would invert that order:
+  /// a volume commit on another thread would then wait for the registry lock while the
+  /// probing thread waits for the volume lock - a deadlock.
   public Map<String, Volume> liveVolumes() {
+    List<Volume> registered;
     synchronized (sentinel) {
-      return volumes.values().stream()
-        .filter(Volume::isLive)
-        .collect(Collectors.toMap(Volume::tag, v -> v, (a, b) -> a, LinkedHashMap::new));
+      registered = new ArrayList<>(volumes.values());
     }
+    Map<String, Volume> live = new LinkedHashMap<>();
+    for (Volume volume : registered) {
+      if (volume.isLive()) live.put(volume.tag(), volume);
+    }
+    return java.util.Collections.unmodifiableMap(live);
   }
 
   /// Return the registered live tasks. The deletion tombstones are excluded: they are

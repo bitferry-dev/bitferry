@@ -45,6 +45,7 @@ public class InfoCommand implements Callable<Integer>, HasCommonOptions {
   public int runWith(CommonOptions resolvedOptions) {
     PrintWriter out = spec != null ? spec.commandLine().getOut() : new PrintWriter(System.out, true);
     Manager m = CliUtils.restoreManager(spec, resolvedOptions);
+    boolean incomplete = CliUtils.noteLoadErrors(spec, m);
     // The quiet mode suppresses the decorative auxiliaries (the faint notices and the
     // blank separators); the listing itself is the payload and stays (mirroring the
     // batch runner's chatter/diagnostics split)
@@ -63,7 +64,7 @@ public class InfoCommand implements Callable<Integer>, HasCommonOptions {
 
     if (vs.isEmpty() && intactTasks.isEmpty()) {
       if (!quiet) out.println(Ansi.AUTO.string("@|faint No volumes or tasks found.|@"));
-      return 0;
+      return incomplete ? 1 : 0;
     }
     if (!vs.isEmpty()) {
       if (!quiet) out.println();
@@ -86,7 +87,7 @@ public class InfoCommand implements Callable<Integer>, HasCommonOptions {
         out.println(Ansi.AUTO.string(String.format("  @|cyan %s|@    %s", t.tag(), CliUtils.formatTask(t))));
       }
     }
-    return 0;
+    return incomplete ? 1 : 0;
   }
 }
 
