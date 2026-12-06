@@ -1,5 +1,3 @@
-- task creation wizard
-
 - online tutorial for the gui part (screen cast? video?)
 
 - checkbox to hide stale tasks

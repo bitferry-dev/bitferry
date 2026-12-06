@@ -74,6 +74,8 @@ public final class Main extends Application {
       // Warm up the dialog forms so the AOT cache covers the dialog controllers and FXML resources
       try {
         TaskFormController.load(context, null);
+        TaskWizardController wizard = TaskWizardController.load(context, new LogController());
+        wizard.close();
         EncryptionDialogController.load(false, true, EncryptionSettings.NONE);
         ItemListController.load(java.util.List.of(), java.util.Map.of());
       } catch (Throwable t) {

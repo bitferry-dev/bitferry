@@ -20,8 +20,9 @@ import java.util.function.*;
 /// The unified task form controller (task.fxml) for both creation and
 /// modification: the type-dependent rows are shown/hidden and validated, and the
 /// immutable fields are disabled when modifying an existing task. The dialog shell
-/// (the title, the buttons, the validation filter) lives in [Dialogs].
-public final class TaskFormController {
+/// (the title, the buttons, the validation filter) lives in [Dialogs]. The
+/// creation entries travel through [TaskDraft] - the view the guided wizard shares.
+public final class TaskFormController implements TaskDraft {
 
   /// The endpoint specifier hint shared by the endpoint entry fields.
   private static final String ENDPOINT_HINT = """
@@ -670,10 +671,16 @@ public final class TaskFormController {
   }
 
   private File browseDirectory(TextField field, File start, String title) {
+    return pickDirectory(field, start, title);
+  }
+
+  /// The native directory chooser owned by the node's window - the shared picker of
+  /// the task form and the task wizard (null when the pick is dismissed).
+  static File pickDirectory(Node owner, File start, String title) {
     DirectoryChooser chooser = new DirectoryChooser();
     chooser.setTitle(title);
     if (start.isDirectory()) chooser.setInitialDirectory(start);
-    return chooser.showDialog(field.getScene() == null ? null : field.getScene().getWindow());
+    return chooser.showDialog(owner.getScene() == null ? null : owner.getScene().getWindow());
   }
 
   private Volume chooseVolume(List<Volume> volumes) {
@@ -761,7 +768,8 @@ public final class TaskFormController {
     ServiceDialog.show(context, "Repository Service", header, dialog).ifPresent(s -> serviceSettings = s);
   }
 
-  String type() {
+  @Override
+  public String type() {
     return type.getValue();
   }
 
@@ -814,22 +822,26 @@ public final class TaskFormController {
     return !destination.isDisable();
   }
 
-  String source() {
+  @Override
+  public String source() {
     return source.getText().trim();
   }
 
-  String destination() {
+  @Override
+  public String destination() {
     return destination.getText().trim();
   }
 
   /// The restore target snapshot ID (defaults to [Restore#DEFAULT_SNAPSHOT]).
-  String snapshotId() {
+  @Override
+  public String snapshotId() {
     String normalized = Restore.normalizeSnapshotId(snapshotId != null ? snapshotId.getText() : null);
     return normalized != null ? normalized : Restore.DEFAULT_SNAPSHOT;
   }
 
   /// The restore snapshot scope: the source backup task or repository tag (blank = auto-derive, '-' = clear/repo-wide).
-  String snapshotScope() {
+  @Override
+  public String snapshotScope() {
     String value = snapshotScope != null ? snapshotScope.getText() : null;
     if (value == null || value.isBlank()) return "";
     value = value.trim();
@@ -922,22 +934,26 @@ public final class TaskFormController {
     discoveredRepoTags.addAll(controller.discoveredTags());
   }
 
-  String include() {
+  @Override
+  public String include() {
     return include.getText();
   }
 
-  String exclude() {
+  @Override
+  public String exclude() {
     return exclude.getText();
   }
 
-  String execute() {
+  @Override
+  public String execute() {
     String value = execute.getText().trim();
     if (value.isEmpty()) return "-";
     return value;
   }
 
   /// The crypt mode of the carried settings or null for none.
-  String encryption() {
+  @Override
+  public String encryption() {
     return settings.mode();
   }
 
@@ -956,19 +972,22 @@ public final class TaskFormController {
   }
 
   /// The raw encryption options specifier carried by the settings.
-  String profile() {
+  @Override
+  public String profile() {
     return settings.profileText();
   }
 
   /// The family-scoped password (the crypt password for the rclone tasks, the
   /// repository password for the restic ones).
-  String password() {
+  @Override
+  public String password() {
     return settings.password();
   }
 
   /// The optional crypt salt (the filename encryption secondary password); empty
   /// for the restic family.
-  String salt() {
+  @Override
+  public String salt() {
     return settings.salt();
   }
 
@@ -980,21 +999,25 @@ public final class TaskFormController {
     return "backup".equals(type) || "restore".equals(type);
   }
 
-  Boolean format() {
+  @Override
+  public Boolean format() {
     return "backup".equals(type()) && format.isSelected() ? Boolean.TRUE : null;
   }
 
-  ServiceSettings serviceSettings() {
+  @Override
+  public ServiceSettings serviceSettings() {
     return serviceSettings;
   }
 
   /// The mass-run participation: the checkbox inverted (checked = manual-only,
   /// excluded from the mass runs).
-  boolean manual() {
+  @Override
+  public boolean manual() {
     return manual.isSelected() && !manual.isDisable();
   }
 
-  boolean keyring() {
+  @Override
+  public boolean keyring() {
     // The settings carry the storage request; the grayed-out choice (no usable OS
     // keyring on the host) cannot come back from the security dialog's radio, and
     // the apply-side artifact guard keeps the doomed migrations out

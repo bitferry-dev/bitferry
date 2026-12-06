@@ -117,6 +117,9 @@ public final class TasksController {
   private TableColumn<Row, String> vaultColumn;
 
   @FXML
+  private Button wizard;
+
+  @FXML
   private Button create;
 
   @FXML
@@ -155,6 +158,7 @@ public final class TasksController {
   // The display wiring (no context needed yet)
   @FXML
   private void initialize() {
+    Icons.equip(wizard, Icons.Symbol.PLUS);
     Icons.equip(create, Icons.Symbol.PLUS);
     Icons.equip(modify, Icons.Symbol.EDIT);
     Icons.equip(massAll, Icons.Symbol.ALL_ON);
@@ -289,6 +293,7 @@ public final class TasksController {
     boolean none = row == null;
     boolean stale = none || !row.task.isIntact();
     create.setDisable(locked);
+    wizard.setDisable(locked);
     massAll.setDisable(locked);
     massNone.setDisable(locked);
     massInvert.setDisable(locked);
@@ -343,6 +348,12 @@ public final class TasksController {
   @FXML
   private void onCreate() {
     Dialogs.newTask(context, logs, () -> locked);
+  }
+
+  // The guided creation for the users the advanced form does not serve
+  @FXML
+  private void onCreateWizard() {
+    Dialogs.newTaskWizard(context, logs, () -> locked);
   }
 
   @FXML

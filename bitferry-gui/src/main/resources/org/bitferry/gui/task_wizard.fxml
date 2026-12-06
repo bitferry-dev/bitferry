@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.PasswordField?>
+<?import javafx.scene.control.RadioButton?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.control.ToggleGroup?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.ColumnConstraints?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+
+<!-- The task creation wizard: the step list on the left, the current page on the
+     right - one page per entity the user sets (the operation, the two locations,
+     the repository password, the summary), each carrying its explanation. The
+     Back/Next/Finish buttons ride the dialog shell (TaskWizard). The pages are
+     defined outside the scene graph (fx:define) and swapped in as the scroll
+     pane's content by the controller; the page area keeps a fixed preferred size
+     so the dialog window does not jump between the pages (a taller page scrolls),
+     and the explanatory labels wrap at its width. -->
+<BorderPane fx:id="root" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="org.bitferry.gui.TaskWizardController">
+  <fx:define>
+    <ToggleGroup fx:id="storage"/>
+
+    <!-- Page 1: the operation. The choices are radio buttons built by the controller
+         from the operation catalogue; the selected one's details show below them. -->
+    <VBox fx:id="operationPage" spacing="10">
+      <Label text="What should the task do?" style="-fx-font-weight: bold; -fx-font-size: 1.15em; -fx-text-fill: #222222;"/>
+      <Label text="A task is a saved instruction to copy or back up files from one place to another. You set it up once and run it as often as you like."
+             wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666;"/>
+      <VBox fx:id="operationChoices" spacing="4"/>
+      <Label fx:id="operationDetails" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #222222;"/>
+    </VBox>
+
+    <!-- Pages 2 and 3: the two locations (one shared page - the title, the lead-in
+         and the notes follow the operation and the role; the volume offer and the
+         repository notes appear when they apply). -->
+    <VBox fx:id="locationPage" spacing="10">
+      <Label fx:id="locationTitle" style="-fx-font-weight: bold; -fx-font-size: 1.15em; -fx-text-fill: #222222;"/>
+      <Label fx:id="locationIntro" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666;"/>
+      <Label fx:id="volumeExplanation" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666;"
+             text="A Bitferry volume is a disk or folder that Bitferry has marked with a small .bitferry file. The task is stored inside that file, so it is found again whenever the disk is plugged in, whatever drive letter or mount point it gets."/>
+      <HBox spacing="6" alignment="CENTER_LEFT">
+        <TextField fx:id="locationEntry" HBox.hgrow="ALWAYS" promptText="folder"/>
+        <Button fx:id="browseLocation" text="Browse…" onAction="#onBrowseLocation"/>
+      </HBox>
+      <Label fx:id="locationNote" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #222222;"/>
+      <VBox fx:id="volumeOffer" spacing="6">
+        <Label fx:id="volumeWarning" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #c62828;"/>
+        <Button fx:id="makeVolume" text="Make this folder a Bitferry volume" onAction="#onMakeVolume"/>
+      </VBox>
+      <Label fx:id="repositoryNote" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #222222;"/>
+      <VBox fx:id="scopeBox" spacing="6">
+        <Label text="Several backup tasks use this repository. Which one's snapshots should be restored?"
+               wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #222222;"/>
+        <ComboBox fx:id="scope" maxWidth="Infinity"/>
+      </VBox>
+    </VBox>
+
+    <!-- Page 4 (the backup and restore tasks): the repository password and its storage. -->
+    <VBox fx:id="passwordPage" spacing="10">
+      <Label text="Repository password" style="-fx-font-weight: bold; -fx-font-size: 1.15em; -fx-text-fill: #222222;"/>
+      <Label fx:id="passwordIntro" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666;"/>
+      <GridPane hgap="8" vgap="8">
+        <columnConstraints>
+          <ColumnConstraints halignment="RIGHT"/>
+          <ColumnConstraints hgrow="ALWAYS"/>
+        </columnConstraints>
+        <Label text="Password:" style="-fx-text-fill: #222222;" GridPane.columnIndex="0" GridPane.rowIndex="0"/>
+        <PasswordField fx:id="password" GridPane.columnIndex="1" GridPane.rowIndex="0"/>
+        <Label text="Repeat:" style="-fx-text-fill: #222222;" GridPane.columnIndex="0" GridPane.rowIndex="1"/>
+        <PasswordField fx:id="passwordConfirm" GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+      </GridPane>
+      <VBox spacing="2">
+        <Label text="Where should the password be kept?" style="-fx-text-fill: #222222;">
+          <VBox.margin>
+            <Insets top="6"/>
+          </VBox.margin>
+        </Label>
+        <RadioButton fx:id="vaultChoice" text="On the Bitferry volume" toggleGroup="$storage" selected="true" style="-fx-text-fill: #222222;"/>
+        <Label fx:id="vaultHint" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666; -fx-padding: 0 0 0 22;"/>
+        <RadioButton fx:id="keyringChoice" text="On this computer" toggleGroup="$storage" style="-fx-text-fill: #222222;">
+          <VBox.margin>
+            <Insets top="6"/>
+          </VBox.margin>
+        </RadioButton>
+        <Label fx:id="keyringHint" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666; -fx-padding: 0 0 0 22;"/>
+      </VBox>
+    </VBox>
+
+    <!-- The last page: the summary and the standard settings the task comes out with. -->
+    <VBox fx:id="finishPage" spacing="10">
+      <Label text="Check and finish" style="-fx-font-weight: bold; -fx-font-size: 1.15em; -fx-text-fill: #222222;"/>
+      <GridPane fx:id="summary" hgap="10" vgap="4">
+        <columnConstraints>
+          <ColumnConstraints/>
+          <ColumnConstraints hgrow="ALWAYS"/>
+        </columnConstraints>
+      </GridPane>
+      <Label text="The task is created with these standard settings:" style="-fx-text-fill: #222222;"/>
+      <VBox fx:id="defaultsList" spacing="2"/>
+      <Label text="Encryption, exclusions, scheduling and other options can be changed later with Modify."
+             wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666;"/>
+    </VBox>
+  </fx:define>
+
+  <left>
+    <VBox fx:id="stepsBox" spacing="2" prefWidth="140"
+          style="-fx-border-color: #c9c9c9; -fx-background-color: rgba(0,0,0,0.03); -fx-padding: 10;">
+      <BorderPane.margin>
+        <Insets top="0" right="10" bottom="0" left="0"/>
+      </BorderPane.margin>
+      <Label text="Steps" style="-fx-font-weight: bold; -fx-text-fill: #222222;">
+        <VBox.margin>
+          <Insets bottom="6"/>
+        </VBox.margin>
+      </Label>
+    </VBox>
+  </left>
+
+  <center>
+    <!-- The fixed page area: the tallest page (the summary) needs about 330 px at
+         the default font, so nothing scrolls there and the window keeps one size;
+         the taller content (a larger font) scrolls. -->
+    <ScrollPane fx:id="pages" prefWidth="480" prefHeight="400" fitToWidth="true"
+                hbarPolicy="NEVER" vbarPolicy="AS_NEEDED"
+                style="-fx-background-color: transparent; -fx-padding: 0;"/>
+  </center>
+</BorderPane>

@@ -125,6 +125,7 @@ class IconsTest {
                 javafx.fxml.FXMLLoader tasksLoader = new javafx.fxml.FXMLLoader(getClass().getResource("/org/bitferry/gui/tasks.fxml"));
                 tasksLoader.load();
                 TasksController tasksCtrl = tasksLoader.getController();
+                assertButtonGraphic(tasksCtrl, "wizard", Icons.Symbol.PLUS);
                 assertButtonGraphic(tasksCtrl, "create", Icons.Symbol.PLUS);
                 assertButtonGraphic(tasksCtrl, "modify", Icons.Symbol.EDIT);
                 assertButtonGraphic(tasksCtrl, "massAll", Icons.Symbol.ALL_ON);
@@ -179,6 +180,12 @@ class IconsTest {
                 assertButtonGraphic(serviceCtrl, "editCheck", Icons.Symbol.EDIT);
                 assertButtonGraphic(serviceCtrl, "editForget", Icons.Symbol.EDIT);
                 assertButtonGraphic(serviceCtrl, "editPrune", Icons.Symbol.EDIT);
+
+                // 7. task_wizard.fxml (Task creation wizard)
+                javafx.fxml.FXMLLoader wizardLoader = new javafx.fxml.FXMLLoader(getClass().getResource("/org/bitferry/gui/task_wizard.fxml"));
+                wizardLoader.load();
+                TaskWizardController wizardCtrl = wizardLoader.getController();
+                assertButtonGraphic(wizardCtrl, "browseLocation", Icons.Symbol.BROWSE);
             } catch (Throwable t) {
                 failure.set(t);
             } finally {

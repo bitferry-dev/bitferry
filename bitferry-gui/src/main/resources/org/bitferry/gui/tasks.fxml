@@ -6,6 +6,7 @@
 <?import javafx.scene.control.Separator?>
 <?import javafx.scene.control.TableColumn?>
 <?import javafx.scene.control.TableView?>
+<?import javafx.scene.control.Tooltip?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.VBox?>
@@ -20,6 +21,11 @@
       <BorderPane.margin>
         <Insets top="8" right="8" bottom="8" left="8"/>
       </BorderPane.margin>
+      <Button fx:id="wizard" text="Task Wizard" onAction="#onCreateWizard" maxWidth="Infinity">
+        <tooltip>
+          <Tooltip text="Create a task step by step, with every choice explained"/>
+        </tooltip>
+      </Button>
       <Button fx:id="create" text="New Task" onAction="#onCreate" maxWidth="Infinity"/>
       <Button fx:id="modify" text="Modify" onAction="#onModify" maxWidth="Infinity"/>
       <Separator orientation="HORIZONTAL"/>

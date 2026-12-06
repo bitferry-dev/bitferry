@@ -101,6 +101,11 @@ public final class AppContext {
     listeners.add(listener);
   }
 
+  /// Unregister the model change listener (a dismissed dialog stops following the model).
+  public void removeModelChangedListener(Runnable listener) {
+    listeners.remove(listener);
+  }
+
   /// Restore the manager probing the policy roots: the BITFERRY_PATH directories,
   /// the user's home directory and all the mounted file systems (mirroring the CLI
   /// probing policy). Runs on the operations thread (or directly before the UI starts).

@@ -79,7 +79,13 @@ public final class Icons {
     APPLY("M 6 12.5 L 1.5 8 L 2.9 6.6 L 6 9.7 L 13.1 2.6 L 14.5 4 Z"),
 
     /// Arrow pointing down to tray (load preset)
-    LOAD("M 2.5 9 V 13.5 H 13.5 V 9 H 12 V 12 H 4 V 9 Z M 7.25 2.5 H 8.75 V 7.5 H 11 L 8 10.5 L 5 7.5 H 7.25 Z");
+    LOAD("M 2.5 9 V 13.5 H 13.5 V 9 H 12 V 12 H 4 V 9 Z M 7.25 2.5 H 8.75 V 7.5 H 11 L 8 10.5 L 5 7.5 H 7.25 Z"),
+
+    /// Left arrow (the wizard back step)
+    ARROW_LEFT("M 2 8 L 8.5 1.5 L 8.5 5 L 14 5 L 14 11 L 8.5 11 L 8.5 14.5 Z"),
+
+    /// Right arrow (the wizard next step)
+    ARROW_RIGHT("M 14 8 L 7.5 1.5 L 7.5 5 L 2 5 L 2 11 L 7.5 11 L 7.5 14.5 Z");
 
     private final String path;
 

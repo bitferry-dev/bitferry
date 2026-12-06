@@ -15,10 +15,11 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.function.*;
 
-/// The creation and modification dialogs: the new volume and the unified task forms.
-/// The heavy lifting (endpoint parsing, task construction, mutation, commit) travels
-/// through the context's operations thread mirroring the CLI command flows; failures
-/// are surfaced both in the error alerts and the general log.
+/// The creation and modification dialogs: the new volume and the unified task forms,
+/// and the entry of the guided task creation wizard. The heavy lifting (endpoint
+/// parsing, task construction, mutation, commit) travels through the context's
+/// operations thread mirroring the CLI command flows; failures are surfaced both in
+/// the error alerts and the general log.
 final class Dialogs {
 
   private Dialogs() {}
@@ -29,6 +30,10 @@ final class Dialogs {
   /// Hook for tests to intercept the volume discovery tri-choice (the location
   /// outside the scanning policy) instead of blocking on user interaction.
   static java.util.function.Function<Alert, Optional<ButtonType>> discoveryPrompter = Dialog::showAndWait;
+
+  /// Hook for tests to intercept the non-blocking alerts (the validation and the
+  /// failure reports) instead of showing them.
+  static java.util.function.Consumer<Alert> alertSink = Alert::show;
 
   /// Center the dialog on the screen hosting the specified owner window (the primary
   /// screen when ownerless): the dialog size is only known after the showing layout
@@ -174,6 +179,19 @@ final class Dialogs {
       TaskFormController.load(context, null), null);
   }
 
+  /// Show the guided task creation wizard returning once it is dismissed; the creation
+  /// itself is asynchronous. The wizard asks for the operation, the two locations and
+  /// the repository password only - the task comes out with the operation defaults for
+  /// everything else (the advanced form above stays for the rest).
+  static void newTaskWizard(AppContext context, LogController logs, BooleanSupplier busy) {
+    if (busy.getAsBoolean()) {
+      alert(context, Alert.AlertType.WARNING, "Busy", "A run is in progress — wait for it to finish.");
+      return;
+    }
+    TaskWizard.show(context, TaskWizardController.load(context, logs))
+      .ifPresent(wizard -> createTask(context, logs, wizard));
+  }
+
   /// Show the modify task dialog returning once the form is dismissed; the modification
   /// itself is executed asynchronously on the operations thread.
   static void modifyTask(AppContext context, LogController logs, Task task, BooleanSupplier busy) {
@@ -239,8 +257,9 @@ final class Dialogs {
     });
   }
 
-  // Build a candidate task instance from the form entries (pre-commit validation and creation)
-  static Task buildCandidateTask(AppContext context, TaskFormController form, LogController logs) {
+  // Build a candidate task instance from the draft entries (pre-commit validation and
+  // creation); the advanced form and the wizard supply the same view
+  static Task buildCandidateTask(AppContext context, TaskDraft form, LogController logs) {
     Manager manager = context.manager();
     Endpoint source = Endpoints.parse(manager, form.source());
     Endpoint destination = Endpoints.parse(manager, form.destination());
@@ -306,7 +325,7 @@ final class Dialogs {
   // Run the task creation on the operations thread; the task registers itself
   // upon its successful one-time initialization only (a failed creation leaves
   // nothing behind - no frontend-side rollback is needed)
-  private static void createTask(AppContext context, LogController logs, TaskFormController form) {
+  private static void createTask(AppContext context, LogController logs, TaskDraft form) {
     context.operations().execute(() -> {
       Task task = null;
       Manager manager = context.manager();
@@ -533,7 +552,7 @@ final class Dialogs {
     alert.setHeaderText(null);
     if (context.ownerWindow != null) alert.initOwner(context.ownerWindow);
     centerOnScreen(alert, context.ownerWindow);
-    alert.show();
+    alertSink.accept(alert);
   }
 
   static void alert(AppContext context, Alert.AlertType type, String title, String text) {
@@ -542,7 +561,7 @@ final class Dialogs {
     alert.setHeaderText(null);
     if (context.ownerWindow != null) alert.initOwner(context.ownerWindow);
     centerOnScreen(alert, context.ownerWindow);
-    alert.show();
+    alertSink.accept(alert);
   }
 
   /// Show the volume search roots dialog (ItemListDialog) and persist changes if accepted.

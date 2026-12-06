@@ -31,6 +31,11 @@ public final class EncryptionDialogController {
   /// read 0 pre-CSS; the post-show relayout refines the exact width).
   private static final double LABEL_COLUMN_FLOOR = 130;
 
+  /// The password-storage tooltips shared with the task creation wizard.
+  static final String KEYRING_HINT = "The OS keyring (Windows Credential Manager, macOS Keychain, GNOME Keyring): machine- and user-bound, recommended for the fixed volumes — the tokens do not travel with the removable media";
+  static final String KEYRING_UNAVAILABLE_HINT = "No usable OS keyring on this host — the volume vault keeps serving";
+  static final String VAULT_HINT = "The vault section of the storage of the volume hosting the unencrypted end: the token travels with the volume (recommended for the removable media)";
+
   @FXML
   private GridPane grid;
 
@@ -130,10 +135,8 @@ public final class EncryptionDialogController {
     // choice is offered (and honored) only when the OS keyring is usable on this host
     // — otherwise it is grayed out and the vault stays the only selectable option
     keyringChoice.setDisable(!KeyringVault.INSTANCE.available());
-    Tooltip.install(keyringChoice, new Tooltip(KeyringVault.INSTANCE.available()
-      ? "The OS keyring (Windows Credential Manager, macOS Keychain, GNOME Keyring): machine- and user-bound, recommended for the fixed volumes — the tokens do not travel with the removable media"
-      : "No usable OS keyring on this host — the volume vault keeps serving"));
-    Tooltip.install(vaultChoice, new Tooltip("The vault section of the storage of the volume hosting the unencrypted end: the token travels with the volume (recommended for the removable media)"));
+    Tooltip.install(keyringChoice, new Tooltip(KeyringVault.INSTANCE.available() ? KEYRING_HINT : KEYRING_UNAVAILABLE_HINT));
+    Tooltip.install(vaultChoice, new Tooltip(VAULT_HINT));
 
     // The first relayout ran before the scene existed (the pre-CSS font measurement):
     // re-run it once the dialog shows, so the column widths land with the real metrics

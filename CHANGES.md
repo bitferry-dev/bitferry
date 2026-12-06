@@ -12,6 +12,7 @@
 
 ### GUI
 
+- Task creation wizard
 - Maintain single application instance
 
 
