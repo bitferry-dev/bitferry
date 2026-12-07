@@ -24,6 +24,7 @@ class IconsTest {
         } catch (IllegalStateException ignored) {
             // Already started by another test class in this JVM
         }
+        Platform.setImplicitExit(false);
     }
 
     @AfterAll
@@ -125,7 +126,7 @@ class IconsTest {
                 javafx.fxml.FXMLLoader tasksLoader = new javafx.fxml.FXMLLoader(getClass().getResource("/org/bitferry/gui/tasks.fxml"));
                 tasksLoader.load();
                 TasksController tasksCtrl = tasksLoader.getController();
-                assertButtonGraphic(tasksCtrl, "wizard", Icons.Symbol.PLUS);
+                assertButtonGraphic(tasksCtrl, "wizard", Icons.Symbol.WAND);
                 assertButtonGraphic(tasksCtrl, "create", Icons.Symbol.PLUS);
                 assertButtonGraphic(tasksCtrl, "modify", Icons.Symbol.EDIT);
                 assertButtonGraphic(tasksCtrl, "massAll", Icons.Symbol.ALL_ON);

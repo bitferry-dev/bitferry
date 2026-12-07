@@ -19,7 +19,7 @@
       <BorderPane.margin>
         <Insets top="8" right="8" bottom="8" left="8"/>
       </BorderPane.margin>
-      <Button fx:id="create" text="New Volume" onAction="#onCreate" maxWidth="Infinity"/>
+      <Button fx:id="create" text="New" onAction="#onCreate" style="-fx-base: #e8f5e9;" maxWidth="Infinity"/>
       <Region VBox.vgrow="ALWAYS"/>
       <Button fx:id="delete" text="Delete" onAction="#onDelete" style="-fx-base: #ffebee;" maxWidth="Infinity"/>
     </VBox>

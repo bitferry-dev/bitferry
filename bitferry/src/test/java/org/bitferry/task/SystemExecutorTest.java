@@ -1869,9 +1869,48 @@ class SystemExecutorTest {
     Backup backup = new Backup(manager, volumeSource(), destination(), "secret", null, null, null, null, List.of());
     Restore restore = new Restore(manager, destination(), volumeRestored(), "secret", null, List.of(), List.of());
     Replicate replicate = new Replicate(manager, source(), destination(), null, List.of(), List.of());
+    Equalize equalize = new Equalize(manager, volumeSource(), destination(), null, List.of(), List.of());
     assertEquals(List.of(Repair.UNLOCK_STALE, Repair.UNLOCK_ALL), Repair.operationsFor(backup));
     assertEquals(List.of(Repair.UNLOCK_STALE, Repair.UNLOCK_ALL), Repair.operationsFor(restore));
     assertEquals(List.of(), Repair.operationsFor(replicate));
+    assertEquals(List.of(Repair.RESYNC), Repair.operationsFor(equalize));
+  }
+
+  @Test
+  void equalizeRepairRunsBisyncResyncAndDryRunUsesTempWorkdir() throws IOException {
+    Equalize equalize = new Equalize(manager, volumeSource(), destination(), null, List.of(), List.of());
+    Path realWorkdir = equalize.workdir();
+    Files.createDirectories(realWorkdir);
+    Path staleListing = realWorkdir.resolve("stale.path1.lst");
+    Path staleLock = realWorkdir.resolve("stale.lck");
+    Files.writeString(staleListing, "x");
+    Files.writeString(staleLock, "x");
+
+    RecordingCommandExecutor recorder = new RecordingCommandExecutor();
+    SystemExecutor executor = new SystemExecutor(recorder);
+
+    // Dry-run preview: uses --dry-run and a temporary workdir, leaving real workdir intact
+    assertTrue(executor.repair(equalize, Repair.RESYNC, true, null));
+    RecordingCommandExecutor.Invocation dryInv = recorder.invocations.get(0);
+    assertEquals("rclone", dryInv.command().get(0));
+    assertTrue(dryInv.command().contains("bisync"), dryInv.command().toString());
+    assertTrue(dryInv.command().contains("--resync"), dryInv.command().toString());
+    assertTrue(dryInv.command().contains("--dry-run"), dryInv.command().toString());
+    int dryWdIdx = dryInv.command().indexOf("--workdir");
+    assertNotEquals(realWorkdir.toString(), dryInv.command().get(dryWdIdx + 1));
+    assertTrue(Files.exists(staleListing), "dry-run must not invalidate real baseline");
+    assertTrue(Files.exists(staleLock), "dry-run must not remove real lock");
+
+    // Real repair: invalidates stale baseline/lock and runs bisync --resync on the real workdir
+    assertTrue(executor.repair(equalize, Repair.RESYNC, false, null));
+    RecordingCommandExecutor.Invocation realInv = recorder.invocations.get(1);
+    assertTrue(realInv.command().contains("bisync"), realInv.command().toString());
+    assertTrue(realInv.command().contains("--resync"), realInv.command().toString());
+    assertFalse(realInv.command().contains("--dry-run"), realInv.command().toString());
+    int realWdIdx = realInv.command().indexOf("--workdir");
+    assertEquals(realWorkdir.toString(), realInv.command().get(realWdIdx + 1));
+    assertFalse(Files.exists(staleListing), "real repair must invalidate stale baseline");
+    assertFalse(Files.exists(staleLock), "real repair must remove stale lock");
   }
 
   @Test

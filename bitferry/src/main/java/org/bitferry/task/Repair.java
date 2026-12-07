@@ -49,6 +49,15 @@ public final class Repair {
       + "destructive - proceed only when the holders are known dead",
     true);
 
+  /// Reset any stale bisync lock or listing state and run `rclone bisync --resync`
+  /// to rebuild the baseline by merging both sides into a superset. Destructive:
+  /// unpropagated deletions since the last successful sync may reappear.
+  public static final Operation RESYNC = new Operation("resync",
+    "bisync --resync",
+    "Remove any stale bisync lock or listing state and run rclone bisync --resync to rebuild the baseline by "
+      + "merging both sides into a superset (unpropagated deletions may reappear)",
+    true);
+
   private Repair() {}
 
   /// Return the repair operations applicable to the specified task (empty for the
@@ -57,6 +66,9 @@ public final class Repair {
   public static List<Operation> operationsFor(Task task) {
     if (task instanceof Restic) {
       return List.of(UNLOCK_STALE, UNLOCK_ALL);
+    }
+    if (task instanceof Equalize) {
+      return List.of(RESYNC);
     }
     return List.of();
   }

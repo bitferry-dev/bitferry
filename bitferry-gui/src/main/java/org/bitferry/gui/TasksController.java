@@ -158,7 +158,7 @@ public final class TasksController {
   // The display wiring (no context needed yet)
   @FXML
   private void initialize() {
-    Icons.equip(wizard, Icons.Symbol.PLUS);
+    Icons.equip(wizard, Icons.Symbol.WAND);
     Icons.equip(create, Icons.Symbol.PLUS);
     Icons.equip(modify, Icons.Symbol.EDIT);
     Icons.equip(massAll, Icons.Symbol.ALL_ON);

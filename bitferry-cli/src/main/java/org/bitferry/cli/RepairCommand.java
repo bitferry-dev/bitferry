@@ -60,7 +60,7 @@ public class RepairCommand implements Callable<Integer>, HasCommonOptions {
         throw new BitferryError("Task " + t.tag() + ": the backend provides no '" + operation.id() + "' repair operation");
       }
       if (operation.destructive() && !m.force && !m.simulate) {
-        throw new BitferryError("Repair operation '" + operation.label() + "' is destructive (it removes the locks of the possibly running clients); it requires --force");
+        throw new BitferryError("Repair operation '" + operation.label() + "' is destructive (" + operation.description() + "); it requires --force");
       }
       planned.add(new Planned(t, operation));
     }

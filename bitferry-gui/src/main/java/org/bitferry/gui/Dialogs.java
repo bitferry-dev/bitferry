@@ -632,8 +632,7 @@ final class Dialogs {
   private static void offerRepairExecution(AppContext context, LogController logs, Task task, Repair.Operation operation, List<String> preview) {
     StringBuilder text = new StringBuilder();
     if (operation.destructive()) {
-      text.append("This operation removes the locks of the possibly running clients (possibly on other hosts), "
-        + "letting the exclusive operations race the repository. Proceed only when the holders are known dead.\n\n");
+      text.append(operation.description()).append("\n\n");
     }
     text.append("Preview (dry run):");
     if (preview.isEmpty()) {

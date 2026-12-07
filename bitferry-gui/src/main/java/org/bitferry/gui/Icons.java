@@ -85,7 +85,10 @@ public final class Icons {
     ARROW_LEFT("M 2 8 L 8.5 1.5 L 8.5 5 L 14 5 L 14 11 L 8.5 11 L 8.5 14.5 Z"),
 
     /// Right arrow (the wizard next step)
-    ARROW_RIGHT("M 14 8 L 7.5 1.5 L 7.5 5 L 2 5 L 2 11 L 7.5 11 L 7.5 14.5 Z");
+    ARROW_RIGHT("M 14 8 L 7.5 1.5 L 7.5 5 L 2 5 L 2 11 L 7.5 11 L 7.5 14.5 Z"),
+
+    /// Magic wand with sparkles (guided task wizard)
+    WAND("M 1.5 12.5 L 9.5 4.5 L 11 6 L 3 14 Z M 5.5 1.5 L 6.1 2.9 L 7.5 3.5 L 6.1 4.1 L 5.5 5.5 L 4.9 4.1 L 3.5 3.5 L 4.9 2.9 Z M 12.5 1.2 L 13 2.5 L 14.3 3 L 13 3.5 L 12.5 4.8 L 12 3.5 L 10.7 3 L 12 2.5 Z M 13 7.8 L 13.5 9 L 14.7 9.5 L 13.5 10 L 13 11.2 L 12.5 10 L 11.3 9.5 L 12.5 9 Z");
 
     private final String path;
 

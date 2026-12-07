@@ -16,20 +16,25 @@ import java.util.*;
 
 /// The task creation wizard controller (task_wizard.fxml): the guided way to a new
 /// task for the users the advanced form does not serve - one page per entity to set
-/// (the operation, the source and the destination locations, the repository password
-/// with its storage), every page explaining its entity and describing the chosen
-/// value. Everything the wizard never asks about comes out at the operation default
-/// through [TaskDraft] (the same task the CLI creates with the options omitted), so
-/// the task is built and committed by the pipeline the advanced form uses. The dialog
-/// shell (the buttons, the step advance, the finish filter) lives in [TaskWizard].
+/// (the goal, the two locations, the password with its storage), every page
+/// explaining its entity and describing the chosen value. The first page offers what
+/// the user wants done (a backup, a one-way or a two-way sync, a restore), each goal
+/// standing for one task operation; the other operations stay in the advanced form.
+/// The sync goals optionally encrypt the files they write: the checkbox of the first
+/// page adds the password step. Everything the wizard never asks about comes out at
+/// the operation default through [TaskDraft] (the same task the CLI creates with the
+/// options omitted), so the task is built and committed by the pipeline the advanced
+/// form uses. The dialog shell (the buttons, the step advance, the finish filter)
+/// lives in [TaskWizard].
 public final class TaskWizardController implements TaskDraft {
 
-  /// The wizard steps in the traversal order; the password one rides the restic
-  /// family only.
-  enum Step { OPERATION, SOURCE, DESTINATION, PASSWORD, FINISH }
+  /// The wizard steps in the traversal order; the encryption one rides the rclone
+  /// sync goals, and the password one rides the restic family and the encrypted syncs.
+  enum Step { OPERATION, ENCRYPTION, SOURCE, DESTINATION, PASSWORD, MASS_RUN, FINISH }
 
-  /// One operation offered on the first page: the operation name, the display title,
-  /// the one-line summary beside it and the explanatory details.
+  /// One goal offered on the first page: the operation creating it (the name the
+  /// engine, the task list and the advanced form use), the display title, the one-line
+  /// summary beside it and the explanatory details.
   private record Operation(String name, String title, String summary, String details) {}
 
   /// A snapshot scope choice of the restore repository: the backup task tag carried
@@ -44,28 +49,30 @@ public final class TaskWizardController implements TaskDraft {
   /// The title and the lead-in of a location page.
   private record LocationTexts(String title, String intro) {}
 
-  /// The operations in the offered order.
+  /// The goals in the offered order, one operation each: the one-way sync replicates
+  /// (an exact copy, the deletions included), the two-way one equalizes. The copy and
+  /// update operations stay in the advanced form and the CLI - a task made here can be
+  /// switched to them with Modify.
   private static final List<Operation> OPERATIONS = List.of(
-    new Operation(Copy.OPERATION, "Copy", "overwrite the destination with the source",
-      "Every file is copied from the source to the destination, replacing what is already there. "
-      + "Files that exist only at the destination are left untouched."),
-    new Operation(Update.OPERATION, "Update", "add new and changed files only",
-      "Only files that are new or changed at the source are copied. Files that are newer at the destination "
-      + "are skipped, and files that exist only at the destination are left untouched."),
-    new Operation(Replicate.OPERATION, "Replicate", "make the destination an exact copy of the source",
-      "New and changed files are copied, and files that were deleted from the source are deleted at the "
-      + "destination as well."),
-    new Operation(Equalize.OPERATION, "Equalize", "bring both sides in line with each other",
-      "Files are copied in whichever direction they are missing or newer, so both ends hold the same files. "
-      + "Use it when both sides are changed independently."),
     new Operation(Backup.OPERATION, "Backup", "keep point-in-time snapshots",
       "The source is stored in a backup repository: deduplicated, compressed and encrypted, with every "
       + "snapshot restorable on its own. The repository is not browsable like a normal folder; use Restore "
       + "to get files back."),
+    new Operation(Replicate.OPERATION, "One-way sync", "make the destination an exact copy of the source",
+      "New and changed files are copied from the source to the destination, and files that are not in the "
+      + "source are deleted from the destination. Use it to keep an up-to-date copy of a folder on another disk."),
+    new Operation(Equalize.OPERATION, "Two-way sync", "carry changes both ways between two folders",
+      "New and changed files are copied across so both directories hold the same files, whichever of them "
+      + "was changed. From the second run on, a file deleted on one side is deleted on the other as well. "
+      + "A file changed on both sides between two runs is kept in both versions, with .conflict1 and "
+      + ".conflict2 added to their names."),
     new Operation(Restore.OPERATION, "Restore", "bring files back from a backup",
       "Files are taken from a backup repository and written to the destination. By default the newest "
       + "snapshot is restored.")
   );
+
+  /// The engine's explicit local: specifier prefix (see [Endpoints]).
+  private static final String LOCAL = "local:";
 
   @FXML
   private BorderPane root;
@@ -84,6 +91,24 @@ public final class TaskWizardController implements TaskDraft {
 
   @FXML
   private Label operationDetails;
+
+  @FXML
+  private VBox encryptionPage;
+
+  @FXML
+  private ToggleGroup encryptionMode;
+
+  @FXML
+  private RadioButton cryptNoneChoice;
+
+  @FXML
+  private RadioButton cryptEncryptChoice;
+
+  @FXML
+  private RadioButton cryptDecryptChoice;
+
+  @FXML
+  private Label encryptHint;
 
   @FXML
   private VBox locationPage;
@@ -120,6 +145,12 @@ public final class TaskWizardController implements TaskDraft {
   private Label repositoryNote;
 
   @FXML
+  private Label deletionNote;
+
+  @FXML
+  private Label emptySourceNote;
+
+  @FXML
   private VBox scopeBox;
 
   @FXML
@@ -129,6 +160,9 @@ public final class TaskWizardController implements TaskDraft {
   private VBox passwordPage;
 
   @FXML
+  private Label passwordTitle;
+
+  @FXML
   private Label passwordIntro;
 
   @FXML
@@ -136,6 +170,21 @@ public final class TaskWizardController implements TaskDraft {
 
   @FXML
   private PasswordField passwordConfirm;
+
+  @FXML
+  private Label saltLabel;
+
+  @FXML
+  private PasswordField salt;
+
+  @FXML
+  private Label saltConfirmLabel;
+
+  @FXML
+  private PasswordField saltConfirm;
+
+  @FXML
+  private Label saltHint;
 
   @FXML
   private ToggleGroup storage;
@@ -153,6 +202,21 @@ public final class TaskWizardController implements TaskDraft {
   private Label keyringHint;
 
   @FXML
+  private VBox massRunPage;
+
+  @FXML
+  private ToggleGroup massRunMode;
+
+  @FXML
+  private RadioButton massRunIncludeChoice;
+
+  @FXML
+  private RadioButton massRunManualChoice;
+
+  @FXML
+  private Label massRunHint;
+
+  @FXML
   private VBox finishPage;
 
   @FXML
@@ -160,6 +224,9 @@ public final class TaskWizardController implements TaskDraft {
 
   @FXML
   private VBox defaultsList;
+
+  @FXML
+  private Label modifyHint;
 
   // Explicit no-arg constructor: the controller is instantiated reflectively by the
   // FXML loader.
@@ -179,8 +246,14 @@ public final class TaskWizardController implements TaskDraft {
   private String destination = "";
   private String enteredPassword = "";
   private String enteredConfirm = "";
+  private String enteredSalt = "";
+  private String enteredSaltConfirm = "";
   private boolean keyring;
+  private boolean manual;
   private String scopeTag = "";
+
+  /// The sync encryption mode selected on the first page (null for none, "encrypt", or "decrypt").
+  private String cryptMode;
 
   /// Which of the two locations the shared location page currently shows.
   private Step locationRole;
@@ -227,13 +300,38 @@ public final class TaskWizardController implements TaskDraft {
       enteredConfirm = now;
       stateChanged();
     });
+    salt.textProperty().addListener((observable, was, now) -> {
+      enteredSalt = now;
+      stateChanged();
+    });
+    saltConfirm.textProperty().addListener((observable, was, now) -> {
+      enteredSaltConfirm = now;
+      stateChanged();
+    });
     // The grayed-out choice (no usable OS keyring on the host) never comes back as a request
     storage.selectedToggleProperty().addListener((observable, was, now) -> keyring = now == keyringChoice && !keyringChoice.isDisable());
+    massRunMode.selectedToggleProperty().addListener((observable, was, now) -> {
+      manual = now == massRunManualChoice;
+      massRunHint.setText(massRunHint(manual));
+      stateChanged();
+    });
+    massRunHint.setText(massRunHint(false));
     scope.valueProperty().addListener((observable, was, now) -> {
       if (!updatingScope) {
         scopeTag = now == null ? "" : ((ScopeChoice) now).tag();
         stateChanged();
       }
+    });
+    // The encryption rides a dedicated page for the sync goals: encrypt or decrypt
+    // adds the password step to the flow.
+    encryptionMode.selectedToggleProperty().addListener((observable, was, now) -> {
+      cryptMode = now == cryptEncryptChoice ? "encrypt" : now == cryptDecryptChoice ? "decrypt" : null;
+      if (operation != null && !isRestic(operation)) {
+        encryptHint.setText(encryptionHint(operation, cryptMode));
+      }
+      rebuildSteps();
+      renderSteps();
+      stateChanged();
     });
 
     // The keyring storage is offered (and honored) only when the OS keyring is usable
@@ -244,6 +342,9 @@ public final class TaskWizardController implements TaskDraft {
     Tooltip.install(keyringChoice, new Tooltip(keyringUsable
       ? EncryptionDialogController.KEYRING_HINT : EncryptionDialogController.KEYRING_UNAVAILABLE_HINT));
     Tooltip.install(vaultChoice, new Tooltip(EncryptionDialogController.VAULT_HINT));
+    pages.sceneProperty().addListener((obs, was, now) -> {
+      if (now != null) fitPageHeight();
+    });
   }
 
   /// Inject the context (called by the factory before the dialog shows).
@@ -319,12 +420,38 @@ public final class TaskWizardController implements TaskDraft {
     return repositoryNote.getText();
   }
 
+  /// Whether the location page warns that the one-way sync will delete files at the
+  /// location shown.
+  boolean warnsAboutDeletion() {
+    return deletionNote.isVisible();
+  }
+
   boolean offersScope() {
     return scopeBox.isVisible();
   }
 
   String passwordIntro() {
     return passwordIntro.getText();
+  }
+
+  /// The finish page's note on what can be changed later (it follows the operation).
+  String modifyHint() {
+    return modifyHint.getText();
+  }
+
+  /// Whether the current operation offers the encryption step (the sync goals only).
+  boolean offersEncryption() {
+    return steps.contains(Step.ENCRYPTION);
+  }
+
+  /// The readback of the hint beside the encryption checkbox.
+  String encryptionHint() {
+    return encryptHint.getText();
+  }
+
+  /// The readback of the password page title.
+  String passwordTitle() {
+    return passwordTitle.getText();
   }
 
   boolean isFirst() {
@@ -375,8 +502,9 @@ public final class TaskWizardController implements TaskDraft {
   // ---------------------------------------------------------------- TaskDraft
 
   /// The operation defaults for everything the wizard never asks: no filters, the
-  /// default execution options, no crypt encryption, no repository wipe, the mass-run
-  /// participation, the newest snapshot and the default repository service.
+  /// default execution options, no repository wipe, the mass-run participation, the
+  /// newest snapshot and the default repository service. The only two of its own are
+  /// the encryption checkbox (no salt, the CLI's -e profile) and the password storage.
   @Override
   public String type() {
     return operation == null ? "" : operation.name();
@@ -410,12 +538,13 @@ public final class TaskWizardController implements TaskDraft {
 
   @Override
   public String encryption() {
-    return null;
+    return encryptedSync() ? cryptMode : null;
   }
 
   @Override
   public String profile() {
-    return "";
+    // The CLI's -e/-d: the default crypt profile (the standard filename encryption)
+    return encryptedSync() ? "@default" : "";
   }
 
   @Override
@@ -425,7 +554,7 @@ public final class TaskWizardController implements TaskDraft {
 
   @Override
   public String salt() {
-    return "";
+    return encryptedSync() ? enteredSalt : "";
   }
 
   @Override
@@ -441,7 +570,7 @@ public final class TaskWizardController implements TaskDraft {
 
   @Override
   public boolean manual() {
-    return false;
+    return manual;
   }
 
   @Override
@@ -471,13 +600,31 @@ public final class TaskWizardController implements TaskDraft {
     return is(Backup.OPERATION) || is(Restore.OPERATION);
   }
 
-  /// The step list entry: the repository ends of the restic operations are titled so.
+  /// Whether the sync goal encrypts the files it writes.
+  private boolean encrypts() {
+    return "encrypt".equals(cryptMode) && !restic();
+  }
+
+  /// Whether the sync goal decrypts an already-encrypted source.
+  private boolean decrypts() {
+    return "decrypt".equals(cryptMode) && !restic();
+  }
+
+  /// Whether the sync goal uses rclone crypt encryption (encrypt or decrypt).
+  private boolean encryptedSync() {
+    return cryptMode != null && !restic();
+  }
+
+  /// The step list entry: the repository ends of the restic operations are titled so,
+  /// and the two-way sync names its directories (it has no source and destination).
   private String stepTitle(Step step) {
     return switch (step) {
       case OPERATION -> "Operation";
-      case SOURCE -> is(Restore.OPERATION) ? "Repository" : "Source";
-      case DESTINATION -> is(Backup.OPERATION) ? "Repository" : "Destination";
+      case ENCRYPTION -> "Encryption";
+      case SOURCE -> is(Restore.OPERATION) ? "Repository" : is(Equalize.OPERATION) ? "One directory" : "Source";
+      case DESTINATION -> is(Backup.OPERATION) ? "Repository" : is(Equalize.OPERATION) ? "Another directory" : "Destination";
       case PASSWORD -> "Password";
+      case MASS_RUN -> "Mass run";
       case FINISH -> "Finish";
     };
   }
@@ -503,23 +650,77 @@ public final class TaskWizardController implements TaskDraft {
           "Pick the folder that receives the files. It must be a Bitferry volume: the task and the repository "
           + "password are stored in it.");
     }
+    // An encrypted sync keeps its password in the volume of its source (the
+    // unencrypted end) and stores the other end encrypted
+    if (encrypts()) {
+      if (is(Equalize.OPERATION)) {
+        return sourceEnd
+          ? new LocationTexts("Where is one of the directories?",
+            "Pick one of the two directories to keep in sync. The other one holds its files encrypted. This one must "
+            + "be a Bitferry volume: the task and the encryption password are stored in it.")
+          : new LocationTexts("Which is the other directory?",
+            "Pick the directory to keep in sync with the first one. Its files are stored encrypted, readable only with "
+            + "the password. New and changed files are copied in both directions.");
+      }
+      return sourceEnd
+        ? new LocationTexts("Where are the files now?",
+          "Pick the folder that holds the files to copy. It must be a Bitferry volume: the task and the encryption "
+          + "password are stored in it.")
+        : new LocationTexts("Where should the files go?",
+          "Pick the folder that receives the files. They are stored encrypted there, readable only with the password. "
+          + "It is made an exact copy of the source, so files that are not in the source are deleted from it.");
+    }
+    // A decrypting sync reads an already-encrypted source (which must be a non-empty
+    // Bitferry volume) and keeps its password in the volume of its destination
+    if (decrypts()) {
+      if (is(Equalize.OPERATION)) {
+        return sourceEnd
+          ? new LocationTexts("Where is one of the directories?",
+            "Pick the directory that already holds encrypted files. It must be a Bitferry volume (so an unplugged "
+            + "disk makes the task stale instead of looking empty) and must already contain encrypted files.")
+          : new LocationTexts("Which is the other directory?",
+            "Pick the unencrypted directory to keep in sync with the first one. It must be a Bitferry volume: "
+            + "the task and the decryption password are stored in it.");
+      }
+      return sourceEnd
+        ? new LocationTexts("Where are the encrypted files now?",
+          "Pick the folder that already holds the encrypted files to decrypt. It must be a Bitferry volume (so an "
+          + "unplugged disk makes the task stale instead of looking empty) and must already contain encrypted files.")
+        : new LocationTexts("Where should the decrypted files go?",
+          "Pick the folder that receives the decrypted files. It is made an exact copy of the source, so files that "
+          + "are not in the source are deleted from it. It must be a Bitferry volume: the task and the decryption "
+          + "password are stored in it.");
+    }
+    if (is(Equalize.OPERATION)) {
+      return sourceEnd
+        ? new LocationTexts("Where is one of the directories?",
+          "Pick one of the two directories to keep in sync. New and changed files are copied to the other one. "
+          + "At least one of the two locations must be a Bitferry volume, because the task is stored in it.")
+        : new LocationTexts("Which is the other directory?",
+          "Pick the directory to keep in sync with the first one. New and changed files are copied in both "
+          + "directions. At least one of the two locations must be a Bitferry volume, because the task is stored in it.");
+    }
     return sourceEnd
       ? new LocationTexts("Where are the files now?",
         "Pick the folder that holds the files to copy. At least one of the two locations must be a Bitferry "
         + "volume, because the task is stored in it.")
       : new LocationTexts("Where should the files go?",
-        "Pick the folder that receives the files. At least one of the two locations must be a Bitferry volume, "
-        + "because the task is stored in it.");
+        "Pick the folder that receives the files. It is made an exact copy of the source, so files that are not in "
+        + "the source are deleted from it. At least one of the two locations must be a Bitferry volume, because "
+        + "the task is stored in it.");
   }
 
   /// The operations come with a different number of steps: the list is rebuilt from
-  /// the current one (the operation is only ever changed on the first page).
+  /// the current one (the operation is only ever changed on the first page, and so is
+  /// the encryption).
   private void rebuildSteps() {
     steps.clear();
     steps.add(Step.OPERATION);
+    if (operation != null && !restic()) steps.add(Step.ENCRYPTION);
     steps.add(Step.SOURCE);
     steps.add(Step.DESTINATION);
-    if (restic()) steps.add(Step.PASSWORD);
+    if (restic() || encryptedSync()) steps.add(Step.PASSWORD);
+    steps.add(Step.MASS_RUN);
     steps.add(Step.FINISH);
   }
 
@@ -539,13 +740,35 @@ public final class TaskWizardController implements TaskDraft {
     locationShowing = false;
     switch (steps.get(stepIndex)) {
       case OPERATION -> pages.setContent(operationPage);
+      case ENCRYPTION -> showEncryptionPage();
       case SOURCE -> showLocationPage(Step.SOURCE);
       case DESTINATION -> showLocationPage(Step.DESTINATION);
       case PASSWORD -> showPasswordPage();
+      case MASS_RUN -> showMassRunPage();
       case FINISH -> showFinishPage();
     }
     renderSteps();
+    fitPageHeight();
     if (stepListener != null) stepListener.run();
+  }
+
+  /// Fit the scroll pane height to the current page's preferred height (at least 400 px),
+  /// resizing the dialog window so taller pages like Password + Salt show without a vertical scrollbar.
+  private void fitPageHeight() {
+    Node content = pages.getContent();
+    if (!(content instanceof Region region)) return;
+    Platform.runLater(() -> {
+      double width = pages.getWidth() > 0 ? pages.getWidth() : pages.getPrefWidth();
+      if (width <= 0) width = 480;
+      region.applyCss();
+      double target = Math.max(400, Math.ceil(region.prefHeight(width)) + 8);
+      if (Math.abs(pages.getPrefHeight() - target) > 1.0) {
+        pages.setPrefHeight(target);
+        if (pages.getScene() != null && pages.getScene().getWindow() != null) {
+          pages.getScene().getWindow().sizeToScene();
+        }
+      }
+    });
   }
 
   private void selectOperation(Operation choice) {
@@ -553,11 +776,36 @@ public final class TaskWizardController implements TaskDraft {
     // The repository password belongs to the operation it was typed for: the other
     // restic operation likely targets another repository, the rclone ones carry none
     boolean keepsPassword = !restic() && !isRestic(choice);
+    // The typed locations belong to the ends they were typed for: the repository is
+    // the source of a restore and the destination of a backup, so crossing to or from
+    // the restore drops them - kept, they would reappear with swapped meanings. The
+    // operations sharing the layout keep them.
+    boolean keepsLocations = !is(Restore.OPERATION) && !Restore.OPERATION.equals(choice.name());
     operation = choice;
     operationDetails.setText(choice.details());
+    // The encryption step is offered for the sync goals only, and does not survive
+    // the restic ones (their repository is encrypted by itself)
+    boolean sync = !isRestic(choice);
+    if (!sync) cryptNoneChoice.setSelected(true);
+    encryptHint.setText(sync ? encryptionHint(choice, cryptMode) : "");
     if (!keepsPassword) {
       password.setText("");
       passwordConfirm.setText("");
+      salt.setText("");
+      saltConfirm.setText("");
+    }
+    if (!keepsLocations) {
+      source = "";
+      destination = "";
+      scopeTag = "";
+      // The combo box keeps its selection across the rebuilds: drop it too, or the next
+      // repository page would revive the choice
+      updatingScope = true;
+      try {
+        scope.getSelectionModel().clearSelection();
+      } finally {
+        updatingScope = false;
+      }
     }
     rebuildSteps();
     renderSteps();
@@ -566,6 +814,34 @@ public final class TaskWizardController implements TaskDraft {
 
   private static boolean isRestic(Operation choice) {
     return Backup.OPERATION.equals(choice.name()) || Restore.OPERATION.equals(choice.name());
+  }
+
+  /// The hint beside the encryption radios: what it protects, and where the password
+  /// is kept (the volume of the unencrypted end).
+  private static String encryptionHint(Operation choice, String mode) {
+    boolean twoWay = Equalize.OPERATION.equals(choice.name());
+    if ("decrypt".equals(mode)) {
+      return "The files in " + (twoWay ? "the first directory" : "the source") + " are already encrypted and are "
+        + "decrypted as they are read. Both locations must be Bitferry volumes: the source must already hold "
+        + "encrypted files, and the password is kept in " + (twoWay ? "the other directory's" : "the destination") + " volume.";
+    }
+    if ("encrypt".equals(mode)) {
+      return "The files are stored encrypted in " + (twoWay ? "the other directory" : "the destination") + " - their contents "
+        + "and their names - so they can be read only with the password. Use it for a portable disk that may get lost. "
+        + "The password is kept in " + (twoWay ? "the volume of the first directory, so that one must be" : "the source volume, so the source must be")
+        + " a Bitferry volume.";
+    }
+    return "Files are synced without encryption. Encrypting stores them encrypted at the destination; decrypting reads "
+      + "an already-encrypted source.";
+  }
+
+  // ---------------------------------------------------------------- encryption page
+
+  private void showEncryptionPage() {
+    if (operation != null && !isRestic(operation)) {
+      encryptHint.setText(encryptionHint(operation, cryptMode));
+    }
+    pages.setContent(encryptionPage);
   }
 
   // ---------------------------------------------------------------- location page
@@ -612,17 +888,27 @@ public final class TaskWizardController implements TaskDraft {
     locationNote.setStyle(recognized ? "-fx-text-fill: #222222;" : "-fx-text-fill: #c62828;");
 
     // The volume is mandatory at the unencrypted end of the restic tasks (the task
-    // and its password live there); the rclone tasks need one at either end
-    boolean mandatory = (sourceEnd && is(Backup.OPERATION)) || (!sourceEnd && is(Restore.OPERATION));
-    boolean eitherEnd = !sourceEnd && !restic() && !volume && !(resolve(source) instanceof VolumeEndpoint);
+    // and its password live there), at the source of an encrypted sync (the crypt
+    // password lives there for encrypt, and decrypt requires a volume to avoid empty-mount
+    // wipes), and at the destination of a decrypting sync (its vault lives there);
+    // the plain rclone tasks need one at either end
+    boolean mandatory = (sourceEnd && (is(Backup.OPERATION) || encryptedSync()))
+      || (!sourceEnd && (is(Restore.OPERATION) || decrypts()));
+    boolean eitherEnd = !sourceEnd && !restic() && !encryptedSync() && !volume && !(resolve(source) instanceof VolumeEndpoint);
     boolean offer = endpoint instanceof LocalEndpoint && (mandatory || eitherEnd);
     show(volumeOffer, offer);
     if (offer) {
       volumeWarning.setText(sourceEnd
-        ? "This folder is not a Bitferry volume yet. A backup keeps its task and its password in the source volume."
+        ? is(Backup.OPERATION)
+          ? "This folder is not a Bitferry volume yet. A backup keeps its task and its password in the source volume."
+          : decrypts()
+            ? "This folder is not a Bitferry volume yet. A decrypting sync requires the encrypted source to be a Bitferry volume so an absent disk makes the task stale instead of looking empty."
+            : "This folder is not a Bitferry volume yet. An encrypted sync keeps its task and the encryption password in the source volume."
         : is(Restore.OPERATION)
           ? "This folder is not a Bitferry volume yet. A restore keeps its task and the repository password in the destination volume."
-          : "Neither location is a Bitferry volume yet. The task is stored in one of them, so at least one must be a volume.");
+          : decrypts()
+            ? "This folder is not a Bitferry volume yet. A decrypting sync keeps its task and the decryption password in the destination volume."
+            : "Neither location is a Bitferry volume yet. The task is stored in one of them, so at least one must be a volume.");
     }
     show(volumeExplanation, sourceEnd || offer);
 
@@ -632,16 +918,38 @@ public final class TaskWizardController implements TaskDraft {
       ? "This folder already holds a backup repository. The new task will add its snapshots to it."
       : "");
     show(repositoryNote, existingRepository);
+    // The one-way sync makes the destination an exact copy of the source: whatever is
+    // already there and absent from the source goes away at the first run. An encrypted
+    // sync can use what is already there only if the same password encrypted it (the
+    // core probes it at the finish). Bitferry's own hidden files stay out of every
+    // task, so a folder holding nothing else is not warned about.
+    boolean oneWay = is(Replicate.OPERATION);
+    boolean occupied = !sourceEnd && endpoint != null && holdsUserData(endpoint);
+    if (occupied && (oneWay || encrypts())) {
+      deletionNote.setText(encrypts()
+        ? "This folder already holds files. The task can use only those encrypted with the same password - empty the "
+          + "folder otherwise." + (oneWay ? " Those that are not in the source will be deleted when the task runs." : "")
+        : "This folder already holds files. Those that are not in the source will be deleted when the task runs.");
+    }
+    show(deletionNote, occupied && (oneWay || encrypts()));
+    boolean emptyEncryptedSource = sourceEnd && decrypts() && endpoint != null && !holdsUserData(endpoint);
+    emptySourceNote.setText(emptyEncryptedSource
+      ? "This folder holds no encrypted files. Pick a folder that already contains encrypted files so the password can be verified."
+      : "");
+    show(emptySourceNote, emptyEncryptedSource);
     refreshScope(endpoint);
+    if (locationShowing) fitPageHeight();
   }
 
   /// The snapshot scope choice of the restore repository: offered when several live
   /// backup tasks serve it (the single-task case derives itself, the empty repository
-  /// falls back to the newest snapshot found).
+  /// falls back to the newest snapshot found). The choice belongs to the repository
+  /// page: the destination of the restore shows the same location page and must leave
+  /// it alone - or the task could never be finished with it.
   private void refreshScope(Endpoint endpoint) {
-    List<String> candidates = locationRole == Step.SOURCE && is(Restore.OPERATION) && endpoint != null
-      ? Restore.scopeCandidates(context.manager(), endpoint)
-      : List.of();
+    show(scopeBox, false);
+    if (locationRole != Step.SOURCE || !is(Restore.OPERATION)) return;
+    List<String> candidates = endpoint == null ? List.of() : Restore.scopeCandidates(context.manager(), endpoint);
     if (candidates.size() > 1) {
       show(scopeBox, true);
       List<ScopeChoice> choices = candidates.stream().map(this::scopeChoice).toList();
@@ -660,7 +968,6 @@ public final class TaskWizardController implements TaskDraft {
       scopeTag = selected == null ? "" : selected.tag();
       return;
     }
-    show(scopeBox, false);
     scopeTag = "";
     if (candidates.size() == 1) {
       repositoryNote.setText("Snapshots of backup task " + candidates.getFirst() + " will be restored.");
@@ -725,13 +1032,15 @@ public final class TaskWizardController implements TaskDraft {
 
   /// The endpoint the typed location names, or null when it names none: the engine's
   /// specifier forms first, then a typed absolute path taken as the explicit local
-  /// folder (the form the engine accepts outside the volumes). Malformed paths are
-  /// ordinary incomplete input, not exceptional UI events.
+  /// folder (the form the engine accepts outside the volumes). A path that is not
+  /// absolute names no location: the engine would resolve it against the process
+  /// working directory, binding the task to wherever the launcher happened to start.
+  /// Malformed paths are ordinary incomplete input, not exceptional UI events.
   private Endpoint resolve(String raw) {
     String text = raw == null ? "" : raw.trim();
-    if (text.isEmpty() || context == null) return null;
+    if (text.isEmpty() || context == null || namesRelativePath(text)) return null;
     try {
-      return Endpoints.parse(context.manager(), text);
+      return Endpoints.parse(context.manager(), attached(text));
     } catch (BitferryError | InvalidPathException e) {
       if (!isAbsolutePath(text)) return null;
       try {
@@ -742,27 +1051,59 @@ public final class TaskWizardController implements TaskDraft {
     }
   }
 
+  /// Whether the typed location names a relative path: the engine resolves such a root
+  /// against the process working directory, so it is no location of the user's. The
+  /// volume-relative :tag:path form carries a path inside its volume only, and the
+  /// malformed roots are left to the parser's own rejection.
+  private static boolean namesRelativePath(String text) {
+    String path = text;
+    if (text.startsWith("::")) path = text.substring(2);
+    else if (text.startsWith(":")) return false;
+    else if (text.startsWith(LOCAL)) path = text.substring(LOCAL.length());
+    try {
+      return !Path.of(path).isAbsolute();
+    } catch (InvalidPathException ignored) {
+      return false;
+    }
+  }
+
+  /// The typed location with the explicit local: path lying inside a registered volume
+  /// attached to that volume: the wizard has no forced-local binding, so such a folder
+  /// is the volume's the way a browsed one is. The other texts pass through.
+  private String attached(String text) {
+    if (context == null || !text.startsWith(LOCAL)) return text;
+    try {
+      return TaskFormController.endpointSpecifier(context.manager(), Path.of(text.substring(LOCAL.length())));
+    } catch (InvalidPathException ignored) {
+      return text;
+    }
+  }
+
   private static boolean isAbsolutePath(String text) {
     return text.startsWith("/") || text.startsWith("\\\\") || text.matches("^[a-zA-Z]:[/\\\\].*");
   }
 
-  /// The stored location in the form the engine accepts: the typed text as is, except
-  /// a typed absolute path outside the volumes (the engine takes that folder in the
-  /// explicit local: form only).
+  /// The stored location in the form the engine accepts: a volume-bound location as
+  /// typed, a plain folder outside the volumes in the explicit local: form (a typed
+  /// absolute path gets it here). An empty or unrecognized entry passes as typed: the
+  /// validation never lets one through to the task.
   private String specifier(String raw) {
     String text = raw == null ? "" : raw.trim();
-    if (text.isEmpty()) return text;
-    try {
-      Endpoints.parse(context.manager(), text);
-    } catch (BitferryError | InvalidPathException e) {
-      if (!isAbsolutePath(text)) return text;
-      try {
-        return "local:" + Bitferry.canonicalize(Path.of(text));
-      } catch (InvalidPathException ignored) {
-        return text;
-      }
-    }
+    Endpoint endpoint = resolve(text);
+    if (endpoint instanceof VolumeEndpoint) return attached(text);
+    if (endpoint instanceof LocalEndpoint local) return LOCAL + local.root();
     return text;
+  }
+
+  /// Whether the folder holds anything a one-way sync would delete at the first run:
+  /// any entry other than Bitferry's own hidden files (they stay out of every task).
+  /// An absent or unreadable folder has nothing to warn about.
+  private static boolean holdsUserData(Endpoint endpoint) {
+    try (var stream = Files.list(Path.of(endpoint.processOpts()))) {
+      return stream.anyMatch(entry -> !entry.getFileName().toString().startsWith(Bitferry.STORAGE));
+    } catch (IOException | RuntimeException e) {
+      return false;
+    }
   }
 
   /// The plain-language description of a location ("Inside volume 71410d3d (D:\data),
@@ -789,15 +1130,35 @@ public final class TaskWizardController implements TaskDraft {
   // ---------------------------------------------------------------- password page
 
   private void showPasswordPage() {
-    boolean existing = is(Backup.OPERATION) && Restic.isRepository(resolve(destination));
-    passwordIntro.setText(is(Restore.OPERATION)
-      ? "Enter the password of the repository. It is needed every time files are restored from it."
-      : existing
-        ? "Enter the password of the existing repository. The new task will add its snapshots to it."
-        : "Choose the repository password. It encrypts everything in the repository. It cannot be recovered: "
-          + "if it is lost, the backups are lost with it.");
-    // The password vault rides the volume of the unencrypted end: the source of a backup, the destination of a restore
-    String end = is(Backup.OPERATION) ? "source" : "destination";
+    String intro;
+    if (encrypts()) {
+      intro = "Choose the password that encrypts the files written to the "
+        + (is(Equalize.OPERATION) ? "other directory" : "destination") + ". It encrypts their contents and their "
+        + "names: they can be read only with it. It cannot be recovered: if it is lost, the files are lost with it.";
+    } else if (decrypts()) {
+      intro = "Enter the password that decrypts the files in the "
+        + (is(Equalize.OPERATION) ? "first directory" : "source")
+        + ". It is verified against the existing encrypted files before the task is created.";
+    } else if (is(Restore.OPERATION)) {
+      intro = "Enter the password of the repository. It is needed every time files are restored from it.";
+    } else if (is(Backup.OPERATION) && Restic.isRepository(resolve(destination))) {
+      intro = "Enter the password of the existing repository. The new task will add its snapshots to it.";
+    } else {
+      intro = "Choose the repository password. It encrypts everything in the repository. It cannot be recovered: "
+        + "if it is lost, the backups are lost with it.";
+    }
+    passwordTitle.setText(decrypts() ? "Decryption password" : encrypts() ? "Encryption password" : "Repository password");
+    password.setPromptText(decrypts() ? "required decryption password" : encrypts() ? "required encryption password" : "required repository password");
+    passwordIntro.setText(intro);
+    boolean rcloneCrypt = encryptedSync();
+    show(saltLabel, rcloneCrypt);
+    show(salt, rcloneCrypt);
+    show(saltConfirmLabel, rcloneCrypt);
+    show(saltConfirm, rcloneCrypt);
+    show(saltHint, rcloneCrypt);
+    // The password vault rides the volume of the unencrypted end: the source of a
+    // backup and of an encrypting sync, the destination of a restore and of a decrypting sync
+    String end = is(Restore.OPERATION) || decrypts() ? "destination" : "source";
     vaultHint.setText("Stored inside the " + end + " volume, disguised but not encrypted, so it travels with the disk: "
       + "the task works on any computer the disk is plugged into.");
     keyringHint.setText(KeyringVault.INSTANCE.available()
@@ -805,6 +1166,19 @@ public final class TaskWizardController implements TaskDraft {
         + "It stays on this computer and does not travel with the disk."
       : "No password manager is usable on this computer, so the volume is used instead.");
     pages.setContent(passwordPage);
+  }
+
+  // ---------------------------------------------------------------- mass run page
+
+  private void showMassRunPage() {
+    massRunHint.setText(massRunHint(manual));
+    pages.setContent(massRunPage);
+  }
+
+  private static String massRunHint(boolean manualOnly) {
+    return manualOnly
+      ? "The task is unchecked in the Execute column and will only run when you select it and click Execute in the Tasks tab."
+      : "The task is checked in the Execute column and runs whenever you click Execute in the main toolbar.";
   }
 
   // ---------------------------------------------------------------- finish page
@@ -822,14 +1196,19 @@ public final class TaskWizardController implements TaskDraft {
       addSummary("Files restored from:", from);
       addSummary("Files put back to:", to);
       addSummary("Snapshots of:", scopeTag.isEmpty() ? "the newest snapshot found in the repository" : "backup task " + scopeTag);
+    } else if (is(Equalize.OPERATION)) {
+      // The same names as the steps: the operation has no source and destination
+      addSummary("One directory:", from);
+      addSummary("Another directory:", to);
     } else {
       addSummary("From:", from);
       addSummary("To:", to);
     }
-    if (restic()) addSummary("Password kept:", keyring ? "on this computer" : "on the Bitferry volume");
+    if (restic() || encryptedSync()) addSummary("Password kept:", keyring ? "on this computer" : "on the Bitferry volume");
+    if (encryptedSync() && !enteredSalt.isEmpty()) addSummary("Salt:", "custom salt");
+    addSummary("Mass run:", manual ? "manual only (excluded from Execute)" : "included in Execute");
 
     defaultsList.getChildren().clear();
-    addDefault("The task takes part in the Execute run of all tasks.");
     if (is(Backup.OPERATION)) {
       addDefault("The repository is checked, old snapshots removed and the repository compacted after 7 days or "
         + "after 5 backups, whichever comes first.");
@@ -838,7 +1217,24 @@ public final class TaskWizardController implements TaskDraft {
     } else if (is(Restore.OPERATION)) {
       addDefault("The newest snapshot is restored.");
     } else {
-      addDefault("Files are copied without encryption, using the standard options.");
+      addDefault(decrypts()
+        ? "Encrypted files from the source are decrypted with the password, using the standard options."
+        : encrypts()
+          ? "Files are encrypted with the password, using the standard options."
+          : "Files are copied without encryption, using the standard options.");
+      if (is(Replicate.OPERATION)) addDefault("Files that are not in the source are deleted from the destination.");
+    }
+    // What Modify can change later differs: the crypt encryption of a sync task is a
+    // creation-time choice (only where the password is kept can change afterwards),
+    // while the restic repository is encrypted by itself
+    if (restic()) {
+      modifyHint.setText("Exclusions, scheduling and other options can be changed later with Modify.");
+    } else if (encryptedSync()) {
+      modifyHint.setText("Exclusions, the password storage and other options can be changed later with Modify. "
+        + "The password itself and the encryption cannot.");
+    } else {
+      modifyHint.setText("Exclusions and other options can be changed later with Modify. Encryption cannot be added "
+        + "to a sync task later: it is chosen when the task is created.");
     }
     pages.setContent(finishPage);
   }
@@ -871,11 +1267,18 @@ public final class TaskWizardController implements TaskDraft {
       case OPERATION -> {
         if (operation == null) throw new BitferryError("Choose what the task should do");
       }
+      case ENCRYPTION -> {
+        // One of the three encryption mode radios is always selected
+      }
       case SOURCE -> validateLocation(Step.SOURCE);
       case DESTINATION -> validateLocation(Step.DESTINATION);
       case PASSWORD -> {
-        if (enteredPassword.isEmpty()) throw new BitferryError("Enter the repository password");
+        if (enteredPassword.isEmpty()) throw new BitferryError(encryptedSync() ? "Enter the encryption password" : "Enter the repository password");
         if (!enteredPassword.equals(enteredConfirm)) throw new BitferryError("The passwords do not match");
+        if (encryptedSync() && !enteredSalt.equals(enteredSaltConfirm)) throw new BitferryError("The salts do not match");
+      }
+      case MASS_RUN -> {
+        // One of the two mass-run participation radios is always selected
       }
       case FINISH -> {
         // The summary page holds no entry of its own
@@ -889,7 +1292,7 @@ public final class TaskWizardController implements TaskDraft {
     Endpoint endpoint = resolve(typed);
     if (endpoint == null) {
       throw new BitferryError(typed.isBlank()
-        ? "Pick the " + (sourceEnd ? (is(Restore.OPERATION) ? "repository" : "source") : "destination") + " folder first"
+        ? "Pick " + missingLocation(sourceEnd) + " first"
         : "This location is not recognized - pick a folder with Browse.");
     }
     boolean volume = endpoint instanceof VolumeEndpoint;
@@ -902,6 +1305,26 @@ public final class TaskWizardController implements TaskDraft {
       throw new BitferryError("A restore keeps its task and the repository password in the destination volume - pick a "
         + "folder inside a Bitferry volume, or make this folder one");
     }
+    // An encrypted sync keeps its crypt password in the source volume (encrypt) or in
+    // the destination volume (decrypt); decrypt also requires the encrypted source to
+    // be a non-empty Bitferry volume so an absent disk makes the task stale instead of
+    // looking empty and so the probe verifies the password before the task is created
+    if (sourceEnd && encrypts() && !volume) {
+      throw new BitferryError("An encrypted sync keeps its password in the source volume - pick a folder inside a "
+        + "Bitferry volume, or make this folder one");
+    }
+    if (sourceEnd && decrypts() && !volume) {
+      throw new BitferryError("A decrypting sync requires the encrypted source to be a Bitferry volume - pick a "
+        + "folder inside a Bitferry volume, or make this folder one");
+    }
+    if (sourceEnd && decrypts() && !holdsUserData(endpoint)) {
+      throw new BitferryError("The encrypted source folder is empty - pick a folder that already holds encrypted "
+        + "files so the password can be verified");
+    }
+    if (!sourceEnd && decrypts() && !volume) {
+      throw new BitferryError("A decrypting sync keeps its task and the decryption password in the destination "
+        + "volume - pick a folder inside a Bitferry volume, or make this folder one");
+    }
     // A task is stored in the volumes it refers to: the rclone tasks need one at either end
     if (!sourceEnd && !restic() && !volume && !(resolve(source) instanceof VolumeEndpoint)) {
       throw new BitferryError("The task is stored in a Bitferry volume - at least one of the two locations must be one");
@@ -910,6 +1333,14 @@ public final class TaskWizardController implements TaskDraft {
     if (sourceEnd && is(Restore.OPERATION) && scopeTag.isEmpty() && Restore.scopeCandidates(context.manager(), endpoint).size() > 1) {
       throw new BitferryError("Choose which backup's snapshots should be restored");
     }
+  }
+
+  /// The location the page still waits for, as the message names it: either of the two
+  /// directories of the two-way sync (it has no source and destination), the repository
+  /// of the restic operations, the source and the destination of the others.
+  private String missingLocation(boolean sourceEnd) {
+    if (is(Equalize.OPERATION)) return sourceEnd ? "one directory" : "the other directory";
+    return "the " + (sourceEnd ? (is(Restore.OPERATION) ? "repository" : "source") : "destination") + " folder";
   }
 
   /// Load the FXML-backed wizard injecting the context (called by the facade before

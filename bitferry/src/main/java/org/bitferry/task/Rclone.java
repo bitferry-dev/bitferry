@@ -459,7 +459,7 @@ public abstract class Rclone extends Task implements IncludeFilters {
     void stagePasswords(String password, String password2) {
       if (password == null || password.isEmpty()) throw new BitferryError("Password must be specified for task " + task().tag());
       cachedPassword = password;
-      cachedPassword2 = password2;
+      cachedPassword2 = password2 != null && !password2.isEmpty() ? password2 : null;
       cached = true;
       credentialsPending = true;
     }

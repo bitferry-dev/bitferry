@@ -2,7 +2,7 @@
 
 ### Fixes
 
-- Certain GUI freeze
+- GUI freeze cases
 - Password rotations on rejected command
 
 ### CLI

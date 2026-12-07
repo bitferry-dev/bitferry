@@ -235,18 +235,21 @@ final class RcloneExecutor {
   /// simulations prepare an isolated workdir copy. Command previews stay read-only
   /// - 'info task' must not touch the disk.
   List<String> command(Rclone rclone, boolean passthrough, boolean prepare) {
-    Manager manager = rclone.manager();
-    List<String> cmd = new ArrayList<>();
-    cmd.add(ExecutorSupport.resolveExecutable("rclone"));
-
-    // Endpoints
     List<String> endpoints = rclone.encryption().processOpts(rclone);
     if (prepare) {
       rclone.prepare(endpoints);
     }
+    return buildCommand(rclone, passthrough, rclone.operationArgs(), endpoints, rclone.manager().simulate);
+  }
+
+  private List<String> buildCommand(Rclone rclone, boolean passthrough, List<String> operationArgs,
+                                    List<String> endpoints, boolean dryRun) {
+    Manager manager = rclone.manager();
+    List<String> cmd = new ArrayList<>();
+    cmd.add(ExecutorSupport.resolveExecutable("rclone"));
 
     // The backend operation arguments: the rclone subcommand and its modifiers
-    cmd.addAll(rclone.operationArgs());
+    cmd.addAll(operationArgs);
 
     appendFilters(cmd, rclone);
 
@@ -274,7 +277,7 @@ final class RcloneExecutor {
     if (manager.quiet) {
       cmd.add("--quiet");
     }
-    if (manager.simulate) {
+    if (dryRun) {
       cmd.add("--dry-run");
     }
     if (manager.force && !cmd.contains("--force")) {
@@ -306,6 +309,44 @@ final class RcloneExecutor {
       return ExecutorSupport.execute(commandExecutor, rclone.manager(), cmd, null, rclone.processEnvironment(), rclone.tag(), output);
     } finally {
       rclone.cleanupAfterRun();
+    }
+  }
+
+  /// Repair an Equalize (bisync) task by running `rclone bisync --resync`:
+  /// dry-run/simulate runs against an isolated empty temp workdir; real runs
+  /// invalidate any stale lock/listing state first so `--resync` rebuilds cleanly.
+  boolean resync(Equalize equalize, boolean dryRun, Consumer<String> output) {
+    Manager manager = equalize.manager();
+    boolean simulated = dryRun || manager.simulate;
+    List<String> endpoints = equalize.encryption().processOpts(equalize);
+    Path tempWorkdir = null;
+    try {
+      Path workdir;
+      if (simulated) {
+        try {
+          tempWorkdir = Files.createTempDirectory("bitferry-" + equalize.tag() + "-bisync-repair-dry-run-");
+        } catch (IOException e) {
+          throw new BitferryError("Failed to create simulated bisync workdir for task " + equalize.tag() + ": " + e.getMessage(), e);
+        }
+        workdir = tempWorkdir;
+      } else {
+        equalize.invalidateBaseline();
+        equalize.prepare(endpoints);
+        workdir = equalize.workdir();
+      }
+      List<String> opArgs = List.of("bisync", "--resync", "--workdir", workdir.toString());
+      List<String> cmd = buildCommand(equalize, output == null, opArgs, endpoints, simulated);
+      return ExecutorSupport.execute(commandExecutor, manager, cmd, null, equalize.processEnvironment(), equalize.tag(), output).ok();
+    } finally {
+      if (tempWorkdir != null) {
+        try (var walk = Files.walk(tempWorkdir)) {
+          walk.sorted(Comparator.reverseOrder()).forEach(p -> {
+            try {
+              Files.deleteIfExists(p);
+            } catch (IOException ignored) {}
+          });
+        } catch (IOException ignored) {}
+      }
     }
   }
 

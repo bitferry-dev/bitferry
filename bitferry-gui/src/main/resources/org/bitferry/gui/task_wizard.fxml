@@ -2,6 +2,7 @@
 
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
 <?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.PasswordField?>
@@ -27,9 +28,12 @@
             fx:controller="org.bitferry.gui.TaskWizardController">
   <fx:define>
     <ToggleGroup fx:id="storage"/>
+    <ToggleGroup fx:id="encryptionMode"/>
+    <ToggleGroup fx:id="massRunMode"/>
 
-    <!-- Page 1: the operation. The choices are radio buttons built by the controller
-         from the operation catalogue; the selected one's details show below them. -->
+    <!-- Page 1: the goal. The choices are radio buttons built by the controller from
+         the catalogue of the goals (a backup, a one-way or a two-way sync, a restore);
+         the selected one's details show below them. -->
     <VBox fx:id="operationPage" spacing="10">
       <Label text="What should the task do?" style="-fx-font-weight: bold; -fx-font-size: 1.15em; -fx-text-fill: #222222;"/>
       <Label text="A task is a saved instruction to copy or back up files from one place to another. You set it up once and run it as often as you like."
@@ -38,9 +42,27 @@
       <Label fx:id="operationDetails" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #222222;"/>
     </VBox>
 
+    <!-- Page 2 (the sync goals only): whether the files are encrypted (none, encrypt
+         or decrypt). Skipped for the restic goals whose repositories are encrypted by
+         themselves. -->
+    <VBox fx:id="encryptionPage" spacing="10">
+      <Label text="Should the files be encrypted?" style="-fx-font-weight: bold; -fx-font-size: 1.15em; -fx-text-fill: #222222;"/>
+      <Label wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666;"
+             text="Sync tasks can keep files plain, encrypt them as they are written, or decrypt an already-encrypted source."/>
+      <VBox spacing="6">
+        <RadioButton fx:id="cryptNoneChoice" text="Do not encrypt" toggleGroup="$encryptionMode" selected="true"
+                     style="-fx-text-fill: #222222;"/>
+        <RadioButton fx:id="cryptEncryptChoice" text="Encrypt the files on the destination with a password" toggleGroup="$encryptionMode"
+                     style="-fx-text-fill: #222222;"/>
+        <RadioButton fx:id="cryptDecryptChoice" text="Decrypt already-encrypted files from the source" toggleGroup="$encryptionMode"
+                     style="-fx-text-fill: #222222;"/>
+      </VBox>
+      <Label fx:id="encryptHint" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666;"/>
+    </VBox>
+
     <!-- Pages 2 and 3: the two locations (one shared page - the title, the lead-in
-         and the notes follow the operation and the role; the volume offer and the
-         repository notes appear when they apply). -->
+         and the notes follow the goal and the role; the volume offer, the repository
+         and deletion notes appear when they apply). -->
     <VBox fx:id="locationPage" spacing="10">
       <Label fx:id="locationTitle" style="-fx-font-weight: bold; -fx-font-size: 1.15em; -fx-text-fill: #222222;"/>
       <Label fx:id="locationIntro" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666;"/>
@@ -56,6 +78,13 @@
         <Button fx:id="makeVolume" text="Make this folder a Bitferry volume" onAction="#onMakeVolume"/>
       </VBox>
       <Label fx:id="repositoryNote" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #222222;"/>
+      <!-- Shown by the controller on a destination already holding files when the goal
+           is the one-way sync: they are deleted at the first run. -->
+      <Label fx:id="deletionNote" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #c62828;"
+             text="This folder already holds files. Those that are not in the source will be deleted when the task runs."/>
+      <!-- Shown by the controller on the source of a decrypting sync when it holds no
+           files to verify the password against. -->
+      <Label fx:id="emptySourceNote" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #c62828;"/>
       <VBox fx:id="scopeBox" spacing="6">
         <Label text="Several backup tasks use this repository. Which one's snapshots should be restored?"
                wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #222222;"/>
@@ -63,9 +92,11 @@
       </VBox>
     </VBox>
 
-    <!-- Page 4 (the backup and restore tasks): the repository password and its storage. -->
+    <!-- Page 4 (the backup and restore tasks, and the encrypted sync ones): the
+         password and its storage - the repository password, or the one encrypting the
+         files. The title and the lead-in follow the operation (set by the controller). -->
     <VBox fx:id="passwordPage" spacing="10">
-      <Label text="Repository password" style="-fx-font-weight: bold; -fx-font-size: 1.15em; -fx-text-fill: #222222;"/>
+      <Label fx:id="passwordTitle" text="Repository password" style="-fx-font-weight: bold; -fx-font-size: 1.15em; -fx-text-fill: #222222;"/>
       <Label fx:id="passwordIntro" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666;"/>
       <GridPane hgap="8" vgap="8">
         <columnConstraints>
@@ -73,10 +104,16 @@
           <ColumnConstraints hgrow="ALWAYS"/>
         </columnConstraints>
         <Label text="Password:" style="-fx-text-fill: #222222;" GridPane.columnIndex="0" GridPane.rowIndex="0"/>
-        <PasswordField fx:id="password" GridPane.columnIndex="1" GridPane.rowIndex="0"/>
+        <PasswordField fx:id="password" promptText="required password" GridPane.columnIndex="1" GridPane.rowIndex="0"/>
         <Label text="Repeat:" style="-fx-text-fill: #222222;" GridPane.columnIndex="0" GridPane.rowIndex="1"/>
         <PasswordField fx:id="passwordConfirm" GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+        <Label fx:id="saltLabel" text="Salt (optional):" style="-fx-text-fill: #222222;" GridPane.columnIndex="0" GridPane.rowIndex="2"/>
+        <PasswordField fx:id="salt" promptText="optional filename encryption salt" GridPane.columnIndex="1" GridPane.rowIndex="2"/>
+        <Label fx:id="saltConfirmLabel" text="Repeat salt:" style="-fx-text-fill: #222222;" GridPane.columnIndex="0" GridPane.rowIndex="3"/>
+        <PasswordField fx:id="saltConfirm" GridPane.columnIndex="1" GridPane.rowIndex="3"/>
       </GridPane>
+      <Label fx:id="saltHint" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666;"
+             text="Optional secondary password (salt) used for filename encryption. Leave empty for the default, or enter it if reusing an existing encrypted folder created with a custom salt."/>
       <VBox spacing="2">
         <Label text="Where should the password be kept?" style="-fx-text-fill: #222222;">
           <VBox.margin>
@@ -94,6 +131,21 @@
       </VBox>
     </VBox>
 
+    <!-- Page 5 (all tasks): whether the task participates in the Execute run of all tasks
+         or is manual-only. -->
+    <VBox fx:id="massRunPage" spacing="10">
+      <Label text="Should this task run with Execute?" style="-fx-font-weight: bold; -fx-font-size: 1.15em; -fx-text-fill: #222222;"/>
+      <Label wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666;"
+             text="The Execute button in the main toolbar runs all participating tasks in one go. Manual tasks stay skipped during that run and only run when you start them on their own."/>
+      <VBox spacing="6">
+        <RadioButton fx:id="massRunIncludeChoice" text="Include in the Execute run of all tasks" toggleGroup="$massRunMode" selected="true"
+                     style="-fx-text-fill: #222222;"/>
+        <RadioButton fx:id="massRunManualChoice" text="Run manually only (exclude from Execute)" toggleGroup="$massRunMode"
+                     style="-fx-text-fill: #222222;"/>
+      </VBox>
+      <Label fx:id="massRunHint" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666;"/>
+    </VBox>
+
     <!-- The last page: the summary and the standard settings the task comes out with. -->
     <VBox fx:id="finishPage" spacing="10">
       <Label text="Check and finish" style="-fx-font-weight: bold; -fx-font-size: 1.15em; -fx-text-fill: #222222;"/>
@@ -105,8 +157,8 @@
       </GridPane>
       <Label text="The task is created with these standard settings:" style="-fx-text-fill: #222222;"/>
       <VBox fx:id="defaultsList" spacing="2"/>
-      <Label text="Encryption, exclusions, scheduling and other options can be changed later with Modify."
-             wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666;"/>
+      <!-- What Modify can change later: the text follows the operation (set by the controller). -->
+      <Label fx:id="modifyHint" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666;"/>
     </VBox>
   </fx:define>
 
