@@ -8,7 +8,7 @@
 
 ### Core
 
-- Endpoint chaining
+- Endpoint chaining for task creation/modification
 
 ### CLI
 
@@ -17,6 +17,7 @@
 
 ### GUI
 
+- Themes
 - Task creation wizard
 - Persistent row sorting
 - Single application instance
