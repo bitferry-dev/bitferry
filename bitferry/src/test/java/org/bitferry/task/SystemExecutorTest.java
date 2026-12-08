@@ -1417,6 +1417,8 @@ class SystemExecutorTest {
     assertEquals("cat", cmd1.get(1));
     assertTrue(cmd1.contains("--head"));
     assertTrue(cmd1.contains("1"));
+    assertTrue(cmd1.contains("--include"));
+    assertEquals("/plaintext.txt", cmd1.get(cmd1.indexOf("--include") + 1));
     assertEquals(":crypt:", cmd1.get(cmd1.size() - 1));
   }
 

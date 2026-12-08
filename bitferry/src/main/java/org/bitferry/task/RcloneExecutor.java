@@ -100,9 +100,22 @@ final class RcloneExecutor {
       throw new BitferryError(refusalMessage(encryptedSide) + probeDetail(outputLines, exitCode));
     }
 
-    // Secondary probe: decrypt actual file content to verify password and data format.
-    // Directory listing alone (lsjson) does not decrypt content; when filename encryption
-    // is off, lsjson succeeds even with a wrong password or unencrypted plaintext files.
+    // Secondary probe: decrypt actual file content of a single file to verify password
+    // and data format. Directory listing alone (lsjson) does not decrypt content; when
+    // filename encryption is off, lsjson succeeds even with a wrong password or plaintext
+    // files. Anchoring --include to one file keeps the probe O(1) on large trees.
+    String firstFile = extractFirstFile(outputLines);
+    if (firstFile == null) {
+      Path firstRaw = findFirstRegularFile(encryptedDir);
+      if (firstRaw == null) {
+        return; // Only empty directories exist; no file content to probe
+      }
+      String relPath = encryptedDir.relativize(firstRaw).toString().replace('\\', '/');
+      firstFile = filenameEncEnabled
+        ? decodePath(rclone, encryptedSide, relPath)
+        : relPath;
+    }
+
     List<String> catCmd = new ArrayList<>();
     catCmd.add(ExecutorSupport.resolveExecutable("rclone"));
     catCmd.add("cat");
@@ -110,10 +123,15 @@ final class RcloneExecutor {
     catCmd.add("1");
     catCmd.add("--config");
     catCmd.add(ExecutorSupport.isWindows() ? "NUL" : "/dev/null");
-    catCmd.add("--filter");
-    catCmd.add("- " + Bitferry.STORAGE + "*");
-    catCmd.add("--filter");
-    catCmd.add("- " + Bitferry.STORAGE + "*/**");
+    if (firstFile != null) {
+      catCmd.add("--include");
+      catCmd.add("/" + escapeFilterGlob(firstFile));
+    } else {
+      catCmd.add("--filter");
+      catCmd.add("- " + Bitferry.STORAGE + "*");
+      catCmd.add("--filter");
+      catCmd.add("- " + Bitferry.STORAGE + "*/**");
+    }
     catCmd.addAll(rclone.encryption().options());
     catCmd.add("--crypt-remote");
     catCmd.add(encryptedSide);
@@ -224,6 +242,88 @@ final class RcloneExecutor {
     } catch (Exception e) {
       return Set.of();
     }
+  }
+
+  private static String extractFirstFile(List<String> outputLines) {
+    String json = String.join("\n", outputLines).trim();
+    if (json.isEmpty()) return null;
+    try {
+      JsonNode root = Storage.mapper().readTree(json);
+      if (root.isArray()) {
+        for (JsonNode item : root) {
+          if (item.has("Path") && !item.path("IsDir").asBoolean(false)) {
+            return item.get("Path").asString().replace('\\', '/');
+          }
+        }
+      }
+      return null;
+    } catch (Exception e) {
+      return null;
+    }
+  }
+
+  private static Path findFirstRegularFile(Path root) {
+    Path[] found = new Path[1];
+    try {
+      Files.walkFileTree(root, new SimpleFileVisitor<>() {
+        @Override
+        public FileVisitResult preVisitDirectory(Path dir, java.nio.file.attribute.BasicFileAttributes attrs) {
+          if (!dir.equals(root) && dir.getFileName().toString().startsWith(Bitferry.STORAGE)) {
+            return FileVisitResult.SKIP_SUBTREE;
+          }
+          return FileVisitResult.CONTINUE;
+        }
+
+        @Override
+        public FileVisitResult visitFile(Path file, java.nio.file.attribute.BasicFileAttributes attrs) {
+          if (attrs.isRegularFile() && !file.getFileName().toString().startsWith(Bitferry.STORAGE)) {
+            found[0] = file;
+            return FileVisitResult.TERMINATE;
+          }
+          return FileVisitResult.CONTINUE;
+        }
+      });
+    } catch (IOException ignored) {
+      return null;
+    }
+    return found[0];
+  }
+
+  private String decodePath(Rclone rclone, String encryptedSide, String relPath) {
+    List<String> cmd = new ArrayList<>();
+    cmd.add(ExecutorSupport.resolveExecutable("rclone"));
+    cmd.add("backend");
+    cmd.add("decode");
+    cmd.add("--config");
+    cmd.add(ExecutorSupport.isWindows() ? "NUL" : "/dev/null");
+    cmd.addAll(rclone.encryption().options());
+    cmd.add("--crypt-remote");
+    cmd.add(encryptedSide);
+    cmd.add(":crypt:");
+    cmd.add(relPath);
+    List<String> lines = new ArrayList<>();
+    try {
+      int code = commandExecutor.execute(cmd, null, rclone.encryption().processEnvironment(), lines::add);
+      if (code == 0 && !lines.isEmpty()) {
+        String decoded = lines.getFirst().trim();
+        if (!decoded.isEmpty()) return decoded.replace('\\', '/');
+      }
+    } catch (IOException | InterruptedException e) {
+      if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+    }
+    return null;
+  }
+
+  private static String escapeFilterGlob(String path) {
+    StringBuilder sb = new StringBuilder(path.length());
+    for (int i = 0; i < path.length(); i++) {
+      char c = path.charAt(i);
+      if (c == '\\' || c == '*' || c == '?' || c == '[' || c == ']' || c == '{' || c == '}') {
+        sb.append('\\');
+      }
+      sb.append(c);
+    }
+    return sb.toString();
   }
 
   /// Assemble the rclone command line. The passthrough flag reflects the execution

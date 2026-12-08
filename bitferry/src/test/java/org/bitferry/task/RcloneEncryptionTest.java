@@ -285,6 +285,38 @@ class RcloneEncryptionTest {
     assertTrue(restored.tasks().containsKey(correctPass.tag()));
   }
 
+  @Test
+  void realRcloneConformProbesNestedOnlyEncryptedDirectoryInConstantTime() throws Exception {
+    Assumptions.assumeTrue(available("rclone"), "rclone not available for integration check");
+
+    Manager manager = new Manager();
+    Volume volume = Volume.create(manager, Files.createDirectories(dir.resolve("nested-vol")));
+    Path srcDir = Files.createDirectories(volume.root().resolve("src"));
+    Path subDir = Files.createDirectories(srcDir.resolve("nested"));
+    Files.writeString(subDir.resolve("file.txt"), "nested secret content");
+
+    Path encDir = Files.createDirectories(dir.resolve("nested-enc"));
+    Endpoint src = Endpoints.parse(manager, ":" + volume.tag() + ":src");
+    Endpoint enc = Endpoints.parse(manager, "local:" + encDir);
+
+    Replicate seed = new Replicate(manager, src, enc, null, List.of(), List.of());
+    seed.encrypt("secretA", null, Rclone.Encryption.options("@default"));
+    manager.commit(seed);
+    assertEquals(Task.Outcome.SUCCESS, seed.process(null));
+
+    // Attach to the nested-only encrypted directory: wrong password must be rejected,
+    // right password must succeed
+    Manager m2 = new Manager().restore(volume.root());
+    Replicate wrong = new Replicate(m2, src, enc, null, List.of(), List.of());
+    wrong.encrypt("wrong", null, Rclone.Encryption.options("@default"));
+    assertThrows(BitferryError.class, () -> m2.commit(wrong));
+
+    Replicate right = new Replicate(m2, src, enc, null, List.of(), List.of());
+    right.encrypt("secretA", null, Rclone.Encryption.options("@default"));
+    m2.commit(right);
+    assertTrue(m2.tasks().containsKey(right.tag()));
+  }
+
   private static boolean available(String executable) {
     String env = System.getenv(executable.toUpperCase());
     String command = env != null && !env.isBlank() ? env : executable;

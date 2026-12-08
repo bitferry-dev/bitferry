@@ -4,16 +4,22 @@
 
 - GUI freeze cases
 - Password rotations on rejected command
+- Slow encrypted endpoint probing for Rclone-backed tasks
+
+### Core
+
+- Endpoint chaining
 
 ### CLI
 
-- Wipe aloud of existing Restic repository
+- Advertized wiping of existing Restic repository
 - Exit status corrections
 
 ### GUI
 
 - Task creation wizard
-- Maintain single application instance
+- Persistent row sorting
+- Single application instance
 
 
 # 0.1.0
