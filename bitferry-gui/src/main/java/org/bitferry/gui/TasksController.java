@@ -290,13 +290,16 @@ public final class TasksController {
   }
 
   /// Rebuild the rows from the manager snapshot keeping the selection by tag
-  /// (called on the application thread).
+  /// (called on the application thread). Stale tasks are shown only in verbose mode.
   public void refresh(Manager manager) {
     Row selected = table.getSelectionModel().getSelectedItem();
     String selectedTag = selected == null ? null : selected.task.tag();
+    boolean showStale = manager.verbose();
     List<Row> rows = new ArrayList<>();
     for (Task task : manager.liveTasks().values()) {
-      rows.add(new Row(task));
+      if (showStale || task.isIntact()) {
+        rows.add(new Row(task));
+      }
     }
     table.getItems().setAll(rows);
     if (!table.getSortOrder().isEmpty()) table.sort();

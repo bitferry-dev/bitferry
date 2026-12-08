@@ -20,6 +20,8 @@
 - Task creation wizard
 - Persistent row sorting
 - Single application instance
+- Basic keyboard shortcuts
+- Stale tasks display wired to the verbosity state
 
 
 # 0.1.0

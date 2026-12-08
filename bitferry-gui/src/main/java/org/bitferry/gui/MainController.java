@@ -157,6 +157,7 @@ public final class MainController {
     context.verbose(verbose.isSelected());
     if (settings != null) settings.setVerbose(verbose.isSelected());
     logPaneController.log("Backend verbosity: " + (verbose.isSelected() ? "verbose" : "normal"));
+    refreshPanes();
   }
 
   @FXML

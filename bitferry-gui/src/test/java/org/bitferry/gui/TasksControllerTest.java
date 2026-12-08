@@ -208,6 +208,9 @@ class TasksControllerTest {
         manager.registerTask(staleTask);
 
         AtomicInteger runs = new AtomicInteger();
+        boolean wasVerbose = manager.verbose();
+        manager.verbose(true);
+        try {
         onFx(() -> {
             FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/tasks.fxml"));
             loader.load();
@@ -269,6 +272,68 @@ class TasksControllerTest {
             assertFalse(delete.isDisable());
             assertTrue(execute.isDisable());
         });
+        } finally {
+            manager.verbose(wasVerbose);
+        }
+    }
+
+    @Test
+    void staleTasksVisibilityFollowsVerboseFlag() throws Exception {
+        AppContext localContext = new AppContext();
+        Manager localManager = localContext.manager();
+        Path volRoot = Files.createTempDirectory("bitferry-stale-vis-vol");
+        Volume vol = Volume.create(localManager, volRoot);
+        Task intactTask = new Copy(localManager,
+            Endpoints.parse(localManager, "local:" + localDir),
+            Endpoints.parse(localManager, ":" + vol.tag() + ":vis-intact"),
+            null, List.of(), List.of());
+        Task staleTask = new Replicate(localManager,
+            new VolumeEndpoint(localManager, "missing_vol_vis", "sub"),
+            Endpoints.parse(localManager, ":" + vol.tag() + ":vis-stale"),
+            null, List.of(), List.of());
+        localManager.registerTask(intactTask);
+        localManager.registerTask(staleTask);
+
+        var prefs = java.util.prefs.Preferences.userNodeForPackage(WindowSettings.class);
+        String savedVerbose = prefs.get("verbose", null);
+        try {
+        onFx(() -> {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/main.fxml"));
+            loader.load();
+            MainController main = loader.getController();
+            WindowSettings settings = WindowSettings.load();
+            settings.setVerbose(false);
+            main.init(localContext, settings);
+
+            TasksController tasksController = (TasksController) field(main, "tasksPaneController");
+            tasksController.refresh(localManager);
+            @SuppressWarnings("unchecked")
+            var table = (TableView<TasksController.Row>) field(tasksController, "table");
+            var verboseBox = (CheckBox) field(main, "verbose");
+            var onVerbose = MainController.class.getDeclaredMethod("onVerbose");
+            onVerbose.setAccessible(true);
+
+            // Default (non-verbose): only the intact task is shown
+            assertFalse(verboseBox.isSelected());
+            assertEquals(List.of(intactTask.tag()), table.getItems().stream().map(r -> r.task.tag()).toList());
+
+            // Toggling verbose on surfaces the stale task immediately
+            verboseBox.setSelected(true);
+            onVerbose.invoke(main);
+            assertTrue(localManager.verbose());
+            assertEquals(2, table.getItems().size());
+            assertTrue(table.getItems().stream().anyMatch(r -> r.task == staleTask));
+
+            // Toggling verbose off hides the stale task again
+            verboseBox.setSelected(false);
+            onVerbose.invoke(main);
+            assertFalse(localManager.verbose());
+            assertEquals(List.of(intactTask.tag()), table.getItems().stream().map(r -> r.task.tag()).toList());
+        });
+        } finally {
+            if (savedVerbose == null) prefs.remove("verbose");
+            else prefs.put("verbose", savedVerbose);
+        }
     }
 
     @Test

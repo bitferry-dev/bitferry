@@ -47,7 +47,7 @@
       <Separator orientation="VERTICAL"/>
       <CheckBox fx:id="verbose" text="Verbose" onAction="#onVerbose">
         <tooltip>
-          <Tooltip text="Echo the backend command lines and request the backends' verbose output"/>
+          <Tooltip text="Show stale tasks, echo the backend command lines and request the backends' verbose output"/>
         </tooltip>
       </CheckBox>
       <CheckBox fx:id="simulate" text="Simulate" onAction="#onSimulate">
