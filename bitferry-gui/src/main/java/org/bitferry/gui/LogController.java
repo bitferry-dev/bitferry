@@ -1,6 +1,7 @@
 package org.bitferry.gui;
 
 import javafx.application.Platform;
+import javafx.beans.value.*;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.control.*;
@@ -100,13 +101,13 @@ public final class LogController {
     private void attach() {
       if (scroll != null) return;
       TextFlow createdFlow = new TextFlow();
-      createdFlow.setStyle("-fx-background-color: -fx-control-inner-background; -fx-padding: 4px;");
+      createdFlow.getStyleClass().add("log-flow");
 
       ScrollPane createdScroll = new ScrollPane(createdFlow);
       createdScroll.setFitToWidth(true);
       createdScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
       createdScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.ALWAYS);
-      createdScroll.setStyle("-fx-background: -fx-control-inner-background; -fx-background-color: -fx-control-inner-background;");
+      createdScroll.getStyleClass().add("log-scroll");
 
       initView(createdScroll, createdFlow);
 
@@ -327,6 +328,7 @@ public final class LogController {
   private TextFlow generalFlow;
 
   private Stream general;
+  private final ChangeListener<Boolean> themeListener = (obs, wasDark, isDark) -> recolorAll(isDark);
 
   public LogController() {}
 
@@ -334,6 +336,16 @@ public final class LogController {
   @FXML
   private void initialize() {
     general = new Stream(tabs, generalTab, generalScroll, generalFlow);
+    Themes.darkModeProperty().addListener(new WeakChangeListener<>(themeListener));
+  }
+
+  private void recolorAll(boolean dark) {
+    if (tabs == null) return;
+    for (Tab tab : tabs.getTabs()) {
+      if (tab.getContent() instanceof ScrollPane sp && sp.getContent() instanceof TextFlow tf) {
+        AnsiParser.recolor(tf, dark);
+      }
+    }
   }
 
   /// Append a message to the general application log tab (thread-safe).

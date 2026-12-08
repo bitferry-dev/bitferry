@@ -24,6 +24,10 @@ dependencies {
     api "org.openjfx:javafx-graphics:$javafxVersion:$javafxClassifier"
     api "org.openjfx:javafx-controls:$javafxVersion:$javafxClassifier"
     api "org.openjfx:javafx-fxml:$javafxVersion:$javafxClassifier"
+    implementation libs.atlantafx.base
+    implementation("com.pixelduke:transit:${libs.versions.transit.get()}") {
+        exclude group: 'org.openjfx'
+    }
 
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)

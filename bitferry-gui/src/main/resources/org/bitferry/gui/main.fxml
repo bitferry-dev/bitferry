@@ -5,10 +5,12 @@
 <?import javafx.scene.control.CheckBox?>
 <?import javafx.scene.control.Hyperlink?>
 <?import javafx.scene.control.Label?>
+<?import javafx.scene.control.Menu?>
 <?import javafx.scene.control.MenuButton?>
 <?import javafx.scene.control.MenuItem?>
 <?import javafx.scene.control.ProgressBar?>
 <?import javafx.scene.control.Separator?>
+<?import javafx.scene.control.SeparatorMenuItem?>
 <?import javafx.scene.control.SplitPane?>
 <?import javafx.scene.control.Tab?>
 <?import javafx.scene.control.TabPane?>
@@ -21,20 +23,21 @@
 <!-- The main window skeleton: the global toolbar, the model tabs embedding the
      volumes/tasks panes, the manually resizable tabbed log window (the split
      divider drags the log height) and the status bar. -->
-<BorderPane fx:id="root" style="-fx-padding: 6;" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
+<BorderPane fx:id="root" style="-fx-padding: 6;" stylesheets="@bitferry.css"
+            xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="org.bitferry.gui.MainController">
   <top>
     <HBox alignment="CENTER_LEFT" spacing="8">
       <padding>
         <Insets top="4" right="0" bottom="8" left="0"/>
       </padding>
-      <Button fx:id="executeAll" text="Execute" defaultButton="true" style="-fx-base: #e8f5e9;"
+      <Button fx:id="executeAll" text="Execute" defaultButton="true" styleClass="success"
               onAction="#onExecuteAll">
         <tooltip>
           <Tooltip text="Execute all intact tasks (F9, Ctrl+Shift+Enter)"/>
         </tooltip>
       </Button>
-      <Button fx:id="abort" text="Abort" disable="true" onAction="#onAbort" style="-fx-base: #fff3e0;">
+      <Button fx:id="abort" text="Abort" disable="true" onAction="#onAbort" styleClass="warning, button-outlined">
         <tooltip>
           <Tooltip text="Terminate the running backend process and stop the run (Shift+F9, Ctrl+Esc)"/>
         </tooltip>
@@ -59,14 +62,16 @@
       <!-- The info line riding the toolbar: the product identity and the project
            home site (the controller supplies the shared URL; the host services open
            the link in the system browser) -->
-      <Label fx:id="infoLabel" text="bitferry" style="-fx-text-fill: #888888; -fx-font-size: 11px;"/>
-      <Hyperlink fx:id="homeSite" onAction="#onHomeSite" style="-fx-font-size: 11px;"/>
+      <Label fx:id="infoLabel" text="bitferry" styleClass="text-muted, text-small"/>
+      <Hyperlink fx:id="homeSite" onAction="#onHomeSite" styleClass="text-small"/>
       <MenuButton fx:id="moreMenu" text="&#x22EE;" style="-fx-font-weight: bold;">
         <tooltip>
           <Tooltip text="More options"/>
         </tooltip>
         <items>
-          <MenuItem fx:id="searchRootsItem" text="Volume search paths…" onAction="#onSearchRoots"/>
+          <MenuItem fx:id="searchRootsItem" text="Volume search paths" onAction="#onSearchRoots"/>
+          <SeparatorMenuItem/>
+          <Menu fx:id="themeMenu" text="Theme"/>
         </items>
       </MenuButton>
       <Separator orientation="VERTICAL"/>

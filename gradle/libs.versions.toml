@@ -6,6 +6,8 @@ junit-launcher = "6.1.3"
 picocli = "4.7.7"
 jansi = "2.4.3"
 javafx = "27.0.1.1"
+atlantafx = "3.0.0"
+transit = "2.0.0"
 jlink-plugin = "4.2.0"
 graalvm-native = "1.1.20"
 extra-java-module-info = "1.14.2"
@@ -31,6 +33,7 @@ slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4j-nop" }
 # signals over the system bus); the pure-JDK AF_UNIX transport carries no native deps
 dbus-java-core = { module = "com.github.hypfvieh:dbus-java-core", version.ref = "dbus-java" }
 dbus-java-unixsocket = { module = "com.github.hypfvieh:dbus-java-transport-native-unixsocket", version.ref = "dbus-java" }
+atlantafx-base = { module = "io.github.mkpaz:atlantafx-base", version.ref = "atlantafx" }
 
 [plugins]
 jlink = { id = "org.beryx.jlink", version.ref = "jlink-plugin" }

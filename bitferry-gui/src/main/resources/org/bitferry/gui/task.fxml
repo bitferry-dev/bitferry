@@ -23,7 +23,7 @@
      by the controller's relayout). The immutable fields and the per-row visibility
      are controller concerns. -->
 <ScrollPane fx:id="scroller" fitToWidth="true" hbarPolicy="AS_NEEDED" vbarPolicy="AS_NEEDED"
-            style="-fx-background-color: transparent; -fx-padding: 0;"
+            stylesheets="@bitferry.css" styleClass="task-form-scroll"
             xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="org.bitferry.gui.TaskFormController">
   <content>
@@ -39,7 +39,7 @@
         <ToggleGroup fx:id="encryptionMode"/>
       </fx:define>
       <children>
-        <Label fx:id="typeLabel" text="Type:" style="-fx-text-fill: #222222;"/>
+        <Label fx:id="typeLabel" text="Type:"/>
         <HBox fx:id="typeControl" spacing="10" alignment="CENTER_LEFT">
           <ComboBox fx:id="type">
             <items>
@@ -56,7 +56,7 @@
           <Label fx:id="typeDescription" style="-fx-text-fill: #666666;"/>
         </HBox>
 
-        <Label fx:id="sourceLabel" text="Source:" style="-fx-text-fill: #222222;"/>
+        <Label fx:id="sourceLabel" text="Source:"/>
         <HBox spacing="6">
           <TextField fx:id="source" promptText="directory | local:directory | ::directory | :tag:directory" prefColumnCount="40" HBox.hgrow="ALWAYS"/>
           <Button fx:id="browseSourceSmart" text="Smart" onAction="#onBrowseSourceSmart">
@@ -81,7 +81,7 @@
           </Button>
         </HBox>
 
-        <Label fx:id="destinationLabel" text="Destination:" style="-fx-text-fill: #222222;"/>
+        <Label fx:id="destinationLabel" text="Destination:"/>
         <HBox spacing="6">
           <TextField fx:id="destination" promptText="directory | local:directory | ::directory | :tag:directory" prefColumnCount="40" HBox.hgrow="ALWAYS"/>
           <Button fx:id="browseDestinationSmart" text="Smart" onAction="#onBrowseDestinationSmart">
@@ -106,7 +106,7 @@
           </Button>
         </HBox>
 
-        <Label fx:id="snapshotIdLabel" text="Snapshot ID:" style="-fx-text-fill: #222222;"/>
+        <Label fx:id="snapshotIdLabel" text="Snapshot ID:"/>
         <HBox fx:id="snapshotIdControl" spacing="6">
           <TextField fx:id="snapshotId" text="latest" promptText="latest (or snapshot ID)" HBox.hgrow="ALWAYS">
             <tooltip>
@@ -115,7 +115,7 @@
           </TextField>
         </HBox>
 
-        <Label fx:id="snapshotScopeLabel" text="Snapshot scope:" style="-fx-text-fill: #222222;"/>
+        <Label fx:id="snapshotScopeLabel" text="Snapshot scope:"/>
         <HBox fx:id="snapshotScopeControl" spacing="6">
           <TextField fx:id="snapshotScope" promptText="source backup task tag (optional)" HBox.hgrow="ALWAYS">
             <tooltip>
@@ -129,7 +129,7 @@
           </Button>
         </HBox>
 
-        <Label fx:id="includeLabel" text="Include:" style="-fx-text-fill: #222222;"/>
+        <Label fx:id="includeLabel" text="Include:"/>
         <HBox fx:id="includeControl" spacing="6">
           <TextField fx:id="include" promptText="comma-separated patterns (optional)" HBox.hgrow="ALWAYS"/>
           <Button fx:id="editInclude" text="Edit" onAction="#onEditInclude">
@@ -139,7 +139,7 @@
           </Button>
         </HBox>
 
-        <Label fx:id="excludeLabel" text="Exclude:" style="-fx-text-fill: #222222;"/>
+        <Label fx:id="excludeLabel" text="Exclude:"/>
         <HBox spacing="6">
           <TextField fx:id="exclude" promptText="comma-separated patterns or extensions (optional)" HBox.hgrow="ALWAYS"/>
           <Button fx:id="editExclude" text="Edit" onAction="#onEditExclude">
@@ -149,7 +149,7 @@
           </Button>
         </HBox>
 
-        <Label fx:id="executeLabel" text="Options:" style="-fx-text-fill: #222222;"/>
+        <Label fx:id="executeLabel" text="Options:"/>
         <HBox spacing="6">
           <TextField fx:id="execute" promptText="extra backend options, comma-separated (optional)" HBox.hgrow="ALWAYS"/>
           <Button fx:id="editExecute" text="Edit" onAction="#onEditExecute">
@@ -159,11 +159,11 @@
           </Button>
         </HBox>
 
-        <Label fx:id="encryptionLabel" text="Encryption:" style="-fx-text-fill: #222222;"/>
+        <Label fx:id="encryptionLabel" text="Encryption:"/>
         <HBox fx:id="encryptionControl" spacing="6" alignment="CENTER_LEFT">
-          <RadioButton fx:id="cryptNoneChoice" text="(none)" toggleGroup="$encryptionMode" selected="true" style="-fx-text-fill: #222222;"/>
-          <RadioButton fx:id="cryptEncryptChoice" text="encrypt" toggleGroup="$encryptionMode" style="-fx-text-fill: #222222;"/>
-          <RadioButton fx:id="cryptDecryptChoice" text="decrypt" toggleGroup="$encryptionMode" style="-fx-text-fill: #222222;"/>
+          <RadioButton fx:id="cryptNoneChoice" text="(none)" toggleGroup="$encryptionMode" selected="true"/>
+          <RadioButton fx:id="cryptEncryptChoice" text="encrypt" toggleGroup="$encryptionMode"/>
+          <RadioButton fx:id="cryptDecryptChoice" text="decrypt" toggleGroup="$encryptionMode"/>
           <Button fx:id="editSecurity" text="Encryption" onAction="#onEditSecurity" disable="true">
             <tooltip>
               <Tooltip text="Open the encryption and vault editor: the crypt options, the passwords and the salt, and the password storage (requires a selected crypt mode)"/>
@@ -171,7 +171,7 @@
           </Button>
         </HBox>
 
-        <Label fx:id="securityLabel" text="Security:" style="-fx-text-fill: #222222;"/>
+        <Label fx:id="securityLabel" text="Security:"/>
         <HBox fx:id="securityControl" spacing="6">
           <Button fx:id="editSecurityRestic" text="Encryption" onAction="#onEditSecurity">
             <tooltip>
@@ -180,10 +180,10 @@
           </Button>
         </HBox>
 
-        <Label fx:id="formatLabel" text="Format:" style="-fx-text-fill: #222222;"/>
-        <CheckBox fx:id="format" text="initialize the repository over the existing data" style="-fx-text-fill: #222222;"/>
+        <Label fx:id="formatLabel" text="Format:"/>
+        <CheckBox fx:id="format" text="initialize the repository over the existing data"/>
 
-        <Label fx:id="serveLabel" text="Serve:" style="-fx-text-fill: #222222;"/>
+        <Label fx:id="serveLabel" text="Serve:"/>
         <HBox fx:id="serveControl" spacing="6">
           <Button fx:id="editServe" text="Service" onAction="#onEditServe">
             <tooltip>
@@ -192,8 +192,8 @@
           </Button>
         </HBox>
 
-        <Label fx:id="manualLabel" text="Manual:" style="-fx-text-fill: #222222;"/>
-        <CheckBox fx:id="manual" text="exclude from mass runs" style="-fx-text-fill: #222222;"/>
+        <Label fx:id="manualLabel" text="Manual:"/>
+        <CheckBox fx:id="manual" text="exclude from mass runs"/>
       </children>
     </GridPane>
   </content>

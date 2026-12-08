@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class WindowSettingsTest {
 
   private static final CountDownLatch FX_READY = new CountDownLatch(1);
-  private static final String[] KEYS = {"x", "y", "width", "height", "maximized", "divider", "verbose", "simulate", "volumesSort", "tasksSort"};
+  private static final String[] KEYS = {"x", "y", "width", "height", "maximized", "divider", "verbose", "simulate", "volumesSort", "tasksSort", "theme"};
   private static final Preferences node = Preferences.userNodeForPackage(WindowSettings.class);
   private static Map<String, String> savedUserEntries;
 

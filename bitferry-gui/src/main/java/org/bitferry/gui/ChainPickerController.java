@@ -130,7 +130,7 @@ public final class ChainPickerController {
         super.updateItem(item, empty);
         if (empty || item == null) {
           setText(null);
-          setTextFill(Color.BLACK);
+          setTextFill(TasksController.EndpointTableCell.pathColor(false));
           return;
         }
         setText(item);
@@ -141,7 +141,7 @@ public final class ChainPickerController {
         Row row = getTableRow() != null && getTableRow().getItem() instanceof Row r ? r : null;
         setTextFill(row != null
           ? TasksController.statusColor(row.intact, TasksController.onSelectionBar(this))
-          : Color.BLACK);
+          : TasksController.EndpointTableCell.pathColor(false));
       }
     });
 
@@ -245,6 +245,7 @@ public final class ChainPickerController {
       tagLabel.setStyle(TasksController.EndpointTableCell.TAG_STYLE);
       tagLabel.setMinWidth(Region.USE_PREF_SIZE);
       pathLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
+      box.getStyleClass().add("endpoint-box");
       box.setAlignment(Pos.BASELINE_LEFT);
       box.getChildren().addAll(tagLabel, pathLabel);
 

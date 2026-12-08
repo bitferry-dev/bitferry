@@ -14,14 +14,14 @@
 <!-- The tasks tab: the framed vertical management panel (create, execute, serve,
      repair, delete) docked to the left of the tasks listing; the listing is padded to
      align with the panel's outer edges. -->
-<BorderPane xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
+<BorderPane stylesheets="@bitferry.css" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="org.bitferry.gui.TasksController">
   <left>
-    <VBox spacing="8" style="-fx-border-color: #c9c9c9; -fx-background-color: rgba(0,0,0,0.03); -fx-padding: 12;">
+    <VBox spacing="8" styleClass="sidebar-panel">
       <BorderPane.margin>
         <Insets top="8" right="8" bottom="8" left="8"/>
       </BorderPane.margin>
-      <Button fx:id="wizard" text="Wizard" onAction="#onCreateWizard" style="-fx-base: #e8f5e9;" maxWidth="Infinity">
+      <Button fx:id="wizard" text="Wizard" onAction="#onCreateWizard" styleClass="success" maxWidth="Infinity">
         <tooltip>
           <Tooltip text="Create a task step by step, with every choice explained"/>
         </tooltip>
@@ -42,7 +42,7 @@
       <Button fx:id="repair" text="Repair" onAction="#onRepair" maxWidth="Infinity"/>
       <Region VBox.vgrow="ALWAYS"/>
       <Separator orientation="HORIZONTAL"/>
-      <Button fx:id="delete" text="Delete" onAction="#onDelete" style="-fx-base: #ffebee;" maxWidth="Infinity"/>
+      <Button fx:id="delete" text="Delete" onAction="#onDelete" styleClass="button-outlined, danger" maxWidth="Infinity"/>
     </VBox>
   </left>
   <center>

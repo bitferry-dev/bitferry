@@ -24,7 +24,7 @@
      pane's content by the controller; the page area keeps a fixed preferred size
      so the dialog window does not jump between the pages (a taller page scrolls),
      and the explanatory labels wrap at its width. -->
-<BorderPane fx:id="root" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
+<BorderPane fx:id="root" stylesheets="@bitferry.css" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="org.bitferry.gui.TaskWizardController">
   <fx:define>
     <ToggleGroup fx:id="storage"/>
@@ -35,60 +35,60 @@
          the catalogue of the goals (a backup, a one-way or a two-way sync, a restore);
          the selected one's details show below them. -->
     <VBox fx:id="operationPage" spacing="10">
-      <Label text="What should the task do?" style="-fx-font-weight: bold; -fx-font-size: 1.15em; -fx-text-fill: #222222;"/>
+      <Label text="What should the task do?" style="-fx-font-weight: bold; -fx-font-size: 1.15em;"/>
       <Label text="A task is a saved instruction to copy or back up files from one place to another. You set it up once and run it as often as you like."
-             wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666;"/>
+             wrapText="true" maxWidth="Infinity" styleClass="text-muted"/>
       <VBox fx:id="operationChoices" spacing="4"/>
-      <Label fx:id="operationDetails" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #222222;"/>
+      <Label fx:id="operationDetails" wrapText="true" maxWidth="Infinity"/>
     </VBox>
 
     <!-- Page 2 (the sync goals only): whether the files are encrypted (none, encrypt
          or decrypt). Skipped for the restic goals whose repositories are encrypted by
          themselves. -->
     <VBox fx:id="encryptionPage" spacing="10">
-      <Label text="Should the files be encrypted?" style="-fx-font-weight: bold; -fx-font-size: 1.15em; -fx-text-fill: #222222;"/>
-      <Label wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666;"
+      <Label text="Should the files be encrypted?" style="-fx-font-weight: bold; -fx-font-size: 1.15em;"/>
+      <Label wrapText="true" maxWidth="Infinity" styleClass="text-muted"
              text="Sync tasks can keep files plain, encrypt them as they are written, or decrypt an already-encrypted source."/>
       <VBox spacing="6">
         <RadioButton fx:id="cryptNoneChoice" text="Do not encrypt" toggleGroup="$encryptionMode" selected="true"
-                     style="-fx-text-fill: #222222;"/>
+                    />
         <RadioButton fx:id="cryptEncryptChoice" text="Encrypt the files on the destination with a password" toggleGroup="$encryptionMode"
-                     style="-fx-text-fill: #222222;"/>
+                    />
         <RadioButton fx:id="cryptDecryptChoice" text="Decrypt already-encrypted files from the source" toggleGroup="$encryptionMode"
-                     style="-fx-text-fill: #222222;"/>
+                    />
       </VBox>
-      <Label fx:id="encryptHint" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666;"/>
+      <Label fx:id="encryptHint" wrapText="true" maxWidth="Infinity" styleClass="text-muted"/>
     </VBox>
 
     <!-- Pages 2 and 3: the two locations (one shared page - the title, the lead-in
          and the notes follow the goal and the role; the volume offer, the repository
          and deletion notes appear when they apply). -->
     <VBox fx:id="locationPage" spacing="10">
-      <Label fx:id="locationTitle" style="-fx-font-weight: bold; -fx-font-size: 1.15em; -fx-text-fill: #222222;"/>
-      <Label fx:id="locationIntro" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666;"/>
-      <Label fx:id="volumeExplanation" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666;"
+      <Label fx:id="locationTitle" style="-fx-font-weight: bold; -fx-font-size: 1.15em;"/>
+      <Label fx:id="locationIntro" wrapText="true" maxWidth="Infinity" styleClass="text-muted"/>
+      <Label fx:id="volumeExplanation" wrapText="true" maxWidth="Infinity" styleClass="text-muted"
              text="A Bitferry volume is a disk or folder that Bitferry has marked with a small .bitferry file. The task is stored inside that file, so it is found again whenever the disk is plugged in, whatever drive letter or mount point it gets."/>
       <HBox spacing="6" alignment="CENTER_LEFT">
         <TextField fx:id="locationEntry" HBox.hgrow="ALWAYS" promptText="folder"/>
         <Button fx:id="browseLocation" text="Browse…" onAction="#onBrowseLocation"/>
         <Button fx:id="chainLocation" text="From task…" onAction="#onChainLocation"/>
       </HBox>
-      <Label fx:id="locationNote" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #222222;"/>
+      <Label fx:id="locationNote" wrapText="true" maxWidth="Infinity"/>
       <VBox fx:id="volumeOffer" spacing="6">
-        <Label fx:id="volumeWarning" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #c62828;"/>
+        <Label fx:id="volumeWarning" wrapText="true" maxWidth="Infinity" styleClass="danger"/>
         <Button fx:id="makeVolume" text="Make this folder a Bitferry volume" onAction="#onMakeVolume"/>
       </VBox>
-      <Label fx:id="repositoryNote" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #222222;"/>
+      <Label fx:id="repositoryNote" wrapText="true" maxWidth="Infinity"/>
       <!-- Shown by the controller on a destination already holding files when the goal
            is the one-way sync: they are deleted at the first run. -->
-      <Label fx:id="deletionNote" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #c62828;"
+      <Label fx:id="deletionNote" wrapText="true" maxWidth="Infinity" styleClass="danger"
              text="This folder already holds files. Those that are not in the source will be deleted when the task runs."/>
       <!-- Shown by the controller on the source of a decrypting sync when it holds no
            files to verify the password against. -->
-      <Label fx:id="emptySourceNote" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #c62828;"/>
+      <Label fx:id="emptySourceNote" wrapText="true" maxWidth="Infinity" styleClass="danger"/>
       <VBox fx:id="scopeBox" spacing="6">
         <Label text="Several backup tasks use this repository. Which one's snapshots should be restored?"
-               wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #222222;"/>
+               wrapText="true" maxWidth="Infinity"/>
         <ComboBox fx:id="scope" maxWidth="Infinity"/>
       </VBox>
     </VBox>
@@ -97,79 +97,79 @@
          password and its storage - the repository password, or the one encrypting the
          files. The title and the lead-in follow the operation (set by the controller). -->
     <VBox fx:id="passwordPage" spacing="10">
-      <Label fx:id="passwordTitle" text="Repository password" style="-fx-font-weight: bold; -fx-font-size: 1.15em; -fx-text-fill: #222222;"/>
-      <Label fx:id="passwordIntro" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666;"/>
+      <Label fx:id="passwordTitle" text="Repository password" style="-fx-font-weight: bold; -fx-font-size: 1.15em;"/>
+      <Label fx:id="passwordIntro" wrapText="true" maxWidth="Infinity" styleClass="text-muted"/>
       <GridPane hgap="8" vgap="8">
         <columnConstraints>
           <ColumnConstraints halignment="RIGHT"/>
           <ColumnConstraints hgrow="ALWAYS"/>
         </columnConstraints>
-        <Label text="Password:" style="-fx-text-fill: #222222;" GridPane.columnIndex="0" GridPane.rowIndex="0"/>
+        <Label text="Password:" GridPane.columnIndex="0" GridPane.rowIndex="0"/>
         <PasswordField fx:id="password" promptText="required password" GridPane.columnIndex="1" GridPane.rowIndex="0"/>
-        <Label text="Repeat:" style="-fx-text-fill: #222222;" GridPane.columnIndex="0" GridPane.rowIndex="1"/>
+        <Label text="Repeat:" GridPane.columnIndex="0" GridPane.rowIndex="1"/>
         <PasswordField fx:id="passwordConfirm" GridPane.columnIndex="1" GridPane.rowIndex="1"/>
-        <Label fx:id="saltLabel" text="Salt (optional):" style="-fx-text-fill: #222222;" GridPane.columnIndex="0" GridPane.rowIndex="2"/>
+        <Label fx:id="saltLabel" text="Salt (optional):" GridPane.columnIndex="0" GridPane.rowIndex="2"/>
         <PasswordField fx:id="salt" promptText="optional filename encryption salt" GridPane.columnIndex="1" GridPane.rowIndex="2"/>
-        <Label fx:id="saltConfirmLabel" text="Repeat salt:" style="-fx-text-fill: #222222;" GridPane.columnIndex="0" GridPane.rowIndex="3"/>
+        <Label fx:id="saltConfirmLabel" text="Repeat salt:" GridPane.columnIndex="0" GridPane.rowIndex="3"/>
         <PasswordField fx:id="saltConfirm" GridPane.columnIndex="1" GridPane.rowIndex="3"/>
       </GridPane>
-      <Label fx:id="saltHint" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666;"
+      <Label fx:id="saltHint" wrapText="true" maxWidth="Infinity" styleClass="text-muted"
              text="Optional secondary password (salt) used for filename encryption. Leave empty for the default, or enter it if reusing an existing encrypted folder created with a custom salt."/>
       <VBox spacing="2">
-        <Label text="Where should the password be kept?" style="-fx-text-fill: #222222;">
+        <Label text="Where should the password be kept?">
           <VBox.margin>
             <Insets top="6"/>
           </VBox.margin>
         </Label>
-        <RadioButton fx:id="vaultChoice" text="On the Bitferry volume" toggleGroup="$storage" selected="true" style="-fx-text-fill: #222222;"/>
-        <Label fx:id="vaultHint" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666; -fx-padding: 0 0 0 22;"/>
-        <RadioButton fx:id="keyringChoice" text="On this computer" toggleGroup="$storage" style="-fx-text-fill: #222222;">
+        <RadioButton fx:id="vaultChoice" text="On the Bitferry volume" toggleGroup="$storage" selected="true"/>
+        <Label fx:id="vaultHint" wrapText="true" maxWidth="Infinity" styleClass="text-muted" style="-fx-padding: 0 0 0 22;"/>
+        <RadioButton fx:id="keyringChoice" text="On this computer" toggleGroup="$storage">
           <VBox.margin>
             <Insets top="6"/>
           </VBox.margin>
         </RadioButton>
-        <Label fx:id="keyringHint" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666; -fx-padding: 0 0 0 22;"/>
+        <Label fx:id="keyringHint" wrapText="true" maxWidth="Infinity" styleClass="text-muted" style="-fx-padding: 0 0 0 22;"/>
       </VBox>
     </VBox>
 
     <!-- Page 5 (all tasks): whether the task participates in the Execute run of all tasks
          or is manual-only. -->
     <VBox fx:id="massRunPage" spacing="10">
-      <Label text="Should this task run with Execute?" style="-fx-font-weight: bold; -fx-font-size: 1.15em; -fx-text-fill: #222222;"/>
-      <Label wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666;"
+      <Label text="Should this task run with Execute?" style="-fx-font-weight: bold; -fx-font-size: 1.15em;"/>
+      <Label wrapText="true" maxWidth="Infinity" styleClass="text-muted"
              text="The Execute button in the main toolbar runs all participating tasks in one go. Manual tasks stay skipped during that run and only run when you start them on their own."/>
       <VBox spacing="6">
         <RadioButton fx:id="massRunIncludeChoice" text="Include in the Execute run of all tasks" toggleGroup="$massRunMode" selected="true"
-                     style="-fx-text-fill: #222222;"/>
+                    />
         <RadioButton fx:id="massRunManualChoice" text="Run manually only (exclude from Execute)" toggleGroup="$massRunMode"
-                     style="-fx-text-fill: #222222;"/>
+                    />
       </VBox>
-      <Label fx:id="massRunHint" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666;"/>
+      <Label fx:id="massRunHint" wrapText="true" maxWidth="Infinity" styleClass="text-muted"/>
     </VBox>
 
     <!-- The last page: the summary and the standard settings the task comes out with. -->
     <VBox fx:id="finishPage" spacing="10">
-      <Label text="Check and finish" style="-fx-font-weight: bold; -fx-font-size: 1.15em; -fx-text-fill: #222222;"/>
+      <Label text="Check and finish" style="-fx-font-weight: bold; -fx-font-size: 1.15em;"/>
       <GridPane fx:id="summary" hgap="10" vgap="4">
         <columnConstraints>
           <ColumnConstraints/>
           <ColumnConstraints hgrow="ALWAYS"/>
         </columnConstraints>
       </GridPane>
-      <Label text="The task is created with these standard settings:" style="-fx-text-fill: #222222;"/>
+      <Label text="The task is created with these standard settings:"/>
       <VBox fx:id="defaultsList" spacing="2"/>
       <!-- What Modify can change later: the text follows the operation (set by the controller). -->
-      <Label fx:id="modifyHint" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666;"/>
+      <Label fx:id="modifyHint" wrapText="true" maxWidth="Infinity" styleClass="text-muted"/>
     </VBox>
   </fx:define>
 
   <left>
     <VBox fx:id="stepsBox" spacing="2" prefWidth="140"
-          style="-fx-border-color: #c9c9c9; -fx-background-color: rgba(0,0,0,0.03); -fx-padding: 10;">
+          styleClass="sidebar-panel">
       <BorderPane.margin>
         <Insets top="0" right="10" bottom="0" left="0"/>
       </BorderPane.margin>
-      <Label text="Steps" style="-fx-font-weight: bold; -fx-text-fill: #222222;">
+      <Label text="Steps" style="-fx-font-weight: bold;">
         <VBox.margin>
           <Insets bottom="6"/>
         </VBox.margin>

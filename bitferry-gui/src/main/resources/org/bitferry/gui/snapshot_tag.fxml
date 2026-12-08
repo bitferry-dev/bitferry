@@ -11,7 +11,7 @@
 
 <!-- Repository snapshot tag selector: displays local backup task candidates immediately
      and extracts repository snapshot tags asynchronously off the FX thread. -->
-<VBox fx:id="root" spacing="8" prefWidth="580" prefHeight="380"
+<VBox fx:id="root" spacing="8" prefWidth="580" prefHeight="380" stylesheets="@bitferry.css"
       xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
       fx:controller="org.bitferry.gui.SnapshotTagController">
   <padding>
@@ -21,7 +21,7 @@
     <HBox spacing="8" alignment="CENTER_LEFT">
       <ProgressIndicator fx:id="progress" prefWidth="18" prefHeight="18" visible="false" managed="false"/>
       <Label fx:id="statusLabel" text="Select a snapshot tag" HBox.hgrow="ALWAYS" maxWidth="Infinity"
-             style="-fx-text-fill: #444444;"/>
+             styleClass="text-muted"/>
       <Button fx:id="scanBtn" text="Scan" onAction="#onScan">
         <tooltip>
           <Tooltip text="Re-scan snapshots in the repository for tags"/>

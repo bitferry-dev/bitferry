@@ -7,14 +7,14 @@
 
 <!-- The tabbed log window: the general application log tab (the per-run tabs are
      appended dynamically by the controller). -->
-<TabPane fx:id="tabs" prefHeight="200" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
+<TabPane fx:id="tabs" prefHeight="200" stylesheets="@bitferry.css"
+         xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
          fx:controller="org.bitferry.gui.LogController">
   <Tab fx:id="generalTab" text="Log" closable="false">
     <ScrollPane fx:id="generalScroll" fitToWidth="true" hbarPolicy="AS_NEEDED" vbarPolicy="ALWAYS"
-                style="-fx-background: -fx-control-inner-background; -fx-background-color: -fx-control-inner-background;">
+                styleClass="log-scroll">
       <content>
-        <TextFlow fx:id="generalFlow"
-                  style="-fx-background-color: -fx-control-inner-background; -fx-padding: 4px;"/>
+        <TextFlow fx:id="generalFlow" styleClass="log-flow"/>
       </content>
     </ScrollPane>
   </Tab>

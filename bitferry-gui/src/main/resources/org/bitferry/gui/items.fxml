@@ -15,7 +15,8 @@
      controller hides the bar otherwise), the entry list with the reorder/remove
      button column and the inline entry bar. Shared by the include patterns, the
      exclude patterns, and the backend execution options entries. -->
-<VBox fx:id="root" spacing="10" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
+<VBox fx:id="root" spacing="10" stylesheets="@bitferry.css"
+      xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
       fx:controller="org.bitferry.gui.ItemListController">
   <padding>
     <Insets top="10" right="10" bottom="10" left="10"/>
@@ -23,7 +24,7 @@
   <children>
     <VBox fx:id="profileBar" spacing="10">
       <HBox spacing="8" alignment="CENTER_LEFT">
-        <Label text="Profile preset:" style="-fx-text-fill: #222222;"/>
+        <Label text="Profile preset:"/>
         <ComboBox fx:id="profileCombo" maxWidth="Infinity" HBox.hgrow="ALWAYS"/>
         <Button fx:id="loadBtn" text="Load" onAction="#onProfileLoad">
           <tooltip>
@@ -60,7 +61,7 @@
       </VBox>
     </HBox>
     <HBox spacing="8" alignment="CENTER_LEFT">
-      <Label text="Entry:" style="-fx-text-fill: #222222;"/>
+      <Label text="Entry:"/>
       <TextField fx:id="inputField" promptText="Enter argument or pattern (press Enter to add/apply)…" HBox.hgrow="ALWAYS" onAction="#onInputEnter"/>
       <Button fx:id="browseBtn" text="Browse…" onAction="#onBrowse">
         <tooltip>

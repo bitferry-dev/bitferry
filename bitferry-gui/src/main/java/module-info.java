@@ -3,6 +3,8 @@ module org.bitferry.gui {
     requires javafx.controls;
     // The FXML machinery loading the UI resources and the controllers
     requires javafx.fxml;
+    requires atlantafx.base;
+    requires com.pixelduke.transit;
     requires java.logging;
     // The window status persistence (the per-user platform preferences store)
     requires java.prefs;

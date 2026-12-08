@@ -1,0 +1,88 @@
+/* Fallback theme tokens and utility classes when Transit Light is active. */
+
+.button {
+  -fx-skin: "javafx.scene.control.skin.ButtonSkin";
+}
+
+.toggle-button {
+  -fx-skin: "javafx.scene.control.skin.ToggleButtonSkin";
+}
+
+.text-field,
+.password-field {
+  -fx-skin: "javafx.scene.control.skin.TextFieldSkin";
+}
+
+.scroll-pane {
+  -fx-skin: "javafx.scene.control.skin.ScrollPaneSkin";
+}
+
+.progress-bar {
+  -fx-skin: "javafx.scene.control.skin.ProgressBarSkin";
+}
+
+.slider {
+  -fx-skin: "javafx.scene.control.skin.SliderSkin";
+}
+
+.root {
+  -fx-base: #ececec;
+  -fx-background: #f3f3f3;
+  -fx-control-inner-background: #ffffff;
+  -fx-control-inner-background-alt: #f7f7f7;
+  -fx-background-color: #f3f3f3;
+  -color-fg-default: #111111;
+  -color-fg-muted: #666666;
+  -color-fg-emphasis: #ffffff;
+  -color-bg-default: #ffffff;
+  -color-bg-subtle: #f3f3f3;
+  -color-border-default: #cccccc;
+  -color-cell-fg: #111111;
+  -color-accent-fg: #0078d7;
+  -color-success-fg: #107c10;
+  -color-danger-fg: #c50f1f;
+  -color-warning-fg: #ca5010;
+  -color-warning-emphasis: #ca5010;
+}
+
+.text-muted {
+  -fx-text-fill: #666666;
+}
+
+.text-small {
+  -fx-font-size: 11px;
+}
+
+.label.success {
+  -fx-text-fill: #107c10;
+}
+
+.label.danger {
+  -fx-text-fill: #c50f1f;
+}
+
+.button.success {
+  button_background_color: #dff6dd;
+  background_pressed_color: #badfba;
+  border_hover_color: #107c10;
+  text_color: #0b5a0b;
+}
+
+.button.success:default {
+  -fx-background-color: button_background_color;
+  -fx-text-fill: text_color;
+}
+
+.button.warning.button-outlined {
+  button_background_color: #fff4ce;
+  background_pressed_color: #f7e1a0;
+  border_hover_color: #ca5010;
+  text_color: #8a3707;
+}
+
+.button.danger.button-outlined {
+  button_background_color: #fde7e9;
+  background_pressed_color: #f4c7cc;
+  border_hover_color: #c50f1f;
+  text_color: #a40e26;
+}

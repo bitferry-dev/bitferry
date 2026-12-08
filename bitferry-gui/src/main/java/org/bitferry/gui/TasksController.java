@@ -4,7 +4,7 @@ import org.bitferry.*;
 import org.bitferry.endpoint.*;
 import org.bitferry.task.*;
 import javafx.beans.property.*;
-import javafx.beans.value.ChangeListener;
+import javafx.beans.value.*;
 import javafx.fxml.*;
 import javafx.geometry.*;
 import javafx.scene.control.*;
@@ -235,7 +235,7 @@ public final class TasksController {
 
       private void updateColors() {
         Row row = getTableRow() != null && getTableRow().getItem() instanceof Row r ? r : null;
-        label.setTextFill(row != null ? statusColor(row.intact, onSelectionBar(this)) : Color.BLACK);
+        label.setTextFill(row != null ? statusColor(row.intact, onSelectionBar(this)) : EndpointTableCell.pathColor(false));
       }
     });
     table.setRowFactory(tv -> {
@@ -500,8 +500,15 @@ public final class TasksController {
   /// black for the negatives — which keep their contrast whatever paints the
   /// selection bar (see [trackSelectionBar]).
   static Color statusColor(boolean intact, boolean selected) {
-    return selected ? (intact ? Color.WHITE : Color.BLACK)
-      : Color.web(intact ? "#2e7d32" : "#c62828");
+    if (Themes.isDark()) {
+      return selected ? (intact ? Color.WHITE : Color.web("#ffcdd2"))
+        : Color.web(intact ? "#6ccb5f" : "#ff7b72");
+    }
+    Themes.Preset preset = Themes.currentPreset();
+    if (selected && (preset == Themes.Preset.MODENA || preset == Themes.Preset.TRANSIT_LIGHT)) {
+      return intact ? Color.WHITE : Color.BLACK;
+    }
+    return Color.web(intact ? "#2e7d32" : "#c62828");
   }
 
   /// The selected-row palette (the `selected` colors here and in the endpoint
@@ -509,10 +516,12 @@ public final class TasksController {
   /// never selected under the row selection mode (only its row is), and the bar
   /// of an unfocused table is light grey, where the white is unreadable, so the
   /// plain palette stays there: hence `refresh` re-renders the palette (typically
-  /// off [onSelectionBar]) whenever the cell's row changes its selection or its
-  /// table changes its focus.
+  /// off [onSelectionBar]) whenever the cell's row changes its selection, its
+  /// table changes its focus, or the active theme polarity changes.
   static void trackSelectionBar(TableCell<?, ?> cell, Runnable refresh) {
     ChangeListener<Boolean> barChanged = (obs, was, now) -> refresh.run();
+    cell.getProperties().put("bitferry.themeBarListener", barChanged);
+    Themes.darkModeProperty().addListener(new WeakChangeListener<>(barChanged));
     cell.tableRowProperty().addListener((obs, wasRow, row) -> {
       if (wasRow != null) wasRow.selectedProperty().removeListener(barChanged);
       if (row != null) row.selectedProperty().addListener(barChanged);
@@ -525,10 +534,15 @@ public final class TasksController {
     });
   }
 
-  /// Whether the cell's row sits on the selection bar of a focused table
+  /// Whether the cell's row sits on the selection bar of a focused table (or any
+  /// selected row in Transit themes, which paint the accent bar even unfocused)
   static boolean onSelectionBar(TableCell<?, ?> cell) {
-    return cell.getTableRow() != null && cell.getTableRow().isSelected()
-      && cell.getTableView() != null && cell.getTableView().isFocused();
+    if (cell.getTableRow() == null || !cell.getTableRow().isSelected()) return false;
+    Themes.Preset preset = Themes.currentPreset();
+    if (preset == Themes.Preset.TRANSIT_LIGHT || preset == Themes.Preset.TRANSIT_DARK) {
+      return true;
+    }
+    return cell.getTableView() != null && cell.getTableView().isFocused();
   }
 
   /// The custom table cell for source and destination endpoints rendering full paths
@@ -550,12 +564,26 @@ public final class TasksController {
     static final String TAG_STYLE = "-fx-font-size: 0.85em;";
 
     static Color tagColor(boolean stale, boolean selected) {
-      return selected ? (stale ? Color.BLACK : Color.WHITE)
-        : Color.web(stale ? "#c62828" : "#00838f");
+      if (Themes.isDark()) {
+        return selected ? (stale ? Color.web("#ffcdd2") : Color.web("#80deea"))
+          : Color.web(stale ? "#ff7b72" : "#4cc2ff");
+      }
+      Themes.Preset preset = Themes.currentPreset();
+      if (selected && (preset == Themes.Preset.MODENA || preset == Themes.Preset.TRANSIT_LIGHT)) {
+        return stale ? Color.BLACK : Color.WHITE;
+      }
+      return Color.web(stale ? "#c62828" : "#00838f");
     }
 
     static Color pathColor(boolean selected) {
-      return selected ? Color.WHITE : Color.web("#222222");
+      if (Themes.isDark()) {
+        return selected ? Color.WHITE : Color.web("#e6edf3");
+      }
+      Themes.Preset preset = Themes.currentPreset();
+      if (selected && (preset == Themes.Preset.MODENA || preset == Themes.Preset.TRANSIT_LIGHT)) {
+        return Color.WHITE;
+      }
+      return Color.web("#222222");
     }
 
     EndpointTableCell(Function<Row, Endpoint> endpointExtractor) {
@@ -564,6 +592,7 @@ public final class TasksController {
       tagLabel.setMinWidth(Region.USE_PREF_SIZE);
       pathLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
       HBox.setHgrow(pathLabel, Priority.ALWAYS);
+      box.getStyleClass().add("endpoint-box");
       box.setAlignment(Pos.BASELINE_LEFT);
       box.getChildren().addAll(tagLabel, pathLabel);
 

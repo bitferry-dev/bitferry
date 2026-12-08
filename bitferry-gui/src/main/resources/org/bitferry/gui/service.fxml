@@ -16,7 +16,8 @@
 <!-- Unified backup service configuration editor: scheduling cadence thresholds and
      the three maintenance phases (check, forget, prune), each with its own option
      entry and item-list editor. -->
-<VBox fx:id="root" spacing="10" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
+<VBox fx:id="root" spacing="10" stylesheets="@bitferry.css"
+      xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
       fx:controller="org.bitferry.gui.ServiceDialogController">
   <padding>
     <Insets top="10" right="10" bottom="10" left="10"/>
@@ -24,7 +25,7 @@
   <children>
     <VBox fx:id="profileBar" spacing="10">
       <HBox spacing="8" alignment="CENTER_LEFT">
-        <Label text="Cadence preset:" style="-fx-text-fill: #222222;"/>
+        <Label text="Cadence preset:"/>
         <ComboBox fx:id="profileCombo" maxWidth="Infinity" HBox.hgrow="ALWAYS"/>
         <Button fx:id="loadBtn" text="Load" onAction="#onProfileLoad">
           <tooltip>
@@ -40,11 +41,11 @@
         <ColumnConstraints hgrow="ALWAYS"/>
       </columnConstraints>
       <children>
-        <Label fx:id="cadenceLabel" text="Service:" GridPane.rowIndex="0" GridPane.columnIndex="0" style="-fx-text-fill: #222222;"/>
+        <Label fx:id="cadenceLabel" text="Service:" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
         <CheckBox fx:id="enabled" text="enable automatic repository service" selected="true"
-                  GridPane.rowIndex="0" GridPane.columnIndex="1" style="-fx-text-fill: #222222;"/>
+                  GridPane.rowIndex="0" GridPane.columnIndex="1"/>
 
-        <Label fx:id="durationLabel" text="Elapsed time:" GridPane.rowIndex="1" GridPane.columnIndex="0" style="-fx-text-fill: #222222;"/>
+        <Label fx:id="durationLabel" text="Elapsed time:" GridPane.rowIndex="1" GridPane.columnIndex="0"/>
         <HBox fx:id="durationRow" spacing="6" alignment="CENTER_LEFT" GridPane.rowIndex="1" GridPane.columnIndex="1">
           <CheckBox fx:id="durationEnabled" selected="true"/>
           <TextField fx:id="durationAmount" prefColumnCount="6" promptText="e.g. 7">
@@ -55,7 +56,7 @@
           <ComboBox fx:id="durationUnit" prefWidth="110"/>
         </HBox>
 
-        <Label fx:id="countLabel" text="Backup count:" GridPane.rowIndex="2" GridPane.columnIndex="0" style="-fx-text-fill: #222222;"/>
+        <Label fx:id="countLabel" text="Backup count:" GridPane.rowIndex="2" GridPane.columnIndex="0"/>
         <HBox fx:id="countRow" spacing="6" alignment="CENTER_LEFT" GridPane.rowIndex="2" GridPane.columnIndex="1">
           <CheckBox fx:id="countEnabled" selected="true"/>
           <TextField fx:id="countAmount" prefColumnCount="6" promptText="e.g. 5">
@@ -63,12 +64,12 @@
               <Tooltip text="Maximum number of backup runs since the previous service before triggering service again"/>
             </tooltip>
           </TextField>
-          <Label text="backups" style="-fx-text-fill: #222222;"/>
+          <Label text="backups"/>
         </HBox>
 
         <Separator fx:id="cadenceSeparator" GridPane.rowIndex="3" GridPane.columnIndex="0" GridPane.columnSpan="2"/>
 
-        <Label fx:id="checkLabel" text="Check:" GridPane.rowIndex="4" GridPane.columnIndex="0" style="-fx-text-fill: #222222;"/>
+        <Label fx:id="checkLabel" text="Check:" GridPane.rowIndex="4" GridPane.columnIndex="0"/>
         <HBox fx:id="checkRow" spacing="6" alignment="CENTER_LEFT" GridPane.rowIndex="4" GridPane.columnIndex="1">
           <TextField fx:id="checkFlags" promptText="extra check options, e.g. --read-data (optional)" prefColumnCount="30" HBox.hgrow="ALWAYS">
             <tooltip>
@@ -82,7 +83,7 @@
           </Button>
         </HBox>
 
-        <Label fx:id="forgetLabel" text="Forget:" GridPane.rowIndex="5" GridPane.columnIndex="0" style="-fx-text-fill: #222222;"/>
+        <Label fx:id="forgetLabel" text="Forget:" GridPane.rowIndex="5" GridPane.columnIndex="0"/>
         <HBox fx:id="forgetRow" spacing="6" alignment="CENTER_LEFT" GridPane.rowIndex="5" GridPane.columnIndex="1">
           <TextField fx:id="forgetFlags" promptText="retention policy flags (empty = skip forget)" prefColumnCount="30" HBox.hgrow="ALWAYS">
             <tooltip>
@@ -96,7 +97,7 @@
           </Button>
         </HBox>
 
-        <Label fx:id="pruneLabel" text="Prune:" GridPane.rowIndex="6" GridPane.columnIndex="0" style="-fx-text-fill: #222222;"/>
+        <Label fx:id="pruneLabel" text="Prune:" GridPane.rowIndex="6" GridPane.columnIndex="0"/>
         <HBox fx:id="pruneRow" spacing="6" alignment="CENTER_LEFT" GridPane.rowIndex="6" GridPane.columnIndex="1">
           <TextField fx:id="pruneFlags" promptText="extra prune options (optional)" prefColumnCount="30" HBox.hgrow="ALWAYS">
             <tooltip>

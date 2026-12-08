@@ -19,7 +19,7 @@
      declaration-order placeholders pinned by the controller's relayout). The crypt
      mode itself rides the task form's radio row; the salt entries ride the rclone
      family only (disabled for the restic backend). -->
-<GridPane fx:id="grid" hgap="8" vgap="8"
+<GridPane fx:id="grid" hgap="8" vgap="8" stylesheets="@bitferry.css"
           xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
           fx:controller="org.bitferry.gui.EncryptionDialogController">
   <padding>
@@ -33,10 +33,10 @@
     <ToggleGroup fx:id="passwordStorage"/>
   </fx:define>
   <children>
-    <Label fx:id="hintLabel" text="Encryption:" style="-fx-text-fill: #222222;"/>
-    <Label fx:id="noCryptHint" text="(none) — pick a crypt mode via the task form radios" style="-fx-text-fill: #222222;"/>
+    <Label fx:id="hintLabel" text="Encryption:"/>
+    <Label fx:id="noCryptHint" text="(none) — pick a crypt mode via the task form radios"/>
 
-    <Label fx:id="profileLabel" text="Encryption options:" style="-fx-text-fill: #222222;"/>
+    <Label fx:id="profileLabel" text="Encryption options:"/>
     <HBox fx:id="profileControl" spacing="6">
       <TextField fx:id="profile" promptText="extra crypt options, comma-separated (optional)" prefColumnCount="14" HBox.hgrow="ALWAYS">
         <tooltip>
@@ -50,26 +50,26 @@
       </Button>
     </HBox>
 
-    <Label fx:id="passwordLabel" text="Password:" style="-fx-text-fill: #222222;"/>
+    <Label fx:id="passwordLabel" text="Password:"/>
     <PasswordField fx:id="password"/>
 
-    <Label fx:id="passwordConfirmLabel" text="Confirm:" style="-fx-text-fill: #222222;"/>
+    <Label fx:id="passwordConfirmLabel" text="Confirm:"/>
     <PasswordField fx:id="passwordConfirm"/>
 
-    <Label fx:id="saltLabel" text="Salt:" style="-fx-text-fill: #222222;"/>
+    <Label fx:id="saltLabel" text="Salt:"/>
     <PasswordField fx:id="salt" disable="true">
       <tooltip>
         <Tooltip text="The secondary crypt password (the filename encryption salt); left empty, none is set — required when reusing an existing crypt remote created with a custom salt. The restic backend keeps no salt"/>
       </tooltip>
     </PasswordField>
 
-    <Label fx:id="saltConfirmLabel" text="Confirm:" style="-fx-text-fill: #222222;"/>
+    <Label fx:id="saltConfirmLabel" text="Confirm:"/>
     <PasswordField fx:id="saltConfirm" disable="true"/>
 
-    <Label fx:id="keyringLabel" text="Password storage:" style="-fx-text-fill: #222222;"/>
+    <Label fx:id="keyringLabel" text="Password storage:"/>
     <HBox fx:id="keyring" spacing="12" alignment="CENTER_LEFT">
-      <RadioButton fx:id="keyringChoice" text="user keyring (stays on this host)" toggleGroup="$passwordStorage" style="-fx-text-fill: #222222;"/>
-      <RadioButton fx:id="vaultChoice" text="volume vault (travels with the volume)" toggleGroup="$passwordStorage" selected="true" style="-fx-text-fill: #222222;"/>
+      <RadioButton fx:id="keyringChoice" text="user keyring (stays on this host)" toggleGroup="$passwordStorage"/>
+      <RadioButton fx:id="vaultChoice" text="volume vault (travels with the volume)" toggleGroup="$passwordStorage" selected="true"/>
     </HBox>
   </children>
 </GridPane>

@@ -48,6 +48,7 @@ final class WindowSettings {
   private boolean simulate;
   private String volumesSort = "";
   private String tasksSort = "";
+  private String theme = Themes.DEFAULT_ID;
 
   /// Read the persisted state (the missing entries fall back to the defaults).
   static WindowSettings load() {
@@ -63,6 +64,7 @@ final class WindowSettings {
     settings.simulate = prefs.getBoolean("simulate", false);
     settings.volumesSort = prefs.get("volumesSort", "");
     settings.tasksSort = prefs.get("tasksSort", "");
+    settings.theme = Themes.normalizeId(prefs.get("theme", Themes.DEFAULT_ID));
     return settings;
   }
 
@@ -185,6 +187,14 @@ final class WindowSettings {
     save();
   }
 
+  String theme() {
+    return theme;
+  }
+
+  void theme(String theme) {
+    this.theme = Themes.normalizeId(theme);
+  }
+
   /// Restore any persisted sort order for `table` under `key` (`"volumesSort"` or
   /// `"tasksSort"`) and persist subsequent column-header clicks immediately.
   void bindSortOrder(javafx.scene.control.TableView<?> table, String key) {
@@ -253,6 +263,7 @@ final class WindowSettings {
     prefs.putBoolean("simulate", simulate);
     prefs.put("volumesSort", volumesSort);
     prefs.put("tasksSort", tasksSort);
+    prefs.put("theme", theme);
     try {
       prefs.flush();
     } catch (BackingStoreException e) {

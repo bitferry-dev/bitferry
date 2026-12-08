@@ -1,5 +1,6 @@
 package org.bitferry.gui;
 
+import javafx.scene.Node;
 import javafx.scene.paint.Color;
 import javafx.scene.text.*;
 
@@ -32,16 +33,77 @@ public final class AnsiParser {
   public static final Color BRIGHT_CYAN = Color.web("#00838f");
   public static final Color BRIGHT_WHITE = Color.web("#24292e");
 
+  // Dark-background ANSI palette
+  public static final Color DARK_DEFAULT_FG = Color.web("#c9d1d9");
+  public static final Color DARK_DIM_FG = Color.web("#8b949e");
+  public static final Color DARK_BLACK = Color.web("#6e7681");
+  public static final Color DARK_RED = Color.web("#ff7b72");
+  public static final Color DARK_GREEN = Color.web("#3fb950");
+  public static final Color DARK_YELLOW = Color.web("#d29922");
+  public static final Color DARK_BLUE = Color.web("#58a6ff");
+  public static final Color DARK_MAGENTA = Color.web("#bc8cff");
+  public static final Color DARK_CYAN = Color.web("#39c5cf");
+  public static final Color DARK_WHITE = Color.web("#b1bac4");
+  public static final Color DARK_BRIGHT_BLACK = Color.web("#8b949e");
+  public static final Color DARK_BRIGHT_RED = Color.web("#ffa198");
+  public static final Color DARK_BRIGHT_GREEN = Color.web("#56d364");
+  public static final Color DARK_BRIGHT_YELLOW = Color.web("#e3b341");
+  public static final Color DARK_BRIGHT_BLUE = Color.web("#79c0ff");
+  public static final Color DARK_BRIGHT_MAGENTA = Color.web("#d2a8ff");
+  public static final Color DARK_BRIGHT_CYAN = Color.web("#56d4dd");
+  public static final Color DARK_BRIGHT_WHITE = Color.web("#f0f6fc");
+
+  private enum Slot {
+    DEFAULT(DEFAULT_FG, DARK_DEFAULT_FG),
+    BLACK(AnsiParser.BLACK, DARK_BLACK),
+    RED(AnsiParser.RED, DARK_RED),
+    GREEN(AnsiParser.GREEN, DARK_GREEN),
+    YELLOW(AnsiParser.YELLOW, DARK_YELLOW),
+    BLUE(AnsiParser.BLUE, DARK_BLUE),
+    MAGENTA(AnsiParser.MAGENTA, DARK_MAGENTA),
+    CYAN(AnsiParser.CYAN, DARK_CYAN),
+    WHITE(AnsiParser.WHITE, DARK_WHITE),
+    BRIGHT_BLACK(AnsiParser.BRIGHT_BLACK, DARK_BRIGHT_BLACK),
+    BRIGHT_RED(AnsiParser.BRIGHT_RED, DARK_BRIGHT_RED),
+    BRIGHT_GREEN(AnsiParser.BRIGHT_GREEN, DARK_BRIGHT_GREEN),
+    BRIGHT_YELLOW(AnsiParser.BRIGHT_YELLOW, DARK_BRIGHT_YELLOW),
+    BRIGHT_BLUE(AnsiParser.BRIGHT_BLUE, DARK_BRIGHT_BLUE),
+    BRIGHT_MAGENTA(AnsiParser.BRIGHT_MAGENTA, DARK_BRIGHT_MAGENTA),
+    BRIGHT_CYAN(AnsiParser.BRIGHT_CYAN, DARK_BRIGHT_CYAN),
+    BRIGHT_WHITE(AnsiParser.BRIGHT_WHITE, DARK_BRIGHT_WHITE);
+
+    final Color light;
+    final Color dark;
+
+    Slot(Color light, Color dark) {
+      this.light = light;
+      this.dark = dark;
+    }
+
+    Color color(boolean isDark) {
+      return isDark ? dark : light;
+    }
+  }
+
+  private record StyleTag(Slot slot, boolean dim) {}
+
+  private static final String STYLE_KEY = "bitferry.ansiStyle";
+
   private AnsiParser() {}
 
-  /// Parse a line of text, extracting ANSI SGR sequences into styled Text nodes
-  /// with a trailing newline.
+  /// Parse a line of text using the currently active theme polarity.
   public static List<Text> parseLine(String line) {
+    return parseLine(line, Themes.isDark());
+  }
+
+  /// Parse a line of text, extracting ANSI SGR sequences into styled Text nodes
+  /// with a trailing newline for either light or dark backgrounds.
+  public static List<Text> parseLine(String line, boolean dark) {
     List<Text> result = new ArrayList<>();
     if (line == null || line.isEmpty()) {
       Text empty = new Text("\n");
       empty.setFont(getFont(false, false));
-      empty.setFill(DEFAULT_FG);
+      applyColor(empty, Slot.DEFAULT, null, false, dark);
       result.add(empty);
       return result;
     }
@@ -50,7 +112,8 @@ public final class AnsiParser {
     boolean dim = false;
     boolean italic = false;
     boolean underline = false;
-    Color fgColor = DEFAULT_FG;
+    Slot fgSlot = Slot.DEFAULT;
+    Color customColor = null;
 
     StringBuilder currentText = new StringBuilder();
 
@@ -74,7 +137,7 @@ public final class AnsiParser {
           char finalChar = line.charAt(j);
           if (finalChar == 'm') {
             if (currentText.length() > 0) {
-              result.add(createText(currentText.toString(), bold, dim, italic, underline, fgColor));
+              result.add(createText(currentText.toString(), bold, dim, italic, underline, fgSlot, customColor, dark));
               currentText.setLength(0);
             }
             String params = line.substring(i + 2, j);
@@ -83,7 +146,8 @@ public final class AnsiParser {
               dim = false;
               italic = false;
               underline = false;
-              fgColor = DEFAULT_FG;
+              fgSlot = Slot.DEFAULT;
+              customColor = null;
             } else {
               String[] tokens = params.split(";");
               for (int t = 0; t < tokens.length; t++) {
@@ -100,7 +164,8 @@ public final class AnsiParser {
                     dim = false;
                     italic = false;
                     underline = false;
-                    fgColor = DEFAULT_FG;
+                    fgSlot = Slot.DEFAULT;
+                    customColor = null;
                   }
                   case 1 -> bold = true;
                   case 2 -> dim = true;
@@ -112,38 +177,45 @@ public final class AnsiParser {
                   }
                   case 23 -> italic = false;
                   case 24 -> underline = false;
-                  case 30 -> fgColor = BLACK;
-                  case 31 -> fgColor = RED;
-                  case 32 -> fgColor = GREEN;
-                  case 33 -> fgColor = YELLOW;
-                  case 34 -> fgColor = BLUE;
-                  case 35 -> fgColor = MAGENTA;
-                  case 36 -> fgColor = CYAN;
-                  case 37 -> fgColor = WHITE;
-                  case 39 -> fgColor = DEFAULT_FG;
-                  case 90 -> fgColor = BRIGHT_BLACK;
-                  case 91 -> fgColor = BRIGHT_RED;
-                  case 92 -> fgColor = BRIGHT_GREEN;
-                  case 93 -> fgColor = BRIGHT_YELLOW;
-                  case 94 -> fgColor = BRIGHT_BLUE;
-                  case 95 -> fgColor = BRIGHT_MAGENTA;
-                  case 96 -> fgColor = BRIGHT_CYAN;
-                  case 97 -> fgColor = BRIGHT_WHITE;
+                  case 30 -> { fgSlot = Slot.BLACK; customColor = null; }
+                  case 31 -> { fgSlot = Slot.RED; customColor = null; }
+                  case 32 -> { fgSlot = Slot.GREEN; customColor = null; }
+                  case 33 -> { fgSlot = Slot.YELLOW; customColor = null; }
+                  case 34 -> { fgSlot = Slot.BLUE; customColor = null; }
+                  case 35 -> { fgSlot = Slot.MAGENTA; customColor = null; }
+                  case 36 -> { fgSlot = Slot.CYAN; customColor = null; }
+                  case 37 -> { fgSlot = Slot.WHITE; customColor = null; }
+                  case 39 -> { fgSlot = Slot.DEFAULT; customColor = null; }
+                  case 90 -> { fgSlot = Slot.BRIGHT_BLACK; customColor = null; }
+                  case 91 -> { fgSlot = Slot.BRIGHT_RED; customColor = null; }
+                  case 92 -> { fgSlot = Slot.BRIGHT_GREEN; customColor = null; }
+                  case 93 -> { fgSlot = Slot.BRIGHT_YELLOW; customColor = null; }
+                  case 94 -> { fgSlot = Slot.BRIGHT_BLUE; customColor = null; }
+                  case 95 -> { fgSlot = Slot.BRIGHT_MAGENTA; customColor = null; }
+                  case 96 -> { fgSlot = Slot.BRIGHT_CYAN; customColor = null; }
+                  case 97 -> { fgSlot = Slot.BRIGHT_WHITE; customColor = null; }
                   case 38 -> {
                     if (t + 4 < tokens.length && "2".equals(tokens[t + 1])) {
                       try {
                         int r = Integer.parseInt(tokens[t + 2]);
                         int g = Integer.parseInt(tokens[t + 3]);
                         int b = Integer.parseInt(tokens[t + 4]);
-                        fgColor = Color.rgb(Math.min(255, Math.max(0, r)),
-                                            Math.min(255, Math.max(0, g)),
-                                            Math.min(255, Math.max(0, b)));
+                        fgSlot = null;
+                        customColor = Color.rgb(Math.min(255, Math.max(0, r)),
+                                                Math.min(255, Math.max(0, g)),
+                                                Math.min(255, Math.max(0, b)));
                       } catch (NumberFormatException ignored) {}
                       t += 4;
                     } else if (t + 2 < tokens.length && "5".equals(tokens[t + 1])) {
                       try {
                         int n = Integer.parseInt(tokens[t + 2]);
-                        fgColor = color256(n);
+                        if (n >= 0 && n < 16) {
+                          fgSlot = slotForAnsi16(n);
+                          customColor = null;
+                        } else {
+                          fgSlot = null;
+                          customColor = color256(n, dark);
+                        }
                       } catch (NumberFormatException ignored) {}
                       t += 2;
                     }
@@ -178,13 +250,13 @@ public final class AnsiParser {
     }
 
     if (currentText.length() > 0) {
-      result.add(createText(currentText.toString(), bold, dim, italic, underline, fgColor));
+      result.add(createText(currentText.toString(), bold, dim, italic, underline, fgSlot, customColor, dark));
     }
 
     if (result.isEmpty()) {
       Text nl = new Text("\n");
       nl.setFont(getFont(false, false));
-      nl.setFill(DEFAULT_FG);
+      applyColor(nl, Slot.DEFAULT, null, false, dark);
       result.add(nl);
     } else {
       Text last = result.get(result.size() - 1);
@@ -192,6 +264,16 @@ public final class AnsiParser {
     }
 
     return result;
+  }
+
+  /// Re-tint already rendered log nodes in a [TextFlow] after switching between light and dark themes.
+  public static void recolor(TextFlow flow, boolean dark) {
+    if (flow == null) return;
+    for (Node node : flow.getChildren()) {
+      if (node instanceof Text text && text.getProperties().get(STYLE_KEY) instanceof StyleTag tag) {
+        applyColor(text, tag.slot(), null, tag.dim(), dark);
+      }
+    }
   }
 
   /// Strip all ANSI escape sequences from the string.
@@ -205,21 +287,33 @@ public final class AnsiParser {
       .replaceAll("\u001B\\[[\\u0020-\\u003F]*[\\u0040-\\u007E]?", "");
   }
 
-  private static Text createText(String content, boolean bold, boolean dim, boolean italic, boolean underline, Color fgColor) {
+  private static Text createText(String content, boolean bold, boolean dim, boolean italic, boolean underline,
+                                 Slot fgSlot, Color customColor, boolean dark) {
     if (content.endsWith("\r")) {
       content = content.substring(0, content.length() - 1);
     }
     Text text = new Text(content);
     text.setFont(getFont(bold, italic));
-    Color fill = fgColor;
-    if (dim) {
-      fill = (fill == DEFAULT_FG) ? DIM_FG : Color.color(fill.getRed(), fill.getGreen(), fill.getBlue(), 0.65);
-    }
-    text.setFill(fill);
+    applyColor(text, fgSlot, customColor, dim, dark);
     if (underline) {
       text.setUnderline(true);
     }
     return text;
+  }
+
+  private static void applyColor(Text text, Slot fgSlot, Color customColor, boolean dim, boolean dark) {
+    if (fgSlot != null) {
+      text.getProperties().put(STYLE_KEY, new StyleTag(fgSlot, dim));
+      if (dim && fgSlot == Slot.DEFAULT) {
+        text.setFill(dark ? DARK_DIM_FG : DIM_FG);
+      } else {
+        Color fill = fgSlot.color(dark);
+        text.setFill(dim ? Color.color(fill.getRed(), fill.getGreen(), fill.getBlue(), 0.65) : fill);
+      }
+      return;
+    }
+    Color fill = customColor != null ? customColor : (dark ? DARK_DEFAULT_FG : DEFAULT_FG);
+    text.setFill(dim ? Color.color(fill.getRed(), fill.getGreen(), fill.getBlue(), 0.65) : fill);
   }
 
   private static Font getFont(boolean bold, boolean italic) {
@@ -228,31 +322,31 @@ public final class AnsiParser {
     return Font.font("Monospaced", weight, posture, 12);
   }
 
-  private static Color color256(int n) {
-    if (n < 0 || n > 255) return DEFAULT_FG;
-    if (n < 8) {
-      return switch (n) {
-        case 0 -> BLACK;
-        case 1 -> RED;
-        case 2 -> GREEN;
-        case 3 -> YELLOW;
-        case 4 -> BLUE;
-        case 5 -> MAGENTA;
-        case 6 -> CYAN;
-        default -> WHITE;
-      };
-    }
+  private static Slot slotForAnsi16(int n) {
+    return switch (n) {
+      case 0 -> Slot.BLACK;
+      case 1 -> Slot.RED;
+      case 2 -> Slot.GREEN;
+      case 3 -> Slot.YELLOW;
+      case 4 -> Slot.BLUE;
+      case 5 -> Slot.MAGENTA;
+      case 6 -> Slot.CYAN;
+      case 7 -> Slot.WHITE;
+      case 8 -> Slot.BRIGHT_BLACK;
+      case 9 -> Slot.BRIGHT_RED;
+      case 10 -> Slot.BRIGHT_GREEN;
+      case 11 -> Slot.BRIGHT_YELLOW;
+      case 12 -> Slot.BRIGHT_BLUE;
+      case 13 -> Slot.BRIGHT_MAGENTA;
+      case 14 -> Slot.BRIGHT_CYAN;
+      default -> Slot.BRIGHT_WHITE;
+    };
+  }
+
+  private static Color color256(int n, boolean dark) {
+    if (n < 0 || n > 255) return dark ? DARK_DEFAULT_FG : DEFAULT_FG;
     if (n < 16) {
-      return switch (n) {
-        case 8 -> BRIGHT_BLACK;
-        case 9 -> BRIGHT_RED;
-        case 10 -> BRIGHT_GREEN;
-        case 11 -> BRIGHT_YELLOW;
-        case 12 -> BRIGHT_BLUE;
-        case 13 -> BRIGHT_MAGENTA;
-        case 14 -> BRIGHT_CYAN;
-        default -> BRIGHT_WHITE;
-      };
+      return slotForAnsi16(n).color(dark);
     }
     if (n < 232) {
       int idx = n - 16;

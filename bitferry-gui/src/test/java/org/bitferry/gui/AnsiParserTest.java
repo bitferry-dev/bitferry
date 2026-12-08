@@ -145,4 +145,22 @@ class AnsiParserTest {
     String line = "\u001B[1m[1/5]\u001B[0m \u001B[36mbackup:t1\u001B[0m  \u001B[32m✓ success\u001B[0m";
     assertEquals("[1/5] backup:t1  ✓ success", AnsiParser.stripAnsi(line));
   }
+
+  @Test
+  void darkPaletteAndLiveRecolorWorkAcrossPolaritySwitch() {
+    String line = "\u001B[31mError\u001B[0m plain";
+    List<Text> lightNodes = AnsiParser.parseLine(line, false);
+    assertEquals(AnsiParser.RED, lightNodes.get(0).getFill());
+    assertEquals(AnsiParser.DEFAULT_FG, lightNodes.get(1).getFill());
+
+    TextFlow flow = new TextFlow();
+    flow.getChildren().setAll(lightNodes);
+    AnsiParser.recolor(flow, true);
+    assertEquals(AnsiParser.DARK_RED, lightNodes.get(0).getFill());
+    assertEquals(AnsiParser.DARK_DEFAULT_FG, lightNodes.get(1).getFill());
+
+    AnsiParser.recolor(flow, false);
+    assertEquals(AnsiParser.RED, lightNodes.get(0).getFill());
+    assertEquals(AnsiParser.DEFAULT_FG, lightNodes.get(1).getFill());
+  }
 }

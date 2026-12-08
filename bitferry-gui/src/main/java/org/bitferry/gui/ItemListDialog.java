@@ -1,8 +1,6 @@
 package org.bitferry.gui;
 
-import javafx.application.*;
 import javafx.scene.control.*;
-import javafx.scene.paint.*;
 import javafx.stage.*;
 
 import java.util.*;
@@ -12,8 +10,6 @@ import java.util.*;
 /// FXML-backed form (items.fxml + ItemListController) wrapped in a plain dialog
 /// shell carrying the title, the buttons, and the result conversion.
 final class ItemListDialog {
-
-  private static final Color DARK_TEXT = Color.web("#222222");
 
   private ItemListDialog() {}
 
@@ -30,18 +26,7 @@ final class ItemListDialog {
     dialog.getDialogPane().getButtonTypes().setAll(ButtonType.OK, ButtonType.CANCEL);
     dialog.getDialogPane().setPrefWidth(540);
     dialog.getDialogPane().setPrefHeight(400);
-    dialog.getDialogPane().setStyle("-fx-text-fill: #222222;");
     Dialogs.centerOnScreen(dialog, owner);
-    // Ensure all static text labels within the dialog pane are crisp dark text
-    // (the FXML styles the form's own labels; this covers the shell's header)
-    Platform.runLater(() -> {
-      dialog.getDialogPane().lookupAll(".label").forEach(node -> {
-        if (node instanceof Label l) {
-          l.setTextFill(DARK_TEXT);
-          l.setStyle("-fx-text-fill: #222222;");
-        }
-      });
-    });
     dialog.setResultConverter(buttonType -> buttonType == ButtonType.OK ? controller.cleanedItems() : null);
     return dialog.showAndWait();
   }

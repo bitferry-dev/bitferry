@@ -861,6 +861,46 @@ class TasksControllerTest {
         }
     }
 
+    @Test
+    void rowAndCellColorsAdaptToDarkAndLightThemes() throws Exception {
+        Task staleTask = new Replicate(manager,
+            new VolumeEndpoint(manager, "missing_theme_vol", "sub"),
+            Endpoints.parse(manager, ":" + volume.tag() + ":theme-ok"),
+            null, List.of(), List.of());
+        TasksController.Row row = new TasksController.Row(staleTask);
+
+        onFx(() -> {
+            try {
+                // Dark theme: light foregrounds on normal/unfocused rows and high-contrast focused bar
+                Themes.apply(Themes.Preset.DRACULA);
+                assertEquals(Color.web("#6ccb5f"), TasksController.statusColor(true, false));
+                assertEquals(Color.web("#ff7b72"), TasksController.statusColor(false, false));
+                assertEquals(Color.WHITE, TasksController.statusColor(true, true));
+                assertEquals(Color.web("#ffcdd2"), TasksController.statusColor(false, true));
+                assertEquals(Color.web("#e6edf3"), TasksController.EndpointTableCell.pathColor(false));
+                assertEquals(Color.WHITE, TasksController.EndpointTableCell.pathColor(true));
+                assertEquals(Color.web("#4cc2ff"), TasksController.EndpointTableCell.tagColor(false, false));
+                assertEquals(Color.web("#ff7b72"), TasksController.EndpointTableCell.tagColor(true, false));
+
+                // Live polarity switch updates rendered cells via trackSelectionBar
+                TasksController.EndpointTableCell destCell =
+                    new TasksController.EndpointTableCell(TasksController.Row::destinationEndpoint);
+                destCell.update(row, row.destination.get());
+                assertEquals(Color.web("#4cc2ff"), destCell.tagLabel().getTextFill());
+                assertEquals(Color.web("#e6edf3"), destCell.pathLabel().getTextFill());
+
+                // Light AtlantaFX theme: dark/plain palette on light selection bar
+                Themes.apply(Themes.Preset.PRIMER_LIGHT);
+                assertEquals(Color.web("#00838f"), destCell.tagLabel().getTextFill());
+                assertEquals(Color.web("#222222"), destCell.pathLabel().getTextFill());
+                assertEquals(Color.web("#2e7d32"), TasksController.statusColor(true, true));
+                assertEquals(Color.web("#c62828"), TasksController.statusColor(false, true));
+            } finally {
+                Themes.apply(Themes.Preset.MODENA);
+            }
+        });
+    }
+
     private static KeyEvent shortcutKey(KeyCode code, boolean shift) {
         boolean mac = System.getProperty("os.name", "").toLowerCase().contains("mac");
         return new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, shift, !mac, false, mac);

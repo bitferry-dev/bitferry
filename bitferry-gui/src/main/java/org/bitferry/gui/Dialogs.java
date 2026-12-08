@@ -55,11 +55,12 @@ final class Dialogs {
 
   /// Center the dialog on the screen hosting the specified owner window (the primary
   /// screen when ownerless): the dialog size is only known after the showing layout
-  /// pass, hence the shown-hook positioning. The owner-based screen resolution keeps
-  /// the multi-monitor setups sane - the dialogs appear on the screen the application
-  /// lives on rather than at the platform's default placement.
+  /// pass, hence the shown-hook sizing and positioning. The owner-based screen
+  /// resolution keeps the multi-monitor setups sane - the dialogs appear on the
+  /// screen the application lives on rather than at the platform's default placement.
   static void centerOnScreen(Dialog<?> dialog, Window owner) {
     Icons.applyAppIcon(dialog);
+    Themes.attachStylesheet(dialog.getDialogPane());
     dialog.setOnShown(x -> {
       Screen screen = Screen.getPrimary();
       if (owner != null) {
@@ -72,8 +73,15 @@ final class Dialogs {
       }
       Rectangle2D bounds = screen.getVisualBounds();
       Window window = dialog.getDialogPane().getScene().getWindow();
-      window.setX(bounds.getMinX() + (bounds.getWidth() - window.getWidth()) / 2);
-      window.setY(bounds.getMinY() + (bounds.getHeight() - window.getHeight()) / 2);
+      Runnable fitAndCenter = () -> {
+        dialog.getDialogPane().applyCss();
+        dialog.getDialogPane().layout();
+        window.sizeToScene();
+        window.setX(bounds.getMinX() + (bounds.getWidth() - window.getWidth()) / 2);
+        window.setY(bounds.getMinY() + (bounds.getHeight() - window.getHeight()) / 2);
+      };
+      fitAndCenter.run();
+      Platform.runLater(fitAndCenter);
     });
   }
 
@@ -236,18 +244,9 @@ final class Dialogs {
     ((Button) dialog.getDialogPane().lookupButton(ButtonType.OK)).setText(okLabel);
     dialog.getDialogPane().setContent(form.pane());
     dialog.setResizable(true);
-    dialog.getDialogPane().setStyle("-fx-text-fill: #222222;");
     dialog.getDialogPane().applyCss();
     dialog.getDialogPane().layout();
     centerOnScreen(dialog, context.ownerWindow);
-    Platform.runLater(() -> {
-      dialog.getDialogPane().lookupAll(".label").forEach(node -> {
-        if (node instanceof Label l) {
-          l.setTextFill(javafx.scene.paint.Color.web("#222222"));
-          l.setStyle("-fx-text-fill: #222222;");
-        }
-      });
-    });
     // The validation rides on the OK button's action filter: a failing form keeps
     // the dialog open with the typed input intact (the post-close validation would
     // discard everything the user typed). The pre-flight check validates the candidate
@@ -625,7 +624,6 @@ final class Dialogs {
     operationPicker.setTitle("Repair task " + task.tag());
     operationPicker.setHeaderText("Pick the repair operation");
     operationPicker.setContentText("Operation:");
-    operationPicker.getDialogPane().setStyle("-fx-text-fill: #222222;");
     centerOnScreen(operationPicker, context.ownerWindow);
     operationPicker.showAndWait().ifPresent(operation -> previewRepair(context, logs, task, operation));
   }
@@ -735,7 +733,6 @@ final class Dialogs {
         if (!selectBtn.isDisable()) selectBtn.fire();
       });
       dialog.getDialogPane().setContent(picker.pane());
-      dialog.getDialogPane().setStyle("-fx-text-fill: #222222;");
       centerOnScreen(dialog, window);
       picked = dialog.showAndWait().filter(ButtonType.OK::equals).flatMap(x -> picker.selectedChoice());
     }

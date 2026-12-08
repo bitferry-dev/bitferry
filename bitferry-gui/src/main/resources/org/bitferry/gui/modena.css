@@ -1,0 +1,54 @@
+/* Fallback theme tokens and utility classes when JavaFX Modena is active. */
+
+.root {
+  -color-fg-default: #222222;
+  -color-fg-muted: #666666;
+  -color-fg-emphasis: #ffffff;
+  -color-bg-default: -fx-control-inner-background;
+  -color-bg-subtle: rgba(0, 0, 0, 0.03);
+  -color-border-default: #c9c9c9;
+  -color-cell-fg: -fx-text-background-color;
+  -color-accent-fg: #00838f;
+  -color-success-fg: #2e7d32;
+  -color-danger-fg: #c62828;
+  -color-warning-fg: #e65100;
+  -color-warning-emphasis: #ef6c00;
+}
+
+.text-muted {
+  -fx-text-fill: #666666;
+}
+
+.text-small {
+  -fx-font-size: 11px;
+}
+
+.label.success {
+  -fx-text-fill: #2e7d32;
+}
+
+.label.danger {
+  -fx-text-fill: #c62828;
+}
+
+.button.success {
+  -fx-base: #e8f5e9;
+}
+
+.button.warning.button-outlined {
+  -fx-base: #fff3e0;
+}
+
+.button.danger.button-outlined {
+  -fx-base: #ffebee;
+}
+
+.table-row-cell:filled:selected .label.endpoint-tag,
+.table-cell:filled:selected .label.endpoint-tag {
+  -fx-text-fill: #80deea;
+}
+
+.table-row-cell:filled:selected .label.endpoint-tag:stale,
+.table-cell:filled:selected .label.endpoint-tag:stale {
+  -fx-text-fill: #ffcdd2;
+}

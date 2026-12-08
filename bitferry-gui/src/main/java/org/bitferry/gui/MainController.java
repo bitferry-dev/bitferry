@@ -48,6 +48,9 @@ public final class MainController {
   @FXML
   private MenuItem searchRootsItem;
 
+  @FXML
+  private Menu themeMenu;
+
   /// The info line: the product identity and the project home site link.
   @FXML
   private Label infoLabel;
@@ -105,6 +108,7 @@ public final class MainController {
     // The info line carries the build version and the user-facing project page
     infoLabel.setText("bitferry " + Bitferry.VERSION);
     homeSite.setText(Bitferry.PROJECT_HOME);
+    populateThemeMenu(Themes.currentPreset());
 
     root.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
       if (KEY_EXECUTE_ALL_F.match(event) || KEY_EXECUTE_ALL_ENTER.match(event)) {
@@ -160,6 +164,7 @@ public final class MainController {
     this.context = context;
     this.settings = settings;
     this.runner = new Runner(context, logPaneController);
+    populateThemeMenu(settings != null ? Themes.Preset.fromId(settings.theme()) : Themes.currentPreset());
     context.logger = logPaneController::log;
     // The media watcher defers the re-probe while the runner carries the run
     context.busy = runner::isBusy;
@@ -405,5 +410,27 @@ public final class MainController {
     abort.setDisable(!disabled);
     volumesPaneController.setActionsDisabled(disabled);
     tasksPaneController.setActionsDisabled(disabled);
+  }
+
+  private void populateThemeMenu(Themes.Preset active) {
+    if (themeMenu == null) return;
+    themeMenu.getItems().clear();
+    ToggleGroup group = new ToggleGroup();
+    for (Themes.Preset preset : Themes.Preset.values()) {
+      RadioMenuItem item = new RadioMenuItem(preset.label());
+      item.setUserData(preset);
+      item.setToggleGroup(group);
+      item.setSelected(preset == active);
+      item.setOnAction(event -> {
+        Themes.apply(preset);
+        if (this.settings != null) {
+          this.settings.theme(preset.id());
+        }
+      });
+      themeMenu.getItems().add(item);
+      if (preset == Themes.Preset.MODENA || preset == Themes.Preset.DRACULA) {
+        themeMenu.getItems().add(new SeparatorMenuItem());
+      }
+    }
   }
 }

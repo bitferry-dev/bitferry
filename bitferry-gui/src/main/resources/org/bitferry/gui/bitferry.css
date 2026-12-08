@@ -1,0 +1,66 @@
+/* Bitferry semantic styles layered on top of AtlantaFX theme variables. */
+
+.sidebar-panel {
+  -fx-background-color: -color-bg-subtle;
+  -fx-border-color: -color-border-default;
+  -fx-border-radius: 6px;
+  -fx-background-radius: 6px;
+  -fx-padding: 12px;
+}
+
+.log-scroll,
+.log-scroll > .viewport {
+  -fx-background-color: -color-bg-default;
+}
+
+.log-flow {
+  -fx-background-color: -color-bg-default;
+  -fx-padding: 4px;
+}
+
+.button.warning.button-outlined {
+  -color-button-bg: -color-bg-default;
+  -color-button-fg: -color-warning-fg;
+  -color-button-border: -color-warning-emphasis;
+  -color-button-bg-hover: -color-warning-emphasis;
+  -color-button-fg-hover: -color-fg-emphasis;
+  -color-button-border-hover: -color-warning-emphasis;
+  -color-button-bg-focused: -color-bg-default;
+  -color-button-fg-focused: -color-warning-fg;
+  -color-button-border-focused: -color-warning-emphasis;
+  -color-button-bg-pressed: -color-warning-emphasis;
+  -color-button-fg-pressed: -color-fg-emphasis;
+  -color-button-border-pressed: transparent;
+}
+
+.label.endpoint-tag {
+  -fx-font-size: 0.85em;
+  -fx-text-fill: -color-accent-fg;
+}
+
+.label.endpoint-tag:stale {
+  -fx-text-fill: -color-danger-fg;
+}
+
+.label.endpoint-path {
+  -fx-text-fill: -color-cell-fg;
+}
+
+.task-form-scroll {
+  -fx-background-color: transparent;
+  -fx-padding: 0;
+}
+
+.label.text-accent {
+  -fx-text-fill: -color-accent-fg;
+}
+
+.dialog-pane {
+  -fx-max-width: 100000;
+  -fx-max-height: 100000;
+}
+
+.endpoint-box,
+.endpoint-box > .label {
+  -fx-background-color: transparent;
+}

@@ -30,6 +30,7 @@ public final class Main extends Application {
 
     context = new AppContext();
     WindowSettings settings = WindowSettings.load();
+    Themes.apply(settings.theme());
     FXMLLoader loader = new FXMLLoader(Main.class.getResource("main.fxml"));
     Parent root = loader.load();
     MainController controller = loader.getController();
@@ -37,6 +38,7 @@ public final class Main extends Application {
     controller.init(context, settings, getHostServices());
 
     Scene scene = new Scene(root);
+    Themes.attachStylesheet(scene);
     stage.setScene(scene);
     stage.setTitle("Bitferry " + Bitferry.VERSION);
     Icons.applyAppIcon(stage);

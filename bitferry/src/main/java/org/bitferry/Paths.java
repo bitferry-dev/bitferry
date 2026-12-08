@@ -101,7 +101,7 @@ public final class Paths {
           // WINDOWS: the legal Windows directory names may carry ';'-the refusal is
           // deliberate, confirm the frontends surface it acceptably on such entries
           if (trimmed.contains(File.pathSeparator)) {
-            throw new BitferryError("The volume search path '" + trimmed + "' contains the path separator '" + File.pathSeparator + "' and cannot be persisted");
+            throw new BitferryError("The Bitferry volume search path '" + trimmed + "' contains the path separator '" + File.pathSeparator + "' and cannot be persisted");
           }
           valid.add(trimmed);
         }
@@ -115,7 +115,7 @@ public final class Paths {
     try {
       prefs.flush();
     } catch (BackingStoreException e) {
-      LOG.log(Level.WARNING, () -> "The volume search paths persistence failed: " + e);
+      LOG.log(Level.WARNING, () -> "The Bitferry volume search paths persistence failed: " + e);
     }
   }
 

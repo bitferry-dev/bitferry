@@ -285,7 +285,6 @@ public final class TaskWizardController implements TaskDraft {
       RadioButton radio = new RadioButton(info.title() + " — " + info.summary());
       radio.setToggleGroup(group);
       radio.setUserData(info);
-      radio.setStyle("-fx-text-fill: #222222;");
       radio.setMaxWidth(Double.MAX_VALUE);
       operationChoices.getChildren().add(radio);
     }
@@ -734,8 +733,8 @@ public final class TaskWizardController implements TaskDraft {
     for (int i = 0; i < steps.size(); i++) {
       Label label = new Label((i + 1) + "  " + stepTitle(steps.get(i)));
       label.setMaxWidth(Double.MAX_VALUE);
-      label.setStyle((i == stepIndex ? "-fx-font-weight: bold; -fx-text-fill: #00838f;" : "-fx-text-fill: #222222;")
-        + " -fx-padding: 2 0 2 0;");
+      label.setStyle(i == stepIndex ? "-fx-font-weight: bold; -fx-padding: 2 0 2 0;" : "-fx-padding: 2 0 2 0;");
+      if (i == stepIndex) label.getStyleClass().add("text-accent");
       stepsBox.getChildren().add(label);
     }
   }
@@ -890,7 +889,8 @@ public final class TaskWizardController implements TaskDraft {
     locationNote.setText(!recognized
       ? (typed.isEmpty() ? "" : "This location is not recognized - pick a folder with Browse.")
       : describe(endpoint));
-    locationNote.setStyle(recognized ? "-fx-text-fill: #222222;" : "-fx-text-fill: #c62828;");
+    locationNote.getStyleClass().remove("danger");
+    if (!recognized) locationNote.getStyleClass().add("danger");
 
     // The volume is mandatory at the unencrypted end of the restic tasks (the task
     // and its password live there), at the source of an encrypted sync (the crypt
@@ -1298,11 +1298,10 @@ public final class TaskWizardController implements TaskDraft {
 
   private void addSummary(String label, String value) {
     Label name = new Label(label);
-    name.setStyle("-fx-text-fill: #222222; -fx-font-weight: bold;");
+    name.setStyle("-fx-font-weight: bold;");
     Label text = new Label(value);
     text.setWrapText(true);
     text.setMaxWidth(Double.MAX_VALUE);
-    text.setStyle("-fx-text-fill: #222222;");
     summary.add(name, 0, summary.getRowCount());
     summary.add(text, 1, summary.getRowCount() - 1);
   }
@@ -1311,7 +1310,6 @@ public final class TaskWizardController implements TaskDraft {
     Label label = new Label("•  " + text);
     label.setWrapText(true);
     label.setMaxWidth(Double.MAX_VALUE);
-    label.setStyle("-fx-text-fill: #222222;");
     defaultsList.getChildren().add(label);
   }
 
