@@ -148,10 +148,12 @@ final class SingleInstance implements AutoCloseable {
             new InputStreamReader(client.getInputStream(), StandardCharsets.UTF_8));
         String line = reader.readLine();
         if (token.equals(line)) {
+          // Record or dispatch the activation before sending ACK so the caller
+          // observes the activation state as soon as acquire() returns.
+          triggerActivation();
           Writer writer = new OutputStreamWriter(client.getOutputStream(), StandardCharsets.UTF_8);
           writer.write(ACK + "\n");
           writer.flush();
-          triggerActivation();
         }
       } catch (SocketException e) {
         if (!closed.get()) {
