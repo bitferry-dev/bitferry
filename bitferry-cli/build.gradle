@@ -651,6 +651,7 @@ application {
     // restricted method) - enabled here so the installed distribution stays
     // warning-free and keeps working on the future JDKs with the integrity by default
     applicationDefaultJvmArgs = [
+        '-XX:+UseSerialGC',
         '-XX:TieredStopAtLevel=1',
         '--enable-native-access=org.fusesource.jansi,com.sun.jna'
     ]

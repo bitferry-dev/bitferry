@@ -108,8 +108,10 @@ jlink {
         // to $APPDIR/.. in jpackage launcher configs.
         // --enable-native-access: the jansi console and the JNA dispatch native load
         // via System::load (a restricted method) - required since the strong encapsulation
+        // -XX:+UseSerialGC: lightweight single-threaded GC for short-lived CLI commands
         // -XX:TieredStopAtLevel=1: short-lived CLI commands skip C2 profiling/compilation
         jvmArgs = ["-XX:AOTCache={{BIN_DIR}}/../lib/bitferry-cli.aot",
+                   "-XX:+UseSerialGC",
                    "-XX:TieredStopAtLevel=1",
                    "--enable-native-access=" + cliNativeAccess,
                    "-Djna.boot.library.path={{BIN_DIR}}/../lib"] + bundledToolProps
@@ -479,6 +481,7 @@ tasks.register('trainCliAot', Exec) {
     doFirst { aotDir.mkdirs() }
     commandLine javaBin.absolutePath,
             '-XX:AOTCacheOutput=' + cliAotCache.absolutePath,
+            '-XX:+UseSerialGC',
             // Must match the launcher's runtime flags exactly (the shared
             // cliNativeAccess variable): the AOT system invalidates the cache when
             // the module graph configuration differs
