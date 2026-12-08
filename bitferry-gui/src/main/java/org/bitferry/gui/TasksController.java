@@ -9,6 +9,7 @@ import javafx.fxml.*;
 import javafx.geometry.*;
 import javafx.scene.control.*;
 import javafx.scene.control.cell.*;
+import javafx.scene.input.KeyCode;
 import javafx.scene.layout.*;
 import javafx.scene.paint.*;
 
@@ -255,6 +256,21 @@ public final class TasksController {
         }
       });
       return row;
+    });
+    // The keyboard counterparts of the row double click and the Wizard button:
+    // Enter edits the selected task, consuming the key (or the window's default
+    // Execute button would fire along — a selected row keeps the key to itself
+    // even while a run locks the editing); Insert starts the new task wizard
+    table.setOnKeyPressed(event -> {
+      if (event.getCode() == KeyCode.ENTER) {
+        if (selected() != null) {
+          event.consume();
+          onModify();
+        }
+      } else if (event.getCode() == KeyCode.INSERT && !locked) {
+        event.consume();
+        onCreateWizard();
+      }
     });
     table.getSelectionModel().selectedItemProperty().addListener((x, was, now) -> updateButtons());
     updateButtons();

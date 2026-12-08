@@ -4,6 +4,8 @@
 
 - checkbox to hide stale tasks
 
+- sane keyboard shortcuts set
+
 # 1.x
 
 - endpoints have own ids for simpler referring on endpoint chaining

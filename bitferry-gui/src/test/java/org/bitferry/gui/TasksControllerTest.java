@@ -4,17 +4,24 @@ import org.bitferry.*;
 import org.bitferry.endpoint.*;
 import org.bitferry.task.*;
 import javafx.application.*;
+import javafx.event.Event;
 import javafx.fxml.*;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.VBox;
 import javafx.scene.paint.*;
 import org.junit.jupiter.api.*;
 
 import java.nio.file.*;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
+import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -99,39 +106,31 @@ class TasksControllerTest {
             null, List.of(), List.of());
         TasksController.Row row = new TasksController.Row(intactTask);
 
-        CountDownLatch done = new CountDownLatch(1);
-        Platform.runLater(() -> {
-            try {
-                // Test destination cell (intact volume endpoint)
-                TasksController.EndpointTableCell destCell =
-                    new TasksController.EndpointTableCell(TasksController.Row::destinationEndpoint);
-                destCell.update(row, row.destination.get());
+        onFx(() -> {
+            // Test destination cell (intact volume endpoint)
+            TasksController.EndpointTableCell destCell =
+                new TasksController.EndpointTableCell(TasksController.Row::destinationEndpoint);
+            destCell.update(row, row.destination.get());
 
-                assertTrue(destCell.tagLabel().isVisible());
-                assertEquals(":" + volume.tag() + ": ", destCell.tagLabel().getText());
-                assertEquals(Color.web("#00838f"), destCell.tagLabel().getTextFill(),
-                    "intact volume tag should be colored cyan");
-                assertTrue(destCell.tagLabel().getStyle().contains("-fx-font-size: 0.85em;"),
-                    "intact volume tag should have smaller font");
-                assertEquals(volume.root().resolve("data").normalize().toString(), destCell.pathLabel().getText(),
-                    "path label should show the full resolved path");
-                assertFalse(destCell.isStale());
+            assertTrue(destCell.tagLabel().isVisible());
+            assertEquals(":" + volume.tag() + ": ", destCell.tagLabel().getText());
+            assertEquals(Color.web("#00838f"), destCell.tagLabel().getTextFill(),
+                "intact volume tag should be colored cyan");
+            assertTrue(destCell.tagLabel().getStyle().contains("-fx-font-size: 0.85em;"),
+                "intact volume tag should have smaller font");
+            assertEquals(volume.root().resolve("data").normalize().toString(), destCell.pathLabel().getText(),
+                "path label should show the full resolved path");
+            assertFalse(destCell.isStale());
 
-                // Test source cell (local endpoint)
-                TasksController.EndpointTableCell srcCell =
-                    new TasksController.EndpointTableCell(TasksController.Row::sourceEndpoint);
-                srcCell.update(row, row.source.get());
+            // Test source cell (local endpoint)
+            TasksController.EndpointTableCell srcCell =
+                new TasksController.EndpointTableCell(TasksController.Row::sourceEndpoint);
+            srcCell.update(row, row.source.get());
 
-                assertFalse(srcCell.tagLabel().isVisible(), "local endpoint should not show a volume tag");
-                assertEquals(localDir.toRealPath().toString(), srcCell.pathLabel().getText(),
-                    "local endpoint should show full path");
-            } catch (Exception e) {
-                fail(e);
-            } finally {
-                done.countDown();
-            }
+            assertFalse(srcCell.tagLabel().isVisible(), "local endpoint should not show a volume tag");
+            assertEquals(localDir.toRealPath().toString(), srcCell.pathLabel().getText(),
+                "local endpoint should show full path");
         });
-        assertTrue(done.await(5, TimeUnit.SECONDS));
     }
 
     @Test
@@ -142,28 +141,20 @@ class TasksControllerTest {
             null, List.of(), List.of());
         TasksController.Row row = new TasksController.Row(staleTask);
 
-        CountDownLatch done = new CountDownLatch(1);
-        Platform.runLater(() -> {
-            try {
-                TasksController.EndpointTableCell cell =
-                    new TasksController.EndpointTableCell(TasksController.Row::sourceEndpoint);
-                cell.update(row, row.source.get());
+        onFx(() -> {
+            TasksController.EndpointTableCell cell =
+                new TasksController.EndpointTableCell(TasksController.Row::sourceEndpoint);
+            cell.update(row, row.source.get());
 
-                assertTrue(cell.tagLabel().isVisible());
-                assertEquals(":missingvol:", cell.tagLabel().getText(),
-                    "stale endpoint should have usual :tag: prefix");
-                assertEquals(Color.web("#c62828"), cell.tagLabel().getTextFill(),
-                    "stale volume tag should be colored red");
-                assertEquals("backup", cell.pathLabel().getText(),
-                    "path label should show the usual subpath for stale volume");
-                assertTrue(cell.isStale());
-            } catch (Exception e) {
-                fail(e);
-            } finally {
-                done.countDown();
-            }
+            assertTrue(cell.tagLabel().isVisible());
+            assertEquals(":missingvol:", cell.tagLabel().getText(),
+                "stale endpoint should have usual :tag: prefix");
+            assertEquals(Color.web("#c62828"), cell.tagLabel().getTextFill(),
+                "stale volume tag should be colored red");
+            assertEquals("backup", cell.pathLabel().getText(),
+                "path label should show the usual subpath for stale volume");
+            assertTrue(cell.isStale());
         });
-        assertTrue(done.await(5, TimeUnit.SECONDS));
     }
 
     @Test
@@ -174,49 +165,33 @@ class TasksControllerTest {
             null, List.of(), List.of());
         TasksController.Row row = new TasksController.Row(intactTask);
 
-        CountDownLatch done = new CountDownLatch(1);
-        Platform.runLater(() -> {
-            try {
-                TasksController.EndpointTableCell cell =
-                    new TasksController.EndpointTableCell(TasksController.Row::destinationEndpoint);
-                cell.update(row, row.destination.get());
+        onFx(() -> {
+            TasksController.EndpointTableCell cell =
+                new TasksController.EndpointTableCell(TasksController.Row::destinationEndpoint);
+            cell.update(row, row.destination.get());
 
-                // Unselected
-                cell.updateColors(false);
-                assertEquals(Color.web("#00838f"), cell.tagLabel().getTextFill());
-                assertEquals(Color.web("#222222"), cell.pathLabel().getTextFill());
+            // Unselected
+            cell.updateColors(false);
+            assertEquals(Color.web("#00838f"), cell.tagLabel().getTextFill());
+            assertEquals(Color.web("#222222"), cell.pathLabel().getTextFill());
 
-                // Selected: the existing volume tag turns white like the path
-                cell.updateColors(true);
-                assertEquals(Color.WHITE, cell.tagLabel().getTextFill());
-                assertEquals(Color.WHITE, cell.pathLabel().getTextFill());
-            } catch (Exception e) {
-                fail(e);
-            } finally {
-                done.countDown();
-            }
+            // Selected: the existing volume tag turns white like the path
+            cell.updateColors(true);
+            assertEquals(Color.WHITE, cell.tagLabel().getTextFill());
+            assertEquals(Color.WHITE, cell.pathLabel().getTextFill());
         });
-        assertTrue(done.await(5, TimeUnit.SECONDS));
     }
 
     @Test
     void tasksControllerLoadsAndRefreshesWithTableCells() throws Exception {
-        CountDownLatch done = new CountDownLatch(1);
-        Platform.runLater(() -> {
-            try {
-                FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/tasks.fxml"));
-                loader.load();
-                TasksController controller = loader.getController();
-                controller.init(context, new LogController(), (tags, serve) -> {});
-                controller.refresh(manager);
-                assertNotNull(controller);
-            } catch (Exception e) {
-                fail(e);
-            } finally {
-                done.countDown();
-            }
+        onFx(() -> {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/tasks.fxml"));
+            loader.load();
+            TasksController controller = loader.getController();
+            controller.init(context, new LogController(), (tags, serve) -> {});
+            controller.refresh(manager);
+            assertNotNull(controller);
         });
-        assertTrue(done.await(5, TimeUnit.SECONDS));
     }
 
     @Test
@@ -232,76 +207,68 @@ class TasksControllerTest {
         manager.registerTask(intactTask);
         manager.registerTask(staleTask);
 
-        CountDownLatch done = new CountDownLatch(1);
-        java.util.concurrent.atomic.AtomicInteger runs = new java.util.concurrent.atomic.AtomicInteger();
-        Platform.runLater(() -> {
-            try {
-                FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/tasks.fxml"));
-                loader.load();
-                TasksController controller = loader.getController();
-                controller.init(context, new LogController(), (tags, serve) -> runs.incrementAndGet());
-                controller.refresh(manager);
+        AtomicInteger runs = new AtomicInteger();
+        onFx(() -> {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/tasks.fxml"));
+            loader.load();
+            TasksController controller = loader.getController();
+            controller.init(context, new LogController(), (tags, serve) -> runs.incrementAndGet());
+            controller.refresh(manager);
 
-                @SuppressWarnings("unchecked")
-                var table = (javafx.scene.control.TableView<TasksController.Row>) field(controller, "table");
-                var modify = (javafx.scene.control.Button) field(controller, "modify");
-                var execute = (javafx.scene.control.Button) field(controller, "execute");
-                var serve = (javafx.scene.control.Button) field(controller, "serve");
-                var repair = (javafx.scene.control.Button) field(controller, "repair");
-                var delete = (javafx.scene.control.Button) field(controller, "delete");
+            @SuppressWarnings("unchecked")
+            var table = (javafx.scene.control.TableView<TasksController.Row>) field(controller, "table");
+            var modify = (javafx.scene.control.Button) field(controller, "modify");
+            var execute = (javafx.scene.control.Button) field(controller, "execute");
+            var serve = (javafx.scene.control.Button) field(controller, "serve");
+            var repair = (javafx.scene.control.Button) field(controller, "repair");
+            var delete = (javafx.scene.control.Button) field(controller, "delete");
 
-                // No selection: all per-task buttons disabled
-                table.getSelectionModel().clearSelection();
-                assertTrue(modify.isDisable());
-                assertTrue(execute.isDisable());
-                assertTrue(serve.isDisable());
-                assertTrue(repair.isDisable());
-                assertTrue(delete.isDisable());
+            // No selection: all per-task buttons disabled
+            table.getSelectionModel().clearSelection();
+            assertTrue(modify.isDisable());
+            assertTrue(execute.isDisable());
+            assertTrue(serve.isDisable());
+            assertTrue(repair.isDisable());
+            assertTrue(delete.isDisable());
 
-                // Intact selection: all per-task buttons enabled
-                TasksController.Row intactRow = table.getItems().stream()
-                    .filter(r -> r.task == intactTask).findFirst().orElseThrow();
-                table.getSelectionModel().select(intactRow);
-                assertFalse(modify.isDisable());
-                assertFalse(execute.isDisable());
-                assertFalse(serve.isDisable());
-                assertFalse(repair.isDisable());
-                assertFalse(delete.isDisable());
+            // Intact selection: all per-task buttons enabled
+            TasksController.Row intactRow = table.getItems().stream()
+                .filter(r -> r.task == intactTask).findFirst().orElseThrow();
+            table.getSelectionModel().select(intactRow);
+            assertFalse(modify.isDisable());
+            assertFalse(execute.isDisable());
+            assertFalse(serve.isDisable());
+            assertFalse(repair.isDisable());
+            assertFalse(delete.isDisable());
 
-                // Stale selection: execute/serve/repair disabled; modify and delete stay enabled
-                TasksController.Row staleRow = table.getItems().stream()
-                    .filter(r -> r.task == staleTask).findFirst().orElseThrow();
-                table.getSelectionModel().select(staleRow);
-                assertFalse(modify.isDisable());
-                assertTrue(execute.isDisable());
-                assertTrue(serve.isDisable());
-                assertTrue(repair.isDisable());
-                assertFalse(delete.isDisable());
+            // Stale selection: execute/serve/repair disabled; modify and delete stay enabled
+            TasksController.Row staleRow = table.getItems().stream()
+                .filter(r -> r.task == staleTask).findFirst().orElseThrow();
+            table.getSelectionModel().select(staleRow);
+            assertFalse(modify.isDisable());
+            assertTrue(execute.isDisable());
+            assertTrue(serve.isDisable());
+            assertTrue(repair.isDisable());
+            assertFalse(delete.isDisable());
 
-                // Handlers ignore stale selection if invoked directly
-                var onExec = TasksController.class.getDeclaredMethod("onExecute");
-                onExec.setAccessible(true);
-                onExec.invoke(controller);
-                var onServe = TasksController.class.getDeclaredMethod("onServe");
-                onServe.setAccessible(true);
-                onServe.invoke(controller);
-                assertEquals(0, runs.get());
+            // Handlers ignore stale selection if invoked directly
+            var onExec = TasksController.class.getDeclaredMethod("onExecute");
+            onExec.setAccessible(true);
+            onExec.invoke(controller);
+            var onServe = TasksController.class.getDeclaredMethod("onServe");
+            onServe.setAccessible(true);
+            onServe.invoke(controller);
+            assertEquals(0, runs.get());
 
-                // Locking actions disables modify and delete too; unlocking restores stale gating
-                controller.setActionsDisabled(true);
-                assertTrue(modify.isDisable());
-                assertTrue(delete.isDisable());
-                controller.setActionsDisabled(false);
-                assertFalse(modify.isDisable());
-                assertFalse(delete.isDisable());
-                assertTrue(execute.isDisable());
-            } catch (Exception e) {
-                fail(e);
-            } finally {
-                done.countDown();
-            }
+            // Locking actions disables modify and delete too; unlocking restores stale gating
+            controller.setActionsDisabled(true);
+            assertTrue(modify.isDisable());
+            assertTrue(delete.isDisable());
+            controller.setActionsDisabled(false);
+            assertFalse(modify.isDisable());
+            assertFalse(delete.isDisable());
+            assertTrue(execute.isDisable());
         });
-        assertTrue(done.await(5, TimeUnit.SECONDS));
     }
 
     @Test
@@ -316,47 +283,39 @@ class TasksControllerTest {
             Endpoints.parse(manager, ":" + volume.tag() + ":stale"),
             null, List.of(), List.of());
 
-        CountDownLatch done = new CountDownLatch(1);
-        Platform.runLater(() -> {
-            try {
-                FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/tasks.fxml"));
-                Parent root = loader.load();
-                TasksController controller = loader.getController();
-                controller.init(context, new LogController(), (tags, serve) -> {});
-                @SuppressWarnings("unchecked")
-                var table = (TableView<TasksController.Row>) field(controller, "table");
-                table.getItems().setAll(new TasksController.Row(intactTask), new TasksController.Row(staleTask));
-                // No window: the table never gains focus, so its selected row sits on
-                // the light grey bar, where only the plain palette stays readable
-                Scene scene = new Scene(root, 980, 160);
-                scene.getRoot().applyCss();
-                scene.getRoot().layout();
-                table.getSelectionModel().select(1);
-                scene.getRoot().applyCss();
-                scene.getRoot().layout();
-                assertFalse(table.isFocused());
+        onFx(() -> {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/tasks.fxml"));
+            Parent root = loader.load();
+            TasksController controller = loader.getController();
+            controller.init(context, new LogController(), (tags, serve) -> {});
+            @SuppressWarnings("unchecked")
+            var table = (TableView<TasksController.Row>) field(controller, "table");
+            table.getItems().setAll(new TasksController.Row(intactTask), new TasksController.Row(staleTask));
+            // No window: the table never gains focus, so its selected row sits on
+            // the light grey bar, where only the plain palette stays readable
+            Scene scene = new Scene(root, 980, 160);
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
+            table.getSelectionModel().select(1);
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
+            assertFalse(table.isFocused());
 
-                TasksController.EndpointTableCell source = endpointCell(table, field(controller, "sourceColumn"), 1);
-                TasksController.EndpointTableCell destination = endpointCell(table, field(controller, "destinationColumn"), 1);
-                assertTrue(source.getTableRow().isSelected());
-                // The stale source tag keeps the plain red, the intact destination tag the plain cyan
-                assertEquals(":missingvol:", source.tagLabel().getText());
-                assertEquals(Color.web("#c62828"), source.tagLabel().getTextFill());
-                assertEquals(Color.web("#222222"), source.pathLabel().getTextFill());
-                assertEquals(":" + volume.tag() + ": ", destination.tagLabel().getText());
-                assertEquals(Color.web("#00838f"), destination.tagLabel().getTextFill());
-                assertEquals(Color.web("#222222"), destination.pathLabel().getTextFill());
-                assertFalse(TasksController.onSelectionBar(source));
-                // ...and the stale status its plain red
-                Label status = (Label) tableCell(table, field(controller, "statusColumn"), 1).getGraphic();
-                assertEquals(Color.web("#c62828"), status.getTextFill());
-            } catch (Exception e) {
-                fail(e);
-            } finally {
-                done.countDown();
-            }
+            TasksController.EndpointTableCell source = endpointCell(table, field(controller, "sourceColumn"), 1);
+            TasksController.EndpointTableCell destination = endpointCell(table, field(controller, "destinationColumn"), 1);
+            assertTrue(source.getTableRow().isSelected());
+            // The stale source tag keeps the plain red, the intact destination tag the plain cyan
+            assertEquals(":missingvol:", source.tagLabel().getText());
+            assertEquals(Color.web("#c62828"), source.tagLabel().getTextFill());
+            assertEquals(Color.web("#222222"), source.pathLabel().getTextFill());
+            assertEquals(":" + volume.tag() + ": ", destination.tagLabel().getText());
+            assertEquals(Color.web("#00838f"), destination.tagLabel().getTextFill());
+            assertEquals(Color.web("#222222"), destination.pathLabel().getTextFill());
+            assertFalse(TasksController.onSelectionBar(source));
+            // ...and the stale status its plain red
+            Label status = (Label) tableCell(table, field(controller, "statusColumn"), 1).getGraphic();
+            assertEquals(Color.web("#c62828"), status.getTextFill());
         });
-        assertTrue(done.await(5, TimeUnit.SECONDS));
     }
 
     @Test
@@ -366,6 +325,109 @@ class TasksControllerTest {
         // The plain extremes for a selected row of a focused table
         assertEquals(Color.WHITE, TasksController.statusColor(true, true));
         assertEquals(Color.BLACK, TasksController.statusColor(false, true));
+    }
+
+    @Test
+    void enterEditsTheSelectedTaskAndInsertStartsTheWizard() throws Exception {
+        Task task = new Copy(manager,
+            Endpoints.parse(manager, "local:" + localDir),
+            Endpoints.parse(manager, ":" + volume.tag() + ":keys"),
+            null, List.of(), List.of());
+        manager.registerTask(task);
+        List<String> taskDialogs = new ArrayList<>();
+        List<String> wizardDialogs = new ArrayList<>();
+        Function<Dialog<ButtonType>, Optional<ButtonType>> taskPrompter = Dialogs.taskDialogPrompter;
+        Function<Dialog<ButtonType>, Optional<ButtonType>> wizardPrompter = TaskWizard.dialogPrompter;
+        Dialogs.taskDialogPrompter = dialog -> {
+            taskDialogs.add(dialog.getTitle());
+            return Optional.empty();
+        };
+        TaskWizard.dialogPrompter = dialog -> {
+            wizardDialogs.add(dialog.getTitle());
+            return Optional.empty();
+        };
+        try {
+            onFx(() -> {
+                FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/tasks.fxml"));
+                Parent root = loader.load();
+                TasksController controller = loader.getController();
+                controller.init(context, new LogController(), (tags, serve) -> {});
+                controller.refresh(manager);
+                @SuppressWarnings("unchecked")
+                var table = (TableView<TasksController.Row>) field(controller, "table");
+                // The main window carries a default Execute button: reproduced here to
+                // prove the edit key does not reach it
+                Button executeAll = new Button("Execute");
+                executeAll.setDefaultButton(true);
+                AtomicInteger defaultFired = new AtomicInteger();
+                executeAll.setOnAction(e -> defaultFired.incrementAndGet());
+                VBox pane = new VBox(executeAll, root);
+                Scene scene = new Scene(pane, 980, 400);
+                pane.applyCss();
+                pane.layout();
+                // A scene copies a key event while dispatching it, so the keys are judged
+                // by their effects: the dialogs requested and the default button fired
+
+                // Nothing selected (the table picks its first row on the first layout by
+                // itself): Enter is left to the window, as before
+                table.getSelectionModel().clearSelection();
+                Event.fireEvent(table, key(KeyCode.ENTER));
+                assertEquals(1, defaultFired.get(), "an unconsumed Enter fires the default button");
+                assertTrue(taskDialogs.isEmpty());
+
+                // Selected: Enter edits the task instead, keeping the key from the default button
+                TasksController.Row row = table.getItems().stream()
+                    .filter(r -> r.task == task).findFirst().orElseThrow();
+                table.getSelectionModel().select(row);
+                Event.fireEvent(table, key(KeyCode.ENTER));
+                assertEquals(List.of("Modify Bitferry task " + task.tag()), taskDialogs);
+                assertEquals(1, defaultFired.get(), "the editing Enter must not fire the default button");
+
+                // Insert starts the new task wizard
+                Event.fireEvent(table, key(KeyCode.INSERT));
+                assertEquals(List.of("New Bitferry task"), wizardDialogs);
+
+                // A run in progress: neither key acts (like the disabled buttons), while
+                // the selected row still keeps Enter from the default button
+                controller.setActionsDisabled(true);
+                Event.fireEvent(table, key(KeyCode.ENTER));
+                Event.fireEvent(table, key(KeyCode.INSERT));
+                assertEquals(1, taskDialogs.size());
+                assertEquals(1, wizardDialogs.size());
+                assertEquals(1, defaultFired.get(), "a selected row keeps Enter whatever the lock");
+            });
+        } finally {
+            Dialogs.taskDialogPrompter = taskPrompter;
+            TaskWizard.dialogPrompter = wizardPrompter;
+        }
+    }
+
+    /// Runs the block on the FX thread failing the test on whatever the block throws
+    /// there: a failed assertion is an Error, so a block catching the exceptions
+    /// alone would let it vanish on the FX thread leaving the test green
+    private static void onFx(FxBlock block) throws Exception {
+        CountDownLatch done = new CountDownLatch(1);
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Platform.runLater(() -> {
+            try {
+                block.run();
+            } catch (Throwable t) {
+                failure.set(t);
+            } finally {
+                done.countDown();
+            }
+        });
+        assertTrue(done.await(20, TimeUnit.SECONDS), "the FX thread block did not finish");
+        if (failure.get() != null) throw new AssertionError(failure.get());
+    }
+
+    @FunctionalInterface
+    private interface FxBlock {
+        void run() throws Exception;
+    }
+
+    private static KeyEvent key(KeyCode code) {
+        return new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false);
     }
 
     /// The rendered cell of the given row in the given column

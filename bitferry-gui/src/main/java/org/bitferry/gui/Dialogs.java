@@ -27,6 +27,10 @@ final class Dialogs {
   /// Hook for tests to intercept dialogs instead of blocking on user interaction.
   static java.util.function.Function<Alert, Optional<ButtonType>> dialogPrompter = Dialog::showAndWait;
 
+  /// Hook for tests to intercept the shared task form dialog (the new and the
+  /// modify one) instead of blocking on user interaction.
+  static Function<Dialog<ButtonType>, Optional<ButtonType>> taskDialogPrompter = Dialog::showAndWait;
+
   /// One selectable endpoint of an existing task (for endpoint chaining).
   record ChainedEndpointChoice(Task donor, EndpointChain.Side donorSide, String label) {
     @Override
@@ -264,7 +268,7 @@ final class Dialogs {
         if (scene != null) scene.setCursor(prevCursor);
       }
     });
-    dialog.showAndWait().filter(ButtonType.OK::equals).ifPresent(x -> {
+    taskDialogPrompter.apply(dialog).filter(ButtonType.OK::equals).ifPresent(x -> {
       if (task == null) createTask(context, logs, form);
       else applyTaskModification(context, logs, task, form);
     });
