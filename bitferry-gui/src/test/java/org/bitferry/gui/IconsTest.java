@@ -161,11 +161,11 @@ class IconsTest {
                 javafx.fxml.FXMLLoader taskLoader = new javafx.fxml.FXMLLoader(getClass().getResource("/org/bitferry/gui/task.fxml"));
                 taskLoader.load();
                 TaskFormController taskCtrl = taskLoader.getController();
-                assertButtonGraphic(taskCtrl, "browseSourceSmart", Icons.Symbol.BROWSE);
+                assertButtonGraphic(taskCtrl, "browseSourceSmart", Icons.Symbol.WAND);
                 assertButtonGraphic(taskCtrl, "browseSourceLocal", Icons.Symbol.BROWSE);
                 assertButtonGraphic(taskCtrl, "browseSourceVolume", Icons.Symbol.DRIVE);
                 assertButtonGraphic(taskCtrl, "chainSource", Icons.Symbol.LINK);
-                assertButtonGraphic(taskCtrl, "browseDestinationSmart", Icons.Symbol.BROWSE);
+                assertButtonGraphic(taskCtrl, "browseDestinationSmart", Icons.Symbol.WAND);
                 assertButtonGraphic(taskCtrl, "browseDestinationLocal", Icons.Symbol.BROWSE);
                 assertButtonGraphic(taskCtrl, "browseDestinationVolume", Icons.Symbol.DRIVE);
                 assertButtonGraphic(taskCtrl, "chainDestination", Icons.Symbol.LINK);

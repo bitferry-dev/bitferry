@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.TableColumn?>
+<?import javafx.scene.control.TableView?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.VBox?>
+
+<!-- Chained endpoint picker dialog content: a filterable, sortable table of
+     existing tasks' endpoints (both intact and stale) plus a live borrow preview. -->
+<VBox fx:id="root" spacing="8" prefWidth="920" prefHeight="400"
+      xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="org.bitferry.gui.ChainPickerController">
+  <padding>
+    <Insets top="4" right="4" bottom="4" left="4"/>
+  </padding>
+  <TextField fx:id="filter" promptText="Filter by task tag, operation, path, security, or status…"/>
+  <TableView fx:id="table" VBox.vgrow="ALWAYS">
+    <columns>
+      <TableColumn fx:id="tagColumn" text="Task" prefWidth="85"/>
+      <TableColumn fx:id="operationColumn" text="Operation" prefWidth="125"/>
+      <TableColumn fx:id="sideColumn" text="Side" prefWidth="90"/>
+      <TableColumn fx:id="endpointColumn" text="Endpoint" prefWidth="230"/>
+      <TableColumn fx:id="directoryColumn" text="Directory" prefWidth="210"/>
+      <TableColumn fx:id="securityColumn" text="Security" prefWidth="105"/>
+      <TableColumn fx:id="statusColumn" text="Status" prefWidth="75"/>
+    </columns>
+    <columnResizePolicy>
+      <TableView fx:constant="CONSTRAINED_RESIZE_POLICY"/>
+    </columnResizePolicy>
+  </TableView>
+  <Label fx:id="borrowNote" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #666666;"/>
+</VBox>

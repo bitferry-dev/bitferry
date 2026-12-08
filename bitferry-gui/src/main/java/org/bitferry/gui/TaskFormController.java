@@ -308,11 +308,11 @@ public final class TaskFormController implements TaskDraft {
     browseDestinationVolume.disableProperty().bind(destination.disableProperty());
     chainDestination.disableProperty().bind(destination.disableProperty());
 
-    Icons.equip(browseSourceSmart, Icons.Symbol.BROWSE);
+    Icons.equip(browseSourceSmart, Icons.Symbol.WAND);
     Icons.equip(browseSourceLocal, Icons.Symbol.BROWSE);
     Icons.equip(browseSourceVolume, Icons.Symbol.DRIVE);
     Icons.equip(chainSource, Icons.Symbol.LINK);
-    Icons.equip(browseDestinationSmart, Icons.Symbol.BROWSE);
+    Icons.equip(browseDestinationSmart, Icons.Symbol.WAND);
     Icons.equip(browseDestinationLocal, Icons.Symbol.BROWSE);
     Icons.equip(browseDestinationVolume, Icons.Symbol.DRIVE);
     Icons.equip(chainDestination, Icons.Symbol.LINK);

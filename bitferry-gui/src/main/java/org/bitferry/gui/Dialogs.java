@@ -710,15 +710,25 @@ final class Dialogs {
     if (chainPrompter != null) {
       picked = chainPrompter.apply(choices);
     } else {
-      ChoiceDialog<ChainedEndpointChoice> dialog = new ChoiceDialog<>(choices.getFirst(), choices);
+      ChainPickerController picker = ChainPickerController.load(choices, targetSide);
+      Dialog<ButtonType> dialog = new Dialog<>();
       Window window = owner != null && owner.getScene() != null ? owner.getScene().getWindow() : context.ownerWindow;
       if (window != null) dialog.initOwner(window);
       dialog.setTitle("Chain endpoint from task");
       dialog.setHeaderText("Pick an existing task's endpoint");
-      dialog.setContentText("Endpoint:");
+      dialog.setResizable(true);
+      dialog.getDialogPane().getButtonTypes().setAll(ButtonType.OK, ButtonType.CANCEL);
+      Button selectBtn = (Button) dialog.getDialogPane().lookupButton(ButtonType.OK);
+      selectBtn.setText("Select");
+      Icons.equip(selectBtn, Icons.Symbol.APPLY);
+      selectBtn.disableProperty().bind(picker.selectedRowProperty().isNull());
+      picker.setOnConfirm(() -> {
+        if (!selectBtn.isDisable()) selectBtn.fire();
+      });
+      dialog.getDialogPane().setContent(picker.pane());
       dialog.getDialogPane().setStyle("-fx-text-fill: #222222;");
       centerOnScreen(dialog, window);
-      picked = dialog.showAndWait();
+      picked = dialog.showAndWait().filter(ButtonType.OK::equals).flatMap(x -> picker.selectedChoice());
     }
     return picked.map(choice -> EndpointChain.resolve(
       context.manager(),

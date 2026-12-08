@@ -4,6 +4,7 @@ import org.bitferry.*;
 import org.bitferry.endpoint.*;
 import org.bitferry.task.*;
 import javafx.beans.property.*;
+import javafx.beans.value.ChangeListener;
 import javafx.fxml.*;
 import javafx.geometry.*;
 import javafx.scene.control.*;
@@ -29,7 +30,7 @@ public final class TasksController {
     final StringProperty source = new SimpleStringProperty();
     final StringProperty destination = new SimpleStringProperty();
     final StringProperty status = new SimpleStringProperty();
-    final ObjectProperty<Color> statusColor = new SimpleObjectProperty<>();
+    final boolean intact;
     final StringProperty vault = new SimpleStringProperty();
 
     Row(Task task) {
@@ -39,9 +40,8 @@ public final class TasksController {
       operation.set(task.displayOperation());
       source.set(formatEndpoint(task.source()));
       destination.set(formatEndpoint(task.destination()));
-      boolean intact = task.isIntact();
+      intact = task.isIntact();
       status.set(intact ? "✓ intact" : "✗ stale");
-      statusColor.set(intact ? Color.web("#2e7d32") : Color.web("#c62828"));
       try {
         Volume volume = task.vaultVolume();
         vault.set(volume.isLive() ? volume.tag() : volume.tag() + " (missing)");
@@ -226,6 +226,10 @@ public final class TasksController {
     statusColumn.setCellValueFactory(data -> data.getValue().status);
     statusColumn.setCellFactory(column -> new TableCell<>() {
       private final Label label = new Label();
+      {
+        trackSelectionBar(this, this::updateColors);
+      }
+
       @Override
       protected void updateItem(String item, boolean empty) {
         super.updateItem(item, empty);
@@ -233,10 +237,14 @@ public final class TasksController {
           setGraphic(null);
           return;
         }
-        Row row = (Row) getTableRow().getItem();
         label.setText(item);
-        label.setTextFill(row == null ? Color.BLACK : row.statusColor.get());
+        updateColors();
         setGraphic(label);
+      }
+
+      private void updateColors() {
+        Row row = getTableRow() != null && getTableRow().getItem() instanceof Row r ? r : null;
+        label.setTextFill(row != null ? statusColor(row.intact, onSelectionBar(this)) : Color.BLACK);
       }
     });
     table.setRowFactory(tv -> {
@@ -425,6 +433,40 @@ public final class TasksController {
       }, logs);
   }
 
+  /// The status color shared with the chain picker's status column: green for
+  /// the intact tasks, red for the stale ones, the lighter tints serving the
+  /// selected rows of a focused table (see [trackSelectionBar]).
+  static Color statusColor(boolean intact, boolean selected) {
+    return Color.web(intact ? (selected ? "#c8e6c9" : "#2e7d32") : (selected ? "#ffcdd2" : "#c62828"));
+  }
+
+  /// The light palette (the `selected` tints, here and in the endpoint cell below)
+  /// belongs to a selected row of a focused table, whose blue selection bar suits
+  /// the lighter colors. A cell itself is never selected under the row selection
+  /// mode (only its row is), and the bar of an unfocused table is light grey,
+  /// where the plain palette stays the readable one: hence `refresh` re-renders
+  /// the palette (typically off [onSelectionBar]) whenever the cell's row changes
+  /// its selection or its table changes its focus.
+  static void trackSelectionBar(TableCell<?, ?> cell, Runnable refresh) {
+    ChangeListener<Boolean> barChanged = (obs, was, now) -> refresh.run();
+    cell.tableRowProperty().addListener((obs, wasRow, row) -> {
+      if (wasRow != null) wasRow.selectedProperty().removeListener(barChanged);
+      if (row != null) row.selectedProperty().addListener(barChanged);
+      refresh.run();
+    });
+    cell.tableViewProperty().addListener((obs, wasTable, table) -> {
+      if (wasTable != null) wasTable.focusedProperty().removeListener(barChanged);
+      if (table != null) table.focusedProperty().addListener(barChanged);
+      refresh.run();
+    });
+  }
+
+  /// Whether the cell's row sits on the selection bar of a focused table
+  static boolean onSelectionBar(TableCell<?, ?> cell) {
+    return cell.getTableRow() != null && cell.getTableRow().isSelected()
+      && cell.getTableView() != null && cell.getTableView().isFocused();
+  }
+
   /// The custom table cell for source and destination endpoints rendering full paths
   /// with volume tags colored (cyan for intact, red for stale) and intact volume tags
   /// displayed with a smaller font.
@@ -435,16 +477,30 @@ public final class TasksController {
     private final Label pathLabel = new Label();
     private boolean isStale;
 
+    // The endpoint look shared with the chain picker's endpoint column (the
+    // ChainPickerController.EndpointTableCell): the volume tags are displayed with
+    // a smaller font, colored cyan for the intact volumes and red for the stale
+    // ones, the lighter tints serving the selected rows of a focused table
+    static final String TAG_STYLE = "-fx-font-size: 0.85em;";
+
+    static Color tagColor(boolean stale, boolean selected) {
+      return Color.web(stale ? (selected ? "#ffcdd2" : "#c62828") : (selected ? "#80deea" : "#00838f"));
+    }
+
+    static Color pathColor(boolean selected) {
+      return selected ? Color.WHITE : Color.web("#222222");
+    }
+
     EndpointTableCell(Function<Row, Endpoint> endpointExtractor) {
       this.endpointExtractor = endpointExtractor;
-      tagLabel.setStyle("-fx-font-size: 0.85em;");
+      tagLabel.setStyle(TAG_STYLE);
       tagLabel.setMinWidth(Region.USE_PREF_SIZE);
       pathLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
       HBox.setHgrow(pathLabel, Priority.ALWAYS);
       box.setAlignment(Pos.BASELINE_LEFT);
       box.getChildren().addAll(tagLabel, pathLabel);
 
-      selectedProperty().addListener((obs, wasSelected, isSelected) -> updateColors(isSelected));
+      trackSelectionBar(this, () -> updateColors(onSelectionBar(this)));
     }
 
     @Override
@@ -468,7 +524,7 @@ public final class TasksController {
     void update(Row row, String fallback) {
       Endpoint endpoint = row != null ? endpointExtractor.apply(row) : null;
       render(endpoint, fallback);
-      updateColors(isSelected());
+      updateColors(onSelectionBar(this));
     }
 
     private void render(Endpoint endpoint, String fallback) {
@@ -514,13 +570,8 @@ public final class TasksController {
     }
 
     void updateColors(boolean selected) {
-      if (selected) {
-        pathLabel.setTextFill(Color.WHITE);
-        tagLabel.setTextFill(isStale ? Color.web("#ffcdd2") : Color.web("#80deea"));
-      } else {
-        pathLabel.setTextFill(Color.web("#222222"));
-        tagLabel.setTextFill(isStale ? Color.web("#c62828") : Color.web("#00838f"));
-      }
+      pathLabel.setTextFill(pathColor(selected));
+      tagLabel.setTextFill(tagColor(isStale, selected));
     }
 
     Label tagLabel() {

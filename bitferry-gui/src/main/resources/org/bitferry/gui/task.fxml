@@ -74,7 +74,7 @@
               <Tooltip text="Browse within a registered volume — starts at the volume root, fills the volume-relative ':tag:path' specifier"/>
             </tooltip>
           </Button>
-          <Button fx:id="chainSource" text="Task…" onAction="#onChainSource">
+          <Button fx:id="chainSource" text="Endpoint" onAction="#onChainSource">
             <tooltip>
               <Tooltip text="Pick an endpoint from an existing task (and borrow compatible encryption or repository settings)"/>
             </tooltip>
@@ -99,7 +99,7 @@
               <Tooltip text="Browse within a registered volume — starts at the volume root, fills the volume-relative ':tag:path' specifier"/>
             </tooltip>
           </Button>
-          <Button fx:id="chainDestination" text="Task…" onAction="#onChainDestination">
+          <Button fx:id="chainDestination" text="Endpoint" onAction="#onChainDestination">
             <tooltip>
               <Tooltip text="Pick an endpoint from an existing task (and borrow compatible encryption or repository settings)"/>
             </tooltip>

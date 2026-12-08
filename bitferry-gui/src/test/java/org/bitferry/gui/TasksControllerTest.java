@@ -5,6 +5,9 @@ import org.bitferry.endpoint.*;
 import org.bitferry.task.*;
 import javafx.application.*;
 import javafx.fxml.*;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
+import javafx.scene.control.*;
 import javafx.scene.paint.*;
 import org.junit.jupiter.api.*;
 
@@ -299,6 +302,84 @@ class TasksControllerTest {
             }
         });
         assertTrue(done.await(5, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void selectedRowKeepsPlainPaletteWhileTheTableIsNotFocused() throws Exception {
+        // Left unregistered: the rows go onto the table directly
+        Task intactTask = new Copy(manager,
+            Endpoints.parse(manager, "local:" + localDir),
+            Endpoints.parse(manager, ":" + volume.tag() + ":data"),
+            null, List.of(), List.of());
+        Task staleTask = new Replicate(manager,
+            new VolumeEndpoint(manager, "missingvol", "backup"),
+            Endpoints.parse(manager, ":" + volume.tag() + ":stale"),
+            null, List.of(), List.of());
+
+        CountDownLatch done = new CountDownLatch(1);
+        Platform.runLater(() -> {
+            try {
+                FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/tasks.fxml"));
+                Parent root = loader.load();
+                TasksController controller = loader.getController();
+                controller.init(context, new LogController(), (tags, serve) -> {});
+                @SuppressWarnings("unchecked")
+                var table = (TableView<TasksController.Row>) field(controller, "table");
+                table.getItems().setAll(new TasksController.Row(intactTask), new TasksController.Row(staleTask));
+                // No window: the table never gains focus, so its selected row sits on
+                // the light grey bar, where only the plain palette stays readable
+                Scene scene = new Scene(root, 980, 160);
+                scene.getRoot().applyCss();
+                scene.getRoot().layout();
+                table.getSelectionModel().select(1);
+                scene.getRoot().applyCss();
+                scene.getRoot().layout();
+                assertFalse(table.isFocused());
+
+                TasksController.EndpointTableCell source = endpointCell(table, field(controller, "sourceColumn"), 1);
+                TasksController.EndpointTableCell destination = endpointCell(table, field(controller, "destinationColumn"), 1);
+                assertTrue(source.getTableRow().isSelected());
+                // The stale source tag keeps the plain red, the intact destination tag the plain cyan
+                assertEquals(":missingvol:", source.tagLabel().getText());
+                assertEquals(Color.web("#c62828"), source.tagLabel().getTextFill());
+                assertEquals(Color.web("#222222"), source.pathLabel().getTextFill());
+                assertEquals(":" + volume.tag() + ": ", destination.tagLabel().getText());
+                assertEquals(Color.web("#00838f"), destination.tagLabel().getTextFill());
+                assertEquals(Color.web("#222222"), destination.pathLabel().getTextFill());
+                assertFalse(TasksController.onSelectionBar(source));
+                // ...and the stale status its plain red
+                Label status = (Label) tableCell(table, field(controller, "statusColumn"), 1).getGraphic();
+                assertEquals(Color.web("#c62828"), status.getTextFill());
+            } catch (Exception e) {
+                fail(e);
+            } finally {
+                done.countDown();
+            }
+        });
+        assertTrue(done.await(5, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void statusPaletteLightensOnTheSelectionBar() {
+        assertEquals(Color.web("#2e7d32"), TasksController.statusColor(true, false));
+        assertEquals(Color.web("#c62828"), TasksController.statusColor(false, false));
+        // The lighter tints for a selected row of a focused table
+        assertEquals(Color.web("#c8e6c9"), TasksController.statusColor(true, true));
+        assertEquals(Color.web("#ffcdd2"), TasksController.statusColor(false, true));
+    }
+
+    /// The rendered cell of the given row in the given column
+    private static TableCell<?, ?> tableCell(TableView<?> table, Object column, int index) {
+        return table.lookupAll(".table-cell").stream()
+            .map(c -> (TableCell<?, ?>) c)
+            .filter(c -> c.getTableColumn() == column && c.getIndex() == index)
+            .findFirst().orElseThrow();
+    }
+
+    /// The rendered endpoint cell of the given row in the given column
+    private static TasksController.EndpointTableCell endpointCell(
+        TableView<?> table, Object column, int index) {
+        return (TasksController.EndpointTableCell) tableCell(table, column, index);
     }
 
     private static Object field(Object target, String name) throws Exception {
