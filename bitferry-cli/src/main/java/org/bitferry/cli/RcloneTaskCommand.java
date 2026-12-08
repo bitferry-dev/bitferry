@@ -94,6 +94,10 @@ public abstract class RcloneTaskCommand implements Callable<Integer>, HasCommonO
 
   protected abstract TaskFactory taskFactory();
 
+  private static boolean isRcloneCrypt(EndpointChain.Resolved resolved) {
+    return resolved.borrowed() != null && "rclone".equals(resolved.borrowed().backend());
+  }
+
   @Override
   public Integer call() {
     // The encryption is configured on the single side only; the profile options
@@ -112,33 +116,51 @@ public abstract class RcloneTaskCommand implements Callable<Integer>, HasCommonO
     // the shorthand and the explicit forms of the same setting are mutually exclusive
     if (manualExecution && execution != null) throw new BitferryError("Execution mode specified twice: use either -m or --execution");
     Boolean manual = manualExecution ? Boolean.TRUE : CliUtils.resolveExecution(execution);
-    boolean toKeyring = CliUtils.resolveKeyring(vault, bitferryVault, keyring, false);
-    if (!encryptRequested && !decryptRequested && (vault != null || bitferryVault || keyring)) {
-      throw new BitferryError("Vault storage option is applicable to encrypted tasks only");
-    }
-    if (!encryptRequested && !decryptRequested && salt) {
-      throw new BitferryError("Salt option requires encryption to be requested (-e, -d, --encrypt, --decrypt)");
-    }
+    boolean explicitVault = vault != null || bitferryVault || keyring;
     CommonOptions opts = CliUtils.resolveOptions(spec, options);
     Manager m = CliUtils.restoreManager(spec, opts);
     boolean incomplete = CliUtils.noteLoadErrors(spec, m);
-    // The bare paths encompassed by the intact volumes are attached to them
-    Endpoint src = Endpoints.parse(m, source);
-    Endpoint dst = Endpoints.parse(m, destination);
+    // Resolve endpoints (supporting @<task-tag>:<side> chaining) and any borrowed crypt settings
+    EndpointChain.Resolved srcResolved = EndpointChain.resolve(m, source, EndpointChain.Side.SOURCE);
+    EndpointChain.Resolved dstResolved = EndpointChain.resolve(m, destination, EndpointChain.Side.DESTINATION);
+    Endpoint src = srcResolved.endpoint();
+    Endpoint dst = dstResolved.endpoint();
+    EndpointChain.Resolved cryptChain = isRcloneCrypt(srcResolved) ? srcResolved
+      : isRcloneCrypt(dstResolved) ? dstResolved : null;
+    EndpointChain.BorrowedSettings borrowed = cryptChain != null ? cryptChain.borrowed() : null;
+
+    boolean effectiveEncrypt = encryptRequested || (!decryptRequested && borrowed != null && "encrypt".equals(borrowed.encryptionMode()));
+    boolean effectiveDecrypt = decryptRequested || (!encryptRequested && borrowed != null && "decrypt".equals(borrowed.encryptionMode()));
+    if (!effectiveEncrypt && !effectiveDecrypt && explicitVault) {
+      throw new BitferryError("Vault storage option is applicable to encrypted tasks only");
+    }
+    if (!effectiveEncrypt && !effectiveDecrypt && salt) {
+      throw new BitferryError("Salt option requires encryption to be requested (-e, -d, --encrypt, --decrypt)");
+    }
+    boolean toKeyring = CliUtils.resolveKeyring(vault, bitferryVault, keyring, borrowed != null && borrowed.keyring());
+
     CliUtils.ensureUniqueTask(m, src, dst);
     List<String> inc = CliUtils.parsePatterns(include, includeExts);
     List<String> exc = CliUtils.parsePatterns(exclude, excludeExts);
     Task task = taskFactory().create(m, src, dst, execute, inc, exc);
-    if (encryptRequested || decryptRequested) {
+    if (effectiveEncrypt || effectiveDecrypt) {
       if (!task.supportsEncryption()) throw new BitferryError("Encryption is supported for the Rclone tasks only");
       Rclone rclone = (Rclone) task;
-      // The password is obtained after the endpoints are validated
-      String password = CliUtils.obtainPassword();
-      String password2 = salt ? CliUtils.obtainSalt() : null;
-      if (encryptRequested) {
-        rclone.encrypt(password, password2, Rclone.Encryption.options(profile), toKeyring);
+      String mode = effectiveEncrypt ? "encrypt" : "decrypt";
+      boolean explicitProfile = encrypt != null || decrypt != null || extended;
+      List<String> cryptOpts = (!explicitProfile && borrowed != null && mode.equals(borrowed.encryptionMode()))
+        ? borrowed.options()
+        : Rclone.Encryption.options(profile);
+      boolean canBorrowSecrets = borrowed != null && borrowed.password() != null;
+      String password = canBorrowSecrets ? borrowed.password() : CliUtils.obtainPassword();
+      String password2 = salt ? CliUtils.obtainSalt() : (canBorrowSecrets ? borrowed.salt() : null);
+      if (canBorrowSecrets && !m.quiet) {
+        spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint Chained " + mode + " settings and password from task " + cryptChain.donor().tag() + "|@"));
+      }
+      if (effectiveEncrypt) {
+        rclone.encrypt(password, password2, cryptOpts, toKeyring);
       } else {
-        rclone.decrypt(password, password2, Rclone.Encryption.options(profile), toKeyring);
+        rclone.decrypt(password, password2, cryptOpts, toKeyring);
       }
       CliUtils.noteKeyringStorage(spec, task, toKeyring);
     }

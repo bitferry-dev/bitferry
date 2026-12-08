@@ -88,7 +88,10 @@ public final class Icons {
     ARROW_RIGHT("M 14 8 L 7.5 1.5 L 7.5 5 L 2 5 L 2 11 L 7.5 11 L 7.5 14.5 Z"),
 
     /// Magic wand with sparkles (guided task wizard)
-    WAND("M 1.5 12.5 L 9.5 4.5 L 11 6 L 3 14 Z M 5.5 1.5 L 6.1 2.9 L 7.5 3.5 L 6.1 4.1 L 5.5 5.5 L 4.9 4.1 L 3.5 3.5 L 4.9 2.9 Z M 12.5 1.2 L 13 2.5 L 14.3 3 L 13 3.5 L 12.5 4.8 L 12 3.5 L 10.7 3 L 12 2.5 Z M 13 7.8 L 13.5 9 L 14.7 9.5 L 13.5 10 L 13 11.2 L 12.5 10 L 11.3 9.5 L 12.5 9 Z");
+    WAND("M 1.5 12.5 L 9.5 4.5 L 11 6 L 3 14 Z M 5.5 1.5 L 6.1 2.9 L 7.5 3.5 L 6.1 4.1 L 5.5 5.5 L 4.9 4.1 L 3.5 3.5 L 4.9 2.9 Z M 12.5 1.2 L 13 2.5 L 14.3 3 L 13 3.5 L 12.5 4.8 L 12 3.5 L 10.7 3 L 12 2.5 Z M 13 7.8 L 13.5 9 L 14.7 9.5 L 13.5 10 L 13 11.2 L 12.5 10 L 11.3 9.5 L 12.5 9 Z"),
+
+    /// Chain link (endpoint chaining from another task)
+    LINK("M 6.5 5 H 4 A 3 3 0 0 0 4 11 H 6.5 V 9.5 H 4 A 1.5 1.5 0 0 1 4 6.5 H 6.5 Z M 9.5 5 H 12 A 3 3 0 0 1 12 11 H 9.5 V 9.5 H 12 A 1.5 1.5 0 0 0 12 6.5 H 9.5 Z M 5 7.25 H 11 V 8.75 H 5 Z");
 
     private final String path;
 

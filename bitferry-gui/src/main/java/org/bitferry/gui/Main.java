@@ -56,8 +56,10 @@ public final class Main extends Application {
     // The window status (the placement, the size, the maximized flag, the log split
     // position, the verbosity, the simulation mode) travels back into the preferences store upon hiding
     // (both the Exit action and the window manager close go through the same hook)
-    stage.setOnHiding(event ->
-      settings.capture(stage, controller.dividerPosition(), controller.verboseSelected(), controller.simulateSelected()));
+    if (!train) {
+      stage.setOnHiding(event ->
+        settings.capture(stage, controller.dividerPosition(), controller.verboseSelected(), controller.simulateSelected()));
+    }
 
     // The window manager close shares the Exit action's busy guard: while a run is
     // in progress the close request is consumed (the exit is confirmed there and

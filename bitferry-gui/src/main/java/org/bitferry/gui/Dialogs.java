@@ -27,6 +27,17 @@ final class Dialogs {
   /// Hook for tests to intercept dialogs instead of blocking on user interaction.
   static java.util.function.Function<Alert, Optional<ButtonType>> dialogPrompter = Dialog::showAndWait;
 
+  /// One selectable endpoint of an existing task (for endpoint chaining).
+  record ChainedEndpointChoice(Task donor, EndpointChain.Side donorSide, String label) {
+    @Override
+    public String toString() {
+      return label;
+    }
+  }
+
+  /// Hook for tests to intercept the endpoint chaining picker instead of showing ChoiceDialog.
+  static Function<List<ChainedEndpointChoice>, Optional<ChainedEndpointChoice>> chainPrompter;
+
   /// Hook for tests to intercept the volume discovery tri-choice (the location
   /// outside the scanning policy) instead of blocking on user interaction.
   static java.util.function.Function<Alert, Optional<ButtonType>> discoveryPrompter = Dialog::showAndWait;
@@ -219,6 +230,8 @@ final class Dialogs {
     dialog.getDialogPane().setContent(form.pane());
     dialog.setResizable(true);
     dialog.getDialogPane().setStyle("-fx-text-fill: #222222;");
+    dialog.getDialogPane().applyCss();
+    dialog.getDialogPane().layout();
     centerOnScreen(dialog, context.ownerWindow);
     Platform.runLater(() -> {
       dialog.getDialogPane().lookupAll(".label").forEach(node -> {
@@ -657,5 +670,59 @@ final class Dialogs {
           : "\u001B[31mRepair failed.\u001B[0m");
         logs.log("Repair " + (ok ? "completed" : "failed") + " for task " + AnsiFormat.tag(task.tag()) + ": " + operation.label());
       }, logs));
+  }
+
+  /// Build the list of selectable endpoints from all live tasks (both intact and stale),
+  /// excluding `exclude` (e.g. the task currently being modified).
+  static List<ChainedEndpointChoice> chainedEndpointChoices(Manager manager, Task exclude) {
+    if (manager == null) return List.of();
+    List<ChainedEndpointChoice> choices = new ArrayList<>();
+    for (Task task : manager.liveTasks().values()) {
+      if (task == exclude) continue;
+      String status = task.isIntact() ? "" : ", stale";
+      String prefix = task.tag() + " (" + task.operation() + status + ")";
+      choices.add(new ChainedEndpointChoice(task, EndpointChain.Side.SOURCE,
+        prefix + " — " + (task instanceof Restore ? "Repository" : "Source") + ": " + task.source().describe()
+          + endpointTag(task, EndpointChain.Side.SOURCE)));
+      choices.add(new ChainedEndpointChoice(task, EndpointChain.Side.DESTINATION,
+        prefix + " — " + (task instanceof Backup ? "Repository" : "Destination") + ": " + task.destination().describe()
+          + endpointTag(task, EndpointChain.Side.DESTINATION)));
+    }
+    return choices;
+  }
+
+  private static String endpointTag(Task task, EndpointChain.Side side) {
+    EndpointChain.BorrowedSettings b = EndpointChain.borrow(task, side, side);
+    if (b == null) return "";
+    return "restic".equals(b.backend()) ? " [repository]" : " [encrypted]";
+  }
+
+  /// Prompt the user to pick an endpoint from an existing task and resolve it (along
+  /// with any borrowable encryption/repository/scope settings) for `targetSide`.
+  static Optional<EndpointChain.Resolved> pickChainedEndpoint(AppContext context, Node owner, Task exclude, EndpointChain.Side targetSide) {
+    if (context == null) return Optional.empty();
+    List<ChainedEndpointChoice> choices = chainedEndpointChoices(context.manager(), exclude);
+    if (choices.isEmpty()) {
+      alert(context, Alert.AlertType.INFORMATION, "Chain endpoint", "No existing tasks are available to chain from.");
+      return Optional.empty();
+    }
+    Optional<ChainedEndpointChoice> picked;
+    if (chainPrompter != null) {
+      picked = chainPrompter.apply(choices);
+    } else {
+      ChoiceDialog<ChainedEndpointChoice> dialog = new ChoiceDialog<>(choices.getFirst(), choices);
+      Window window = owner != null && owner.getScene() != null ? owner.getScene().getWindow() : context.ownerWindow;
+      if (window != null) dialog.initOwner(window);
+      dialog.setTitle("Chain endpoint from task");
+      dialog.setHeaderText("Pick an existing task's endpoint");
+      dialog.setContentText("Endpoint:");
+      dialog.getDialogPane().setStyle("-fx-text-fill: #222222;");
+      centerOnScreen(dialog, window);
+      picked = dialog.showAndWait();
+    }
+    return picked.map(choice -> EndpointChain.resolve(
+      context.manager(),
+      "@" + choice.donor().tag() + ":" + (choice.donorSide() == EndpointChain.Side.SOURCE ? "src" : "dst"),
+      targetSide));
   }
 }

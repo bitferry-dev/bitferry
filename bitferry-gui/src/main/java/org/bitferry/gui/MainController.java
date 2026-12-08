@@ -70,6 +70,7 @@ public final class MainController {
   private LogController logPaneController;
 
   private AppContext context;
+  private WindowSettings settings;
   private Runner runner;
 
   public MainController() {}
@@ -96,6 +97,7 @@ public final class MainController {
   public void init(AppContext context, WindowSettings settings, javafx.application.HostServices hostServices) {
     this.hostServices = hostServices;
     this.context = context;
+    this.settings = settings;
     this.runner = new Runner(context, logPaneController);
     context.logger = logPaneController::log;
     // The media watcher defers the re-probe while the runner carries the run
@@ -153,12 +155,14 @@ public final class MainController {
   @FXML
   private void onVerbose() {
     context.verbose(verbose.isSelected());
+    if (settings != null) settings.setVerbose(verbose.isSelected());
     logPaneController.log("Backend verbosity: " + (verbose.isSelected() ? "verbose" : "normal"));
   }
 
   @FXML
   private void onSimulate() {
     context.simulate(simulate.isSelected());
+    if (settings != null) settings.setSimulate(simulate.isSelected());
     logPaneController.log("Simulation mode: " + (simulate.isSelected() ? "enabled (dry run)" : "disabled"));
   }
 

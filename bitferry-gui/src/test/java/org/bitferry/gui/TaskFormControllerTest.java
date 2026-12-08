@@ -35,6 +35,7 @@ class TaskFormControllerTest {
         } catch (IllegalStateException ignored) {
             // Already started by another test class in this JVM
         }
+        Platform.setImplicitExit(false);
 
         CountDownLatch built = new CountDownLatch(1);
         AtomicReference<Throwable> failure = new AtomicReference<>();
@@ -918,6 +919,86 @@ class TaskFormControllerTest {
         });
         if (!done.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("the fx action timed out");
         if (failure.get() != null) throw new IllegalStateException("the fx action failed", failure.get());
+    }
+
+    @Test
+    void chainingEndpointInFormBorrowsCryptSettingsAndPassword() throws Exception {
+        Replicate donor = new Replicate(manager,
+            Endpoints.parse(manager, ":" + volume.tag() + ":form-chain-src"),
+            Endpoints.parse(manager, ":" + volume.tag() + ":form-chain-enc"),
+            null, List.of(), List.of());
+        donor.encrypt("form-pass", "form-salt", Rclone.Encryption.options("@extended"), false);
+        manager.registerTask(donor);
+
+        TaskFormController form = load(null);
+        ComboBox<String> typeBox = field(form, "type");
+        runFx(() -> typeBox.setValue("replicate"));
+        Dialogs.chainPrompter = choices -> choices.stream()
+            .filter(c -> c.donor() == donor && c.donorSide() == org.bitferry.endpoint.EndpointChain.Side.DESTINATION)
+            .findFirst();
+        try {
+            runFx(() -> {
+                try {
+                    var m = TaskFormController.class.getDeclaredMethod("onChainSource");
+                    m.setAccessible(true);
+                    m.invoke(form);
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            });
+            assertEquals(":" + volume.tag() + ":form-chain-enc", form.source());
+            assertEquals("decrypt", form.encryption());
+            assertEquals("form-pass", form.password());
+            assertEquals("form-salt", form.salt());
+            assertEquals(Rclone.Encryption.options("@extended"), Rclone.Encryption.options(form.profile()));
+        } finally {
+            Dialogs.chainPrompter = null;
+        }
+    }
+
+    @Test
+    void shownModifyDialogSizesToAllVisibleRowsWithoutScrollbars() throws Exception {
+        Update task = new Update(manager,
+            Endpoints.parse(manager, ":" + volume.tag() + ":Scans"),
+            Endpoints.parse(manager, "local:" + Files.createTempDirectory("bitferry-form-size-dst")),
+            null, List.of(), List.of());
+        task.encrypt("secret", null, Rclone.Encryption.options("@default"), false);
+        manager.registerTask(task);
+
+        TaskFormController form = load(task);
+        ScrollPane scroller = form.pane();
+        GridPane grid = field(form, "grid");
+
+        CountDownLatch latch = new CountDownLatch(1);
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Platform.runLater(() -> {
+            Dialog<ButtonType> dialog = new Dialog<>();
+            dialog.setHeaderText("Modify existing data processing task " + task.tag() + " parameters");
+            dialog.getDialogPane().getButtonTypes().setAll(ButtonType.OK, ButtonType.CANCEL);
+            dialog.getDialogPane().setContent(scroller);
+            dialog.setResizable(true);
+            dialog.getDialogPane().applyCss();
+            dialog.getDialogPane().layout();
+            dialog.setX(-10000);
+            dialog.setY(-10000);
+            dialog.show();
+            // Wait two pulses for Platform.runLater(this::relayout) to complete
+            Platform.runLater(() -> Platform.runLater(() -> {
+                try {
+                    assertTrue(scroller.getHeight() >= grid.getHeight(),
+                        "scroller height (" + scroller.getHeight() + ") must fit grid height (" + grid.getHeight() + ")");
+                    assertTrue(scroller.getWidth() >= grid.getWidth(),
+                        "scroller width (" + scroller.getWidth() + ") must fit grid width (" + grid.getWidth() + ")");
+                } catch (Throwable t) {
+                    failure.set(t);
+                } finally {
+                    dialog.hide();
+                    latch.countDown();
+                }
+            }));
+        });
+        assertTrue(latch.await(10, TimeUnit.SECONDS));
+        if (failure.get() != null) throw new AssertionError(failure.get());
     }
 
     private static TextField execute(TaskFormController form) throws Exception {

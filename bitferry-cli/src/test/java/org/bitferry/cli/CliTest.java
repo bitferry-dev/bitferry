@@ -2910,4 +2910,100 @@ class CliTest {
     assertTrue(output.contains("\u65E5\u672C\u8A9E"), "Expected CJK path in: " + output);
     assertTrue(output.contains("\u2192"), "Expected unicode arrow in: " + output);
   }
+
+  @Test
+  void createRcloneAndModifyTaskSupportEndpointChainingAndBorrowCryptSettings() throws Exception {
+    Path srcVol = tempDir.resolve("chain_src_vol");
+    Path dstVol = tempDir.resolve("chain_dst_vol");
+    Path decVol = tempDir.resolve("chain_dec_vol");
+    Files.createDirectories(srcVol);
+    Files.createDirectories(dstVol);
+    Files.createDirectories(decVol);
+    assertEquals(0, run("create", "volume", srcVol.toString()));
+    assertEquals(0, run("create", "volume", dstVol.toString()));
+    assertEquals(0, run("create", "volume", decVol.toString()));
+    probeRoot(srcVol, dstVol, decVol);
+    String srcTag = volumeTag(managerFor(srcVol), srcVol);
+    String dstTag = volumeTag(managerFor(dstVol), dstVol);
+    String decTag = volumeTag(managerFor(decVol), decVol);
+
+    // 1. Create an encrypted replicate task (encrypting dstVol:enc with @extended + custom salt)
+    java.util.function.Supplier<String> origPw = CliUtils.passwordSource;
+    java.util.function.Supplier<String> origSalt = CliUtils.saltSource;
+    try {
+      CliUtils.passwordSource = () -> "chain-pass";
+      CliUtils.saltSource = () -> "chain-salt";
+      assertEquals(0, run("create", "task", "replicate", "-e", "-u", "-s",
+        ":" + srcTag + ":plain", ":" + dstTag + ":enc"), () -> "stderr: " + err);
+    } finally {
+      CliUtils.passwordSource = origPw;
+      CliUtils.saltSource = origSalt;
+    }
+    Rclone encTask = (Rclone) new Manager().restore(srcVol, dstVol).selectTasks().values().iterator().next();
+
+    // 2. Chain @<encTask>:dst as the source of a new copy task without prompting for password/salt
+    java.util.concurrent.atomic.AtomicBoolean prompted = new java.util.concurrent.atomic.AtomicBoolean();
+    try {
+      CliUtils.passwordSource = () -> { prompted.set(true); return "unexpected"; };
+      CliUtils.saltSource = () -> { prompted.set(true); return "unexpected"; };
+      assertEquals(0, run("create", "task", "copy", "@" + encTask.tag() + ":dst", ":" + decTag + ":out"),
+        () -> "stderr: " + err);
+    } finally {
+      CliUtils.passwordSource = origPw;
+      CliUtils.saltSource = origSalt;
+    }
+    assertFalse(prompted.get(), "password/salt must be borrowed from the chained endpoint without prompting");
+    Rclone chained = (Rclone) new Manager().restore(srcVol, dstVol, decVol).selectTasks().values().stream()
+      .filter(t -> !t.tag().equals(encTask.tag())).findFirst().orElseThrow();
+    assertEquals("decrypt", chained.encryption().operation());
+    assertEquals(Rclone.Encryption.options("@extended"), chained.encryption().options());
+    assertEquals("chain-pass", chained.encryption().password());
+    assertEquals("chain-salt", chained.encryption().password2());
+
+    // 3. Modify another plain task's destination using @<encTask>:src
+    assertEquals(0, run("create", "task", "copy", ":" + decTag + ":a", ":" + decTag + ":b"),
+      () -> "stderr: " + err);
+    Task modTask = managerFor(decVol).selectTasks().values().stream()
+      .filter(t -> t.destination().describe().contains(":b")).findFirst().orElseThrow();
+    assertEquals(0, run("modify", "task", modTask.tag(), "--destination", "@" + encTask.tag() + ":src"),
+      () -> "stderr: " + err);
+    Task reloaded = new Manager().restore(srcVol, dstVol, decVol).selectTasks().get(modTask.tag());
+    assertEquals(encTask.source().serialize(), reloaded.destination().serialize());
+  }
+
+  @Test
+  void createRestoreChainsBackupRepositoryAndBorrowsPasswordAndScope() throws Exception {
+    Assumptions.assumeTrue(available("restic"), "restic not available for integration check");
+
+    Path srcVol = tempDir.resolve("chain_restic_src");
+    Path dstVol = tempDir.resolve("chain_restic_dst");
+    Path repoDir = tempDir.resolve("chain_restic_repo");
+    Files.createDirectories(srcVol);
+    Files.createDirectories(dstVol);
+    Files.createDirectories(repoDir);
+    assertEquals(0, run("create", "volume", srcVol.toString()));
+    assertEquals(0, run("create", "volume", dstVol.toString()));
+    probeRoot(srcVol, dstVol);
+    String srcTag = volumeTag(managerFor(srcVol), srcVol);
+    String dstTag = volumeTag(managerFor(dstVol), dstVol);
+
+    assertEquals(0, executeWithPassword("repo-pw", "create", "task", "backup", ":" + srcTag + ":data", "local:" + repoDir),
+      () -> "stderr: " + err);
+    Backup backup = (Backup) managerFor(srcVol).selectTasks().values().iterator().next();
+
+    java.util.concurrent.atomic.AtomicBoolean prompted = new java.util.concurrent.atomic.AtomicBoolean();
+    java.util.function.Supplier<String> origPw = CliUtils.passwordSource;
+    try {
+      CliUtils.passwordSource = () -> { prompted.set(true); return "unexpected"; };
+      assertEquals(0, run("create", "task", "restore", "@" + backup.tag() + ":dst", ":" + dstTag + ":restored"),
+        () -> "stderr: " + err);
+    } finally {
+      CliUtils.passwordSource = origPw;
+    }
+    assertFalse(prompted.get(), "repository password must be borrowed from the chained backup");
+    Restore restore = (Restore) managerFor(dstVol).selectTasks().values().stream()
+      .filter(t -> t instanceof Restore).findFirst().orElseThrow();
+    assertEquals("repo-pw", restore.password());
+    assertEquals(backup.tag(), restore.snapshotTag());
+  }
 }

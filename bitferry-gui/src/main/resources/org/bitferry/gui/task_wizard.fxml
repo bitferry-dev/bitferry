@@ -71,6 +71,7 @@
       <HBox spacing="6" alignment="CENTER_LEFT">
         <TextField fx:id="locationEntry" HBox.hgrow="ALWAYS" promptText="folder"/>
         <Button fx:id="browseLocation" text="Browse…" onAction="#onBrowseLocation"/>
+        <Button fx:id="chainLocation" text="From task…" onAction="#onChainLocation"/>
       </HBox>
       <Label fx:id="locationNote" wrapText="true" maxWidth="Infinity" style="-fx-text-fill: #222222;"/>
       <VBox fx:id="volumeOffer" spacing="6">

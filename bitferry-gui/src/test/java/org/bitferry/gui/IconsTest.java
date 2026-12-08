@@ -164,9 +164,11 @@ class IconsTest {
                 assertButtonGraphic(taskCtrl, "browseSourceSmart", Icons.Symbol.BROWSE);
                 assertButtonGraphic(taskCtrl, "browseSourceLocal", Icons.Symbol.BROWSE);
                 assertButtonGraphic(taskCtrl, "browseSourceVolume", Icons.Symbol.DRIVE);
+                assertButtonGraphic(taskCtrl, "chainSource", Icons.Symbol.LINK);
                 assertButtonGraphic(taskCtrl, "browseDestinationSmart", Icons.Symbol.BROWSE);
                 assertButtonGraphic(taskCtrl, "browseDestinationLocal", Icons.Symbol.BROWSE);
                 assertButtonGraphic(taskCtrl, "browseDestinationVolume", Icons.Symbol.DRIVE);
+                assertButtonGraphic(taskCtrl, "chainDestination", Icons.Symbol.LINK);
                 assertButtonGraphic(taskCtrl, "editInclude", Icons.Symbol.EDIT);
                 assertButtonGraphic(taskCtrl, "editExclude", Icons.Symbol.EDIT);
                 assertButtonGraphic(taskCtrl, "editExecute", Icons.Symbol.EDIT);
@@ -187,6 +189,7 @@ class IconsTest {
                 wizardLoader.load();
                 TaskWizardController wizardCtrl = wizardLoader.getController();
                 assertButtonGraphic(wizardCtrl, "browseLocation", Icons.Symbol.BROWSE);
+                assertButtonGraphic(wizardCtrl, "chainLocation", Icons.Symbol.LINK);
             } catch (Throwable t) {
                 failure.set(t);
             } finally {

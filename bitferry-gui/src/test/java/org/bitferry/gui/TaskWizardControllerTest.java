@@ -74,6 +74,7 @@ class TaskWizardControllerTest {
             loadedWizards.clear();
             Dialogs.dialogPrompter = javafx.scene.control.Dialog::showAndWait;
             Dialogs.discoveryPrompter = javafx.scene.control.Dialog::showAndWait;
+            Dialogs.chainPrompter = null;
             Dialogs.alertSink = javafx.scene.control.Alert::show;
             TaskWizard.dialogPrompter = javafx.scene.control.Dialog::showAndWait;
         }
@@ -103,9 +104,9 @@ class TaskWizardControllerTest {
         runFx(() -> offered.set(choices.getChildren().stream().map(node -> ((RadioButton) node).getText()).toList()));
         assertEquals(List.of(
             "Backup — keep point-in-time snapshots",
+            "Restore — bring files back from a backup",
             "One-way sync — make the destination an exact copy of the source",
-            "Two-way sync — carry changes both ways between two folders",
-            "Restore — bring files back from a backup"), offered.get());
+            "Two-way sync — carry changes both ways between two folders"), offered.get());
         // The copy and update operations stay in the advanced form
         for (String advanced : List.of("copy", "update")) {
             assertThrows(BitferryError.class, () -> runFx(() -> wizard.selectOperation(advanced)));
@@ -1125,6 +1126,37 @@ class TaskWizardControllerTest {
 
         Task candidate = Dialogs.buildCandidateTask(context, wizard, null);
         assertTrue(candidate.isManual());
+    }
+
+    @Test
+    void wizardChainsEncryptedEndpointAndBorrowsPasswordAndSalt() throws Exception {
+        Volume chainVol = Volume.create(manager, Files.createTempDirectory("bitferry-wizard-chain-vol").resolve("volume"));
+        Path encDir = chainVol.root().resolve("wiz-chain-enc");
+        Files.createDirectories(encDir);
+        Files.writeString(encDir.resolve("cipher"), "x");
+
+        Replicate donor = new Replicate(manager,
+            Endpoints.parse(manager, ":" + chainVol.tag() + ":wiz-chain-src"),
+            Endpoints.parse(manager, ":" + chainVol.tag() + ":wiz-chain-enc"),
+            null, List.of(), List.of());
+        donor.encrypt("wiz-pass", "wiz-salt", Rclone.Encryption.options("@default"), false);
+        manager.registerTask(donor);
+
+        TaskWizardController wizard = load();
+        runFx(() -> wizard.selectOperation("replicate"));
+        runFx(wizard::next);
+        runFx(wizard::next); // on SOURCE step with default "Do not encrypt"
+
+        Dialogs.chainPrompter = choices -> choices.stream()
+            .filter(c -> c.donor() == donor && c.donorSide() == org.bitferry.endpoint.EndpointChain.Side.DESTINATION)
+            .findFirst();
+        runFx(() -> invoke(wizard, "onChainLocation"));
+
+        assertEquals(":" + chainVol.tag() + ":wiz-chain-enc", wizard.source());
+        assertEquals("decrypt", wizard.encryption());
+        assertEquals("wiz-pass", wizard.password());
+        assertEquals("wiz-salt", wizard.salt());
+        assertEquals(List.of("Operation", "Encryption", "Source", "Destination", "Password", "Mass run", "Finish"), wizard.steps());
     }
 
     @Test

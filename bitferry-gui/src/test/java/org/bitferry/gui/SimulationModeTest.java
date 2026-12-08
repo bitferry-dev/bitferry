@@ -18,6 +18,9 @@ import static org.junit.jupiter.api.Assertions.*;
 class SimulationModeTest {
 
   private static final CountDownLatch FX_READY = new CountDownLatch(1);
+  private static final String[] PREF_KEYS = {"x", "y", "width", "height", "maximized", "divider", "verbose", "simulate"};
+  private static final java.util.prefs.Preferences PREF_NODE = java.util.prefs.Preferences.userNodeForPackage(WindowSettings.class);
+  private static java.util.Map<String, String> savedPrefs;
 
   @BeforeAll
   static void startFx() throws Exception {
@@ -27,10 +30,25 @@ class SimulationModeTest {
     } catch (IllegalStateException ignored) {
       // Already started by another test class in this JVM
     }
+    Platform.setImplicitExit(false);
+    savedPrefs = new java.util.HashMap<>();
+    for (String key : PREF_KEYS) {
+      String value = PREF_NODE.get(key, null);
+      if (value != null) savedPrefs.put(key, value);
+    }
   }
 
   @AfterAll
-  static void stopFx() {}
+  static void stopFx() throws Exception {
+    if (savedPrefs != null) {
+      for (String key : PREF_KEYS) {
+        String value = savedPrefs.get(key);
+        if (value == null) PREF_NODE.remove(key);
+        else PREF_NODE.put(key, value);
+      }
+      PREF_NODE.flush();
+    }
+  }
 
   @Test
   void appContextSimulationStateAndReloadPreservation() throws Exception {
@@ -57,8 +75,15 @@ class SimulationModeTest {
 
   @Test
   void windowSettingsSimulationMode() throws Exception {
+    java.util.prefs.Preferences node = java.util.prefs.Preferences.userNodeForPackage(WindowSettings.class);
+    String[] keys = {"x", "y", "width", "height", "maximized", "divider", "verbose", "simulate"};
+    java.util.Map<String, String> saved = new java.util.HashMap<>();
+    for (String key : keys) {
+      String value = node.get(key, null);
+      if (value != null) saved.put(key, value);
+    }
+
     WindowSettings settings = WindowSettings.load();
-    boolean initial = settings.simulate();
 
     CountDownLatch stageReady = new CountDownLatch(1);
     AtomicReference<Stage> stageRef = new AtomicReference<>();
@@ -82,9 +107,13 @@ class SimulationModeTest {
       assertFalse(settings.simulate());
       assertFalse(settings.verbose());
     } finally {
-      // Restore clean default state and release the stage (the leaked windows
-      // accumulate across the suite otherwise)
-      settings.capture(stage, 0.62, false, false);
+      // Restore the user's persisted preferences and release the stage
+      for (String key : keys) {
+        String value = saved.get(key);
+        if (value == null) node.remove(key);
+        else node.put(key, value);
+      }
+      node.flush();
       CountDownLatch closed = new CountDownLatch(1);
       Platform.runLater(() -> {
         stage.close();

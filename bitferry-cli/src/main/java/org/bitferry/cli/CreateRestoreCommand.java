@@ -87,12 +87,19 @@ public class CreateRestoreCommand implements Callable<Integer>, HasCommonOptions
     CommonOptions opts = CliUtils.resolveOptions(spec, options);
     Manager m = CliUtils.restoreManager(spec, opts);
     boolean incomplete = CliUtils.noteLoadErrors(spec, m);
-    // The bare paths encompassed by the intact volumes are attached to them
-    Endpoint repo = Endpoints.parse(m, repository);
-    Endpoint dst = Endpoints.parse(m, destination);
+    // The bare paths encompassed by the intact volumes are attached to them (or chained via @<tag>:<side>)
+    EndpointChain.Resolved repoResolved = EndpointChain.resolve(m, repository, EndpointChain.Side.SOURCE);
+    EndpointChain.Resolved dstResolved = EndpointChain.resolve(m, destination, EndpointChain.Side.DESTINATION);
+    Endpoint repo = repoResolved.endpoint();
+    Endpoint dst = dstResolved.endpoint();
     CliUtils.ensureUniqueTask(m, repo, dst);
-    // The password is obtained after the endpoints are validated
-    String password = CliUtils.obtainPassword();
+    EndpointChain.BorrowedSettings borrowed = repoResolved.borrowed() != null && "restic".equals(repoResolved.borrowed().backend())
+      ? repoResolved.borrowed() : null;
+    // The password is obtained after the endpoints are validated (borrowed when chained from a reachable repository)
+    String password = borrowed != null && borrowed.password() != null ? borrowed.password() : CliUtils.obtainPassword();
+    if (borrowed != null && borrowed.password() != null && !m.quiet) {
+      spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint Chained repository password from task " + repoResolved.donor().tag() + "|@"));
+    }
     List<String> inc = CliUtils.parsePatterns(include, includeExts);
     List<String> exc = CliUtils.parsePatterns(exclude, excludeExts);
     // The snapshot scope: the explicit (or uniquely derived) source backup task whose
@@ -102,7 +109,9 @@ public class CreateRestoreCommand implements Callable<Integer>, HasCommonOptions
     // When an explicit concrete snapshot ID is specified without --backup-task, skip
     // ambiguous derivation since --tag is unused for explicit snapshot IDs.
     boolean isLatest = Restore.isLatestSnapshot(snapshot);
-    String explicitScope = "-".equals(backupTask) ? null : backupTask;
+    String explicitScope = "-".equals(backupTask) ? null
+      : backupTask != null ? backupTask
+      : (borrowed != null ? borrowed.snapshotScope() : null);
     String scope = (isLatest || explicitScope != null)
       ? Restore.resolveSnapshotTag(m, repo, explicitScope, password)
       : null;
@@ -113,7 +122,7 @@ public class CreateRestoreCommand implements Callable<Integer>, HasCommonOptions
     } else {
       spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint no backup task bound to the repository found; the restore will select the newest bitferry-tagged snapshot repo-wide (--backup-task pins it)|@"));
     }
-    boolean toKeyring = CliUtils.resolveKeyring(vault, bitferryVault, keyring, false);
+    boolean toKeyring = CliUtils.resolveKeyring(vault, bitferryVault, keyring, borrowed != null && borrowed.keyring());
     Restore task = new Restore(m, repo, dst, password, execute, check, inc, exc, toKeyring, scope, snapshot);
     if (Boolean.TRUE.equals(manual)) {
       task.setManual(true);

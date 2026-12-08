@@ -36,6 +36,9 @@ public final class Endpoints {
   /// Parse the specified endpoint specifier with respect to the volumes registered in the manager.
   public static Endpoint parse(Manager manager, String specifier) {
     if (specifier == null) throw new BitferryError("Endpoint specifier must not be null");
+    if (EndpointChain.isReference(specifier)) {
+      return EndpointChain.resolve(manager, specifier, EndpointChain.Side.SOURCE).endpoint();
+    }
     Matcher x = EXPLICIT_LOCAL.matcher(specifier);
     if (x.matches()) {
       return new LocalEndpoint(Path.of(x.group("root")));

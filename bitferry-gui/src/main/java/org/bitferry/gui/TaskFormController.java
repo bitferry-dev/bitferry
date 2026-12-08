@@ -100,6 +100,9 @@ public final class TaskFormController implements TaskDraft {
   private Button browseSourceVolume;
 
   @FXML
+  private Button chainSource;
+
+  @FXML
   private TextField destination;
 
   @FXML
@@ -110,6 +113,9 @@ public final class TaskFormController implements TaskDraft {
 
   @FXML
   private Button browseDestinationVolume;
+
+  @FXML
+  private Button chainDestination;
 
   @FXML
   private HBox snapshotIdControl;
@@ -296,16 +302,20 @@ public final class TaskFormController implements TaskDraft {
     browseSourceSmart.disableProperty().bind(source.disableProperty());
     browseSourceLocal.disableProperty().bind(source.disableProperty());
     browseSourceVolume.disableProperty().bind(source.disableProperty());
+    chainSource.disableProperty().bind(source.disableProperty());
     browseDestinationSmart.disableProperty().bind(destination.disableProperty());
     browseDestinationLocal.disableProperty().bind(destination.disableProperty());
     browseDestinationVolume.disableProperty().bind(destination.disableProperty());
+    chainDestination.disableProperty().bind(destination.disableProperty());
 
     Icons.equip(browseSourceSmart, Icons.Symbol.BROWSE);
     Icons.equip(browseSourceLocal, Icons.Symbol.BROWSE);
     Icons.equip(browseSourceVolume, Icons.Symbol.DRIVE);
+    Icons.equip(chainSource, Icons.Symbol.LINK);
     Icons.equip(browseDestinationSmart, Icons.Symbol.BROWSE);
     Icons.equip(browseDestinationLocal, Icons.Symbol.BROWSE);
     Icons.equip(browseDestinationVolume, Icons.Symbol.DRIVE);
+    Icons.equip(chainDestination, Icons.Symbol.LINK);
     Icons.equip(selectSnapshotScope, Icons.Symbol.BROWSE);
 
     Icons.equip(editInclude, Icons.Symbol.EDIT);
@@ -359,10 +369,22 @@ public final class TaskFormController implements TaskDraft {
       if (!updatingScope) autoFilledScope = null;
     });
 
-    // The first relayout ran before the scene existed (the pre-CSS font measurement):
-    // re-run it once the dialog shows, so the column widths land with the real metrics
+    // Re-run relayout once the scene and its showing window have real CSS/skin metrics
+    // (on a fresh run, the first relayout runs before the window is shown).
     scroller.sceneProperty().addListener((x, was, now) -> {
-      if (now != null) Platform.runLater(this::relayout);
+      if (now != null) {
+        Platform.runLater(this::relayout);
+        now.windowProperty().addListener((wObs, oldWin, newWin) -> {
+          if (newWin != null) {
+            newWin.showingProperty().addListener((sObs, wasShowing, isShowing) -> {
+              if (isShowing) Platform.runLater(this::relayout);
+            });
+          }
+        });
+        if (now.getWindow() != null && now.getWindow().isShowing()) {
+          Platform.runLater(this::relayout);
+        }
+      }
     });
 
     relayout();
@@ -513,19 +535,36 @@ public final class TaskFormController implements TaskDraft {
     labelColumn.setMinWidth(widestLabel);
     labelColumn.setPrefWidth(widestLabel);
 
-    // The scroll pane carries a content-derived width so the dialog tracks its
-    // contents: the width follows the widest visible row and the font size instead
-    // of a fixed pixel value (a floor keeps the sparse layouts comfortable). The
-    // vertical scrollbar allowance keeps the window wide enough for the scrollbar
-    // not to squeeze the columns. The row toggles re-measure it, and the sizeToScene
-    // below carries it to the window.
-    boolean verticalScrollbar = grid.prefHeight(-1) > 460;
-    scroller.setPrefWidth(Math.max(grid.prefWidth(-1) + (verticalScrollbar ? 14 : 0), 440));
+    // Size the ScrollPane's *viewport* directly (prefViewportWidth/Height) so
+    // ScrollPaneSkin adds its own border/padding insets instead of squeezing the grid
+    // by a few pixels and triggering accidental scrollbars. Cap height to 75% of the
+    // primary screen so large-font setups still fit on screen.
+    double maxHeight = Math.max(480, javafx.stage.Screen.getPrimary().getVisualBounds().getHeight() * 0.75);
+    double immediateWidth = Math.max(Math.ceil(grid.prefWidth(-1)), 440);
+    double immediateHeight = Math.ceil(grid.prefHeight(immediateWidth));
+    scroller.setPrefViewportWidth(immediateWidth);
+    scroller.setPrefViewportHeight(Math.min(immediateHeight, maxHeight));
+    scroller.setMinWidth(Region.USE_PREF_SIZE);
+    scroller.setMinHeight(Region.USE_PREF_SIZE);
 
     Platform.runLater(() -> {
-      if (grid.getScene() != null && grid.getScene().getWindow() != null) {
-        grid.getScene().getWindow().sizeToScene();
+      if (grid.getScene() == null || grid.getScene().getWindow() == null) return;
+      grid.applyCss();
+      grid.layout();
+      double widest = 0;
+      for (Row formRow : rows) {
+        if (formRow.label().isVisible()) {
+          widest = Math.max(widest, formRow.label().prefWidth(-1));
+        }
       }
+      labelColumn.setMinWidth(widest);
+      labelColumn.setPrefWidth(widest);
+      double gridWidth = Math.max(Math.ceil(grid.prefWidth(-1)), 440);
+      double gridHeight = Math.ceil(grid.prefHeight(gridWidth));
+      scroller.setPrefViewportWidth(gridWidth);
+      scroller.setPrefViewportHeight(Math.min(gridHeight, maxHeight));
+      scroller.requestLayout();
+      grid.getScene().getWindow().sizeToScene();
     });
   }
 
@@ -722,6 +761,38 @@ public final class TaskFormController implements TaskDraft {
   @FXML
   private void onBrowseDestinationVolume() {
     browseVolume(destination);
+  }
+
+  @FXML
+  private void onChainSource() {
+    Dialogs.pickChainedEndpoint(context, source, existing, EndpointChain.Side.SOURCE)
+      .ifPresent(resolved -> applyChainedEndpoint(source, resolved));
+  }
+
+  @FXML
+  private void onChainDestination() {
+    Dialogs.pickChainedEndpoint(context, destination, existing, EndpointChain.Side.DESTINATION)
+      .ifPresent(resolved -> applyChainedEndpoint(destination, resolved));
+  }
+
+  private void applyChainedEndpoint(TextField target, EndpointChain.Resolved resolved) {
+    target.setText(EndpointChain.specifier(resolved.endpoint()));
+    if (existing != null || resolved.borrowed() == null) return;
+    EndpointChain.BorrowedSettings b = resolved.borrowed();
+    boolean resticType = isRestic(type());
+    if ("rclone".equals(b.backend()) && !resticType) {
+      selectMode(b.encryptionMode());
+      String pw = b.password() != null ? b.password() : "";
+      String s = b.salt() != null ? b.salt() : "";
+      String profileText = b.options() != null && !b.options().isEmpty() ? String.join(", ", b.options()) : "";
+      settings = new EncryptionSettings(b.encryptionMode(), profileText, pw, pw, s, s, b.keyring());
+    } else if ("restic".equals(b.backend()) && resticType) {
+      String pw = b.password() != null ? b.password() : "";
+      settings = new EncryptionSettings(null, "", pw, pw, "", "", b.keyring());
+      if (Restore.OPERATION.equals(type()) && b.snapshotScope() != null) {
+        snapshotScope.setText(b.snapshotScope());
+      }
+    }
   }
 
   @FXML

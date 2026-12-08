@@ -23,7 +23,7 @@
      by the controller's relayout). The immutable fields and the per-row visibility
      are controller concerns. -->
 <ScrollPane fx:id="scroller" fitToWidth="true" hbarPolicy="AS_NEEDED" vbarPolicy="AS_NEEDED"
-            maxHeight="480" style="-fx-background-color: transparent; -fx-padding: 0;"
+            style="-fx-background-color: transparent; -fx-padding: 0;"
             xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="org.bitferry.gui.TaskFormController">
   <content>
@@ -74,6 +74,11 @@
               <Tooltip text="Browse within a registered volume — starts at the volume root, fills the volume-relative ':tag:path' specifier"/>
             </tooltip>
           </Button>
+          <Button fx:id="chainSource" text="Task…" onAction="#onChainSource">
+            <tooltip>
+              <Tooltip text="Pick an endpoint from an existing task (and borrow compatible encryption or repository settings)"/>
+            </tooltip>
+          </Button>
         </HBox>
 
         <Label fx:id="destinationLabel" text="Destination:" style="-fx-text-fill: #222222;"/>
@@ -92,6 +97,11 @@
           <Button fx:id="browseDestinationVolume" text="Volume" onAction="#onBrowseDestinationVolume">
             <tooltip>
               <Tooltip text="Browse within a registered volume — starts at the volume root, fills the volume-relative ':tag:path' specifier"/>
+            </tooltip>
+          </Button>
+          <Button fx:id="chainDestination" text="Task…" onAction="#onChainDestination">
+            <tooltip>
+              <Tooltip text="Pick an endpoint from an existing task (and borrow compatible encryption or repository settings)"/>
             </tooltip>
           </Button>
         </HBox>

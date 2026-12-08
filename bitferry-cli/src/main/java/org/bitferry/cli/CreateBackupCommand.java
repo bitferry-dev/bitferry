@@ -88,15 +88,22 @@ public class CreateBackupCommand implements Callable<Integer>, HasCommonOptions 
     CommonOptions opts = CliUtils.resolveOptions(spec, options);
     Manager m = CliUtils.restoreManager(spec, opts);
     boolean incomplete = CliUtils.noteLoadErrors(spec, m);
-    // The bare paths encompassed by the intact volumes are attached to them
-    Endpoint src = Endpoints.parse(m, source);
-    Endpoint repo = Endpoints.parse(m, repository);
+    // The bare paths encompassed by the intact volumes are attached to them (or chained via @<tag>:<side>)
+    EndpointChain.Resolved srcResolved = EndpointChain.resolve(m, source, EndpointChain.Side.SOURCE);
+    EndpointChain.Resolved repoResolved = EndpointChain.resolve(m, repository, EndpointChain.Side.DESTINATION);
+    Endpoint src = srcResolved.endpoint();
+    Endpoint repo = repoResolved.endpoint();
     CliUtils.ensureUniqueTask(m, src, repo);
-    // The password is obtained after the endpoints are validated
-    String password = CliUtils.obtainPassword();
+    EndpointChain.BorrowedSettings borrowed = repoResolved.borrowed() != null && "restic".equals(repoResolved.borrowed().backend())
+      ? repoResolved.borrowed() : null;
+    // The password is obtained after the endpoints are validated (borrowed when chained from a reachable repository)
+    String password = borrowed != null && borrowed.password() != null ? borrowed.password() : CliUtils.obtainPassword();
+    if (borrowed != null && borrowed.password() != null && !m.quiet) {
+      spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint Chained repository password from task " + repoResolved.donor().tag() + "|@"));
+    }
     Boolean format = opts.force ? Boolean.TRUE : null;
     List<String> exc = CliUtils.parsePatterns(exclude, excludeExts);
-    boolean toKeyring = CliUtils.resolveKeyring(vault, bitferryVault, keyring, false);
+    boolean toKeyring = CliUtils.resolveKeyring(vault, bitferryVault, keyring, borrowed != null && borrowed.keyring());
     Backup task = new Backup(m, src, repo, password, format, execute, forget, check, prune, serve, exc, toKeyring);
     if (Boolean.TRUE.equals(manual)) {
       task.setManual(true);

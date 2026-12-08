@@ -58,6 +58,9 @@ public final class TaskWizardController implements TaskDraft {
       "The source is stored in a backup repository: deduplicated, compressed and encrypted, with every "
       + "snapshot restorable on its own. The repository is not browsable like a normal folder; use Restore "
       + "to get files back."),
+    new Operation(Restore.OPERATION, "Restore", "bring files back from a backup",
+      "Files are taken from a backup repository and written to the destination. By default the newest "
+      + "snapshot is restored."),
     new Operation(Replicate.OPERATION, "One-way sync", "make the destination an exact copy of the source",
       "New and changed files are copied from the source to the destination, and files that are not in the "
       + "source are deleted from the destination. Use it to keep an up-to-date copy of a folder on another disk."),
@@ -65,10 +68,7 @@ public final class TaskWizardController implements TaskDraft {
       "New and changed files are copied across so both directories hold the same files, whichever of them "
       + "was changed. From the second run on, a file deleted on one side is deleted on the other as well. "
       + "A file changed on both sides between two runs is kept in both versions, with .conflict1 and "
-      + ".conflict2 added to their names."),
-    new Operation(Restore.OPERATION, "Restore", "bring files back from a backup",
-      "Files are taken from a backup repository and written to the destination. By default the newest "
-      + "snapshot is restored.")
+      + ".conflict2 added to their names.")
   );
 
   /// The engine's explicit local: specifier prefix (see [Endpoints]).
@@ -128,6 +128,9 @@ public final class TaskWizardController implements TaskDraft {
 
   @FXML
   private Button browseLocation;
+
+  @FXML
+  private Button chainLocation;
 
   @FXML
   private Label locationNote;
@@ -291,6 +294,7 @@ public final class TaskWizardController implements TaskDraft {
     });
 
     Icons.equip(browseLocation, Icons.Symbol.BROWSE);
+    Icons.equip(chainLocation, Icons.Symbol.LINK);
     locationEntry.textProperty().addListener((observable, was, now) -> locationChanged());
     password.textProperty().addListener((observable, was, now) -> {
       enteredPassword = now;
@@ -860,6 +864,7 @@ public final class TaskWizardController implements TaskDraft {
     LocationTexts texts = locationTexts(role);
     locationTitle.setText(texts.title());
     locationIntro.setText(texts.intro());
+    chainLocation.setDisable(context == null || context.manager().liveTasks().isEmpty());
     refreshLocationPage();
     pages.setContent(locationPage);
   }
@@ -990,6 +995,58 @@ public final class TaskWizardController implements TaskDraft {
     // The smart pick of the task form: the engine picks the specifier (the volume-relative form inside the volumes)
     File chosen = TaskFormController.pickDirectory(locationEntry, new File(System.getProperty("user.home")), "Select the folder");
     if (chosen != null) locationEntry.setText(TaskFormController.endpointSpecifier(context.manager(), chosen.toPath()));
+  }
+
+  @FXML
+  private void onChainLocation() {
+    EndpointChain.Side targetSide = locationRole == Step.SOURCE ? EndpointChain.Side.SOURCE : EndpointChain.Side.DESTINATION;
+    Dialogs.pickChainedEndpoint(context, locationEntry, null, targetSide).ifPresent(this::applyChainedEndpoint);
+  }
+
+  private void applyChainedEndpoint(EndpointChain.Resolved resolved) {
+    locationEntry.setText(EndpointChain.specifier(resolved.endpoint()));
+    EndpointChain.BorrowedSettings b = resolved.borrowed();
+    if (b == null) return;
+    if ("restic".equals(b.backend()) && restic()) {
+      if (b.password() != null) {
+        password.setText(b.password());
+        passwordConfirm.setText(b.password());
+      }
+      if (b.keyring() && !keyringChoice.isDisable()) keyringChoice.setSelected(true);
+      else vaultChoice.setSelected(true);
+      if (is(Restore.OPERATION) && locationRole == Step.SOURCE && b.snapshotScope() != null) {
+        scopeTag = b.snapshotScope();
+        for (ScopeChoice item : scope.getItems()) {
+          if (b.snapshotScope().equals(item.tag())) {
+            updatingScope = true;
+            try {
+              scope.getSelectionModel().select(item);
+            } finally {
+              updatingScope = false;
+            }
+            break;
+          }
+        }
+      }
+    } else if ("rclone".equals(b.backend()) && !restic() && b.encryptionMode() != null) {
+      if (cryptMode == null) {
+        if ("encrypt".equals(b.encryptionMode())) cryptEncryptChoice.setSelected(true);
+        else if ("decrypt".equals(b.encryptionMode())) cryptDecryptChoice.setSelected(true);
+      }
+      if (b.encryptionMode().equals(cryptMode)) {
+        if (b.password() != null) {
+          password.setText(b.password());
+          passwordConfirm.setText(b.password());
+        }
+        String s = b.salt() != null ? b.salt() : "";
+        salt.setText(s);
+        saltConfirm.setText(s);
+        if (b.keyring() && !keyringChoice.isDisable()) keyringChoice.setSelected(true);
+        else vaultChoice.setSelected(true);
+      }
+    }
+    refreshLocationPage();
+    stateChanged();
   }
 
   @FXML

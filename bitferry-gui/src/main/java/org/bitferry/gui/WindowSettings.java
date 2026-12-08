@@ -166,8 +166,18 @@ final class WindowSettings {
     return verbose;
   }
 
+  void setVerbose(boolean verbose) {
+    this.verbose = verbose;
+    save();
+  }
+
   boolean simulate() {
     return simulate;
+  }
+
+  void setSimulate(boolean simulate) {
+    this.simulate = simulate;
+    save();
   }
 
   // Write the state into the preferences store; the storage failures are swallowed
