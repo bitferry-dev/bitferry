@@ -86,3 +86,12 @@
   border_hover_color: #c50f1f;
   text_color: #a40e26;
 }
+
+.table-view.dense .table-row-cell,
+.list-view.dense .list-cell {
+  -fx-cell-size: 2em;
+}
+
+.table-view.dense .table-cell {
+  -fx-padding: 0.25em 0.5em;
+}

@@ -593,7 +593,8 @@ public final class TasksController {
       pathLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
       HBox.setHgrow(pathLabel, Priority.ALWAYS);
       box.getStyleClass().add("endpoint-box");
-      box.setAlignment(Pos.BASELINE_LEFT);
+      box.setAlignment(Pos.CENTER_LEFT);
+      box.setMaxHeight(Region.USE_PREF_SIZE);
       box.getChildren().addAll(tagLabel, pathLabel);
 
       trackSelectionBar(this, () -> updateColors(onSelectionBar(this)));

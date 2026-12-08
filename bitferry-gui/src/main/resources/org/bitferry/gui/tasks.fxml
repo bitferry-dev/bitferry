@@ -46,7 +46,7 @@
     </VBox>
   </left>
   <center>
-    <TableView fx:id="table">
+    <TableView fx:id="table" styleClass="dense">
       <BorderPane.margin>
         <Insets top="8" right="8" bottom="8" left="0"/>
       </BorderPane.margin>

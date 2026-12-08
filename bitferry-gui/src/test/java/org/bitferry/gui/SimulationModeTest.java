@@ -220,7 +220,7 @@ class SimulationModeTest {
         assertNotNull(moreMenu);
         assertEquals("⋮", moreMenu.getText());
         assertEquals(3, moreMenu.getItems().size());
-        assertEquals("Volume search paths…", moreMenu.getItems().get(0).getText());
+        assertEquals("Volume search paths", moreMenu.getItems().get(0).getText());
         assertInstanceOf(SeparatorMenuItem.class, moreMenu.getItems().get(1));
         assertInstanceOf(Menu.class, moreMenu.getItems().get(2));
         assertEquals("Theme", moreMenu.getItems().get(2).getText());

@@ -35,7 +35,7 @@
       <Separator/>
     </VBox>
     <HBox spacing="10">
-      <ListView fx:id="listView" prefWidth="360" prefHeight="260" editable="true" HBox.hgrow="ALWAYS"/>
+      <ListView fx:id="listView" styleClass="dense" prefWidth="360" prefHeight="260" editable="true" HBox.hgrow="ALWAYS"/>
       <VBox spacing="6" alignment="TOP_CENTER" prefWidth="120">
         <Button fx:id="editBtn" text="Edit" maxWidth="Infinity" onAction="#onEditInline">
           <tooltip>
