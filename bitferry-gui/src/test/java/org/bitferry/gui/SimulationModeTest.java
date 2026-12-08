@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class SimulationModeTest {
 
   private static final CountDownLatch FX_READY = new CountDownLatch(1);
-  private static final String[] PREF_KEYS = {"x", "y", "width", "height", "maximized", "divider", "verbose", "simulate"};
+  private static final String[] PREF_KEYS = {"x", "y", "width", "height", "maximized", "divider", "verbose", "simulate", "volumesSort", "tasksSort"};
   private static final java.util.prefs.Preferences PREF_NODE = java.util.prefs.Preferences.userNodeForPackage(WindowSettings.class);
   private static java.util.Map<String, String> savedPrefs;
 
@@ -76,7 +76,7 @@ class SimulationModeTest {
   @Test
   void windowSettingsSimulationMode() throws Exception {
     java.util.prefs.Preferences node = java.util.prefs.Preferences.userNodeForPackage(WindowSettings.class);
-    String[] keys = {"x", "y", "width", "height", "maximized", "divider", "verbose", "simulate"};
+    String[] keys = {"x", "y", "width", "height", "maximized", "divider", "verbose", "simulate", "volumesSort", "tasksSort"};
     java.util.Map<String, String> saved = new java.util.HashMap<>();
     for (String key : keys) {
       String value = node.get(key, null);

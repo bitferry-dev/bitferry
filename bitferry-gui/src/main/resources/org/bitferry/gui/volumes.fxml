@@ -30,10 +30,10 @@
         <Insets top="8" right="8" bottom="8" left="0"/>
       </BorderPane.margin>
       <columns>
-        <TableColumn fx:id="tagCol" text="Tag" prefWidth="90"/>
-        <TableColumn fx:id="rootCol" text="Root" prefWidth="380"/>
-        <TableColumn fx:id="tasksCol" text="Tasks" prefWidth="160"/>
-        <TableColumn fx:id="modifiedCol" text="Storage" prefWidth="110"/>
+        <TableColumn fx:id="tagColumn" text="Tag" prefWidth="90"/>
+        <TableColumn fx:id="rootColumn" text="Root" prefWidth="380"/>
+        <TableColumn fx:id="tasksColumn" text="Tasks" prefWidth="160"/>
+        <TableColumn fx:id="modifiedColumn" text="Storage" prefWidth="110"/>
       </columns>
       <columnResizePolicy>
         <TableView fx:constant="UNCONSTRAINED_RESIZE_POLICY"/>

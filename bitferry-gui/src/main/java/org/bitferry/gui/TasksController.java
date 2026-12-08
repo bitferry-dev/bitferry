@@ -255,9 +255,14 @@ public final class TasksController {
   /// Inject the shared context and the run starter once the whole window is loaded
   /// (called by the main controller).
   public void init(AppContext context, LogController logs, RunStarter runStarter) {
+    init(context, logs, runStarter, null);
+  }
+
+  public void init(AppContext context, LogController logs, RunStarter runStarter, WindowSettings settings) {
     this.context = context;
     this.logs = logs;
     this.runStarter = runStarter;
+    if (settings != null) settings.bindSortOrder(table, "tasksSort");
   }
 
   /// Rebuild the rows from the manager snapshot keeping the selection by tag
@@ -270,6 +275,7 @@ public final class TasksController {
       rows.add(new Row(task));
     }
     table.getItems().setAll(rows);
+    if (!table.getSortOrder().isEmpty()) table.sort();
     if (selectedTag != null) {
       rows.stream().filter(r -> r.task.tag().equals(selectedTag)).findFirst()
         .ifPresent(r -> table.getSelectionModel().select(r));

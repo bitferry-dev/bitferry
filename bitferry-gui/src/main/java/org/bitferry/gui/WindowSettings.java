@@ -5,6 +5,7 @@ import javafx.beans.*;
 import javafx.stage.*;
 
 import java.lang.System.Logger.*;
+import java.util.*;
 import java.util.prefs.*;
 
 /// The persisted window status: the placement, the size, the maximized flag plus
@@ -45,6 +46,8 @@ final class WindowSettings {
   private double divider = DEFAULT_DIVIDER;
   private boolean verbose;
   private boolean simulate;
+  private String volumesSort = "";
+  private String tasksSort = "";
 
   /// Read the persisted state (the missing entries fall back to the defaults).
   static WindowSettings load() {
@@ -58,6 +61,8 @@ final class WindowSettings {
     settings.divider = clamp(prefs.getDouble("divider", DEFAULT_DIVIDER), 0.1, 0.9);
     settings.verbose = prefs.getBoolean("verbose", false);
     settings.simulate = prefs.getBoolean("simulate", false);
+    settings.volumesSort = prefs.get("volumesSort", "");
+    settings.tasksSort = prefs.get("tasksSort", "");
     return settings;
   }
 
@@ -180,6 +185,61 @@ final class WindowSettings {
     save();
   }
 
+  /// Restore any persisted sort order for `table` under `key` (`"volumesSort"` or
+  /// `"tasksSort"`) and persist subsequent column-header clicks immediately.
+  void bindSortOrder(javafx.scene.control.TableView<?> table, String key) {
+    if (table == null || key == null) return;
+    String saved = "volumesSort".equals(key) ? volumesSort : "tasksSort".equals(key) ? tasksSort : "";
+    boolean[] restoring = {true};
+    try {
+      applySortOrder(table, saved);
+    } finally {
+      restoring[0] = false;
+    }
+    Runnable persist = () -> {
+      if (restoring[0]) return;
+      String encoded = encodeSortOrder(table);
+      if ("volumesSort".equals(key)) volumesSort = encoded;
+      else if ("tasksSort".equals(key)) tasksSort = encoded;
+      save();
+    };
+    table.getSortOrder().addListener((javafx.collections.ListChangeListener<javafx.scene.control.TableColumn<?, ?>>) c -> persist.run());
+    for (javafx.scene.control.TableColumn<?, ?> col : table.getColumns()) {
+      col.sortTypeProperty().addListener((obs, was, now) -> persist.run());
+    }
+  }
+
+  private static String encodeSortOrder(javafx.scene.control.TableView<?> table) {
+    List<String> parts = new ArrayList<>();
+    for (javafx.scene.control.TableColumn<?, ?> col : table.getSortOrder()) {
+      if (col.getId() != null && !col.getId().isEmpty() && col.getSortType() != null) {
+        parts.add(col.getId() + ":" + col.getSortType().name());
+      }
+    }
+    return String.join(",", parts);
+  }
+
+  private static <S> void applySortOrder(javafx.scene.control.TableView<S> table, String encoded) {
+    if (encoded == null || encoded.isBlank()) return;
+    List<javafx.scene.control.TableColumn<S, ?>> order = new ArrayList<>();
+    for (String entry : encoded.split(",")) {
+      String[] pair = entry.trim().split(":", 2);
+      if (pair.length != 2) continue;
+      for (javafx.scene.control.TableColumn<S, ?> col : table.getColumns()) {
+        if (pair[0].equals(col.getId())) {
+          try {
+            col.setSortType(javafx.scene.control.TableColumn.SortType.valueOf(pair[1]));
+            order.add(col);
+          } catch (IllegalArgumentException ignored) {}
+          break;
+        }
+      }
+    }
+    if (!order.isEmpty()) {
+      table.getSortOrder().setAll(order);
+    }
+  }
+
   // Write the state into the preferences store; the storage failures are swallowed
   // (the missing persistence degrades to the defaults, never to a startup failure)
   private void save() {
@@ -191,6 +251,8 @@ final class WindowSettings {
     prefs.putDouble("divider", divider);
     prefs.putBoolean("verbose", verbose);
     prefs.putBoolean("simulate", simulate);
+    prefs.put("volumesSort", volumesSort);
+    prefs.put("tasksSort", tasksSort);
     try {
       prefs.flush();
     } catch (BackingStoreException e) {

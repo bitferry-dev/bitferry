@@ -102,8 +102,8 @@ public final class MainController {
     context.logger = logPaneController::log;
     // The media watcher defers the re-probe while the runner carries the run
     context.busy = runner::isBusy;
-    volumesPaneController.init(context, logPaneController);
-    tasksPaneController.init(context, logPaneController, this::startRun);
+    volumesPaneController.init(context, logPaneController, settings);
+    tasksPaneController.init(context, logPaneController, this::startRun, settings);
     context.onModelChanged(() -> Platform.runLater(this::refreshPanes));
     split.setDividerPositions(settings.divider());
     verbose.setSelected(settings.verbose());

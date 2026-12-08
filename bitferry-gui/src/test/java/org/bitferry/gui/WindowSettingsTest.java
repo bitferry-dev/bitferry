@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class WindowSettingsTest {
 
   private static final CountDownLatch FX_READY = new CountDownLatch(1);
-  private static final String[] KEYS = {"x", "y", "width", "height", "maximized", "divider", "verbose", "simulate"};
+  private static final String[] KEYS = {"x", "y", "width", "height", "maximized", "divider", "verbose", "simulate", "volumesSort", "tasksSort"};
   private static final Preferences node = Preferences.userNodeForPackage(WindowSettings.class);
   private static Map<String, String> savedUserEntries;
 
@@ -166,5 +166,67 @@ class WindowSettingsTest {
     });
     assertTrue(done.await(15, TimeUnit.SECONDS), "the round-trip probe timed out");
     if (failure.get() != null) throw new IllegalStateException("round-trip probe failed", failure.get());
+  }
+
+  @Test
+  void tableSortOrderPersistsAcrossRestartAndReappliesOnRefresh() throws Exception {
+    CountDownLatch done = new CountDownLatch(1);
+    AtomicReference<Throwable> failure = new AtomicReference<>();
+    Platform.runLater(() -> {
+      try {
+        javafx.fxml.FXMLLoader loader1 = new javafx.fxml.FXMLLoader(Main.class.getResource("/org/bitferry/gui/tasks.fxml"));
+        loader1.load();
+        TasksController ctrl1 = loader1.getController();
+        WindowSettings settings1 = WindowSettings.load();
+        ctrl1.init(new AppContext(), new LogController(), (t, s) -> {}, settings1);
+
+        var tableField = TasksController.class.getDeclaredField("table");
+        tableField.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        javafx.scene.control.TableView<TasksController.Row> table1 =
+          (javafx.scene.control.TableView<TasksController.Row>) tableField.get(ctrl1);
+        javafx.scene.control.TableColumn<TasksController.Row, ?> tagCol = table1.getColumns().stream()
+          .filter(c -> "tagColumn".equals(c.getId())).findFirst().orElseThrow();
+
+        tagCol.setSortType(javafx.scene.control.TableColumn.SortType.DESCENDING);
+        table1.getSortOrder().setAll(tagCol);
+
+        // Reload WindowSettings and bind to a fresh TasksController (simulating app restart)
+        javafx.fxml.FXMLLoader loader2 = new javafx.fxml.FXMLLoader(Main.class.getResource("/org/bitferry/gui/tasks.fxml"));
+        loader2.load();
+        TasksController ctrl2 = loader2.getController();
+        WindowSettings settings2 = WindowSettings.load();
+        ctrl2.init(new AppContext(), new LogController(), (t, s) -> {}, settings2);
+        @SuppressWarnings("unchecked")
+        javafx.scene.control.TableView<TasksController.Row> table2 =
+          (javafx.scene.control.TableView<TasksController.Row>) tableField.get(ctrl2);
+        assertEquals(1, table2.getSortOrder().size());
+        assertEquals("tagColumn", table2.getSortOrder().getFirst().getId());
+        assertEquals(javafx.scene.control.TableColumn.SortType.DESCENDING, table2.getSortOrder().getFirst().getSortType());
+
+        // Refreshing from manager keeps items sorted in DESCENDING order
+        org.bitferry.Manager m = new org.bitferry.Manager();
+        java.nio.file.Path tmp = java.nio.file.Files.createTempDirectory("bitferry-sort-test");
+        org.bitferry.Volume v = org.bitferry.Volume.create(m, tmp.resolve("vol"));
+        org.bitferry.task.Copy t1 = new org.bitferry.task.Copy(m,
+          new org.bitferry.endpoint.VolumeEndpoint(m, v.tag(), "a"),
+          new org.bitferry.endpoint.VolumeEndpoint(m, v.tag(), "b"), null, List.of(), List.of());
+        org.bitferry.task.Copy t2 = new org.bitferry.task.Copy(m,
+          new org.bitferry.endpoint.VolumeEndpoint(m, v.tag(), "c"),
+          new org.bitferry.endpoint.VolumeEndpoint(m, v.tag(), "d"), null, List.of(), List.of());
+        m.registerTask(t1);
+        m.registerTask(t2);
+        ctrl2.refresh(m);
+        List<String> tags = table2.getItems().stream().map(r -> r.task.tag()).toList();
+        List<String> expected = java.util.stream.Stream.of(t1.tag(), t2.tag()).sorted(Comparator.reverseOrder()).toList();
+        assertEquals(expected, tags);
+      } catch (Throwable t) {
+        failure.set(t);
+      } finally {
+        done.countDown();
+      }
+    });
+    assertTrue(done.await(15, TimeUnit.SECONDS));
+    if (failure.get() != null) throw new IllegalStateException("sort persistence test failed", failure.get());
   }
 }

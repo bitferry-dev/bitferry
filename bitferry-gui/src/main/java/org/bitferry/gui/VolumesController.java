@@ -38,16 +38,16 @@ public final class VolumesController {
   private TableView<Row> table;
 
   @FXML
-  private TableColumn<Row, String> tagCol;
+  private TableColumn<Row, String> tagColumn;
 
   @FXML
-  private TableColumn<Row, String> rootCol;
+  private TableColumn<Row, String> rootColumn;
 
   @FXML
-  private TableColumn<Row, String> tasksCol;
+  private TableColumn<Row, String> tasksColumn;
 
   @FXML
-  private TableColumn<Row, String> modifiedCol;
+  private TableColumn<Row, String> modifiedColumn;
 
   @FXML
   private Button create;
@@ -70,10 +70,10 @@ public final class VolumesController {
     Icons.equip(create, Icons.Symbol.DRIVE);
     Icons.equip(delete, Icons.Symbol.DELETE);
 
-    tagCol.setCellValueFactory(data -> data.getValue().tag);
-    rootCol.setCellValueFactory(data -> data.getValue().root);
-    tasksCol.setCellValueFactory(data -> data.getValue().tasks);
-    modifiedCol.setCellValueFactory(data -> data.getValue().modified);
+    tagColumn.setCellValueFactory(data -> data.getValue().tag);
+    rootColumn.setCellValueFactory(data -> data.getValue().root);
+    tasksColumn.setCellValueFactory(data -> data.getValue().tasks);
+    modifiedColumn.setCellValueFactory(data -> data.getValue().modified);
     table.getSelectionModel().selectedItemProperty().addListener((x, was, now) -> updateButtons());
     updateButtons();
   }
@@ -81,8 +81,13 @@ public final class VolumesController {
   /// Inject the shared context once the whole window is loaded (called by the main
   /// controller).
   public void init(AppContext context, LogController logs) {
+    init(context, logs, null);
+  }
+
+  public void init(AppContext context, LogController logs, WindowSettings settings) {
     this.context = context;
     this.logs = logs;
+    if (settings != null) settings.bindSortOrder(table, "volumesSort");
   }
 
   /// Rebuild the rows from the manager snapshot keeping the selection by tag
@@ -93,6 +98,7 @@ public final class VolumesController {
     ObservableList<Row> rows = FXCollections.observableArrayList();
     for (Volume volume : manager.liveVolumes().values()) rows.add(new Row(volume));
     table.getItems().setAll(rows);
+    if (!table.getSortOrder().isEmpty()) table.sort();
     if (selectedTag != null) {
       rows.stream().filter(r -> r.volume.tag().equals(selectedTag)).findFirst()
         .ifPresent(r -> table.getSelectionModel().select(r));
