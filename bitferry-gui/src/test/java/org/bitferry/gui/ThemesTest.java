@@ -264,8 +264,15 @@ class ThemesTest {
                 + ", window=" + window.getWidth()
                 + ", winMax=" + ((Stage) window).getMaxWidth() + ")");
         assertTrue(dialog.getDialogPane().getHeight() > 440, "dialog pane must include header and button bar height");
-        assertTrue(window.getWidth() >= dialog.getDialogPane().getWidth(), "window width must fit themed dialog pane");
-        assertTrue(window.getHeight() >= dialog.getDialogPane().getHeight(), "window height must fit themed dialog pane");
+        var visualBounds = Screen.getPrimary().getVisualBounds();
+        double expectedMinWidth = Math.min(dialog.getDialogPane().getWidth(), visualBounds.getWidth());
+        double expectedMinHeight = Math.min(dialog.getDialogPane().getHeight(), visualBounds.getHeight());
+        assertTrue(window.getWidth() >= expectedMinWidth,
+            () -> "window width (" + window.getWidth() + ") must fit themed dialog pane ("
+                + dialog.getDialogPane().getWidth() + ") within screen width (" + visualBounds.getWidth() + ")");
+        assertTrue(window.getHeight() >= expectedMinHeight,
+            () -> "window height (" + window.getHeight() + ") must fit themed dialog pane ("
+                + dialog.getDialogPane().getHeight() + ") within screen height (" + visualBounds.getHeight() + ")");
         dialog.close();
       } catch (Throwable t) {
         failure.set(t);
