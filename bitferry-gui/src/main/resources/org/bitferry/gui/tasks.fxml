@@ -33,7 +33,11 @@
       <Button fx:id="massNone" text="All off" onAction="#onMassNone" maxWidth="Infinity"/>
       <Button fx:id="massInvert" text="All invert" onAction="#onMassInvert" maxWidth="Infinity"/>
       <Separator orientation="HORIZONTAL"/>
-      <Button fx:id="execute" text="Execute" onAction="#onExecute" maxWidth="Infinity"/>
+      <Button fx:id="execute" text="Execute" onAction="#onExecute" maxWidth="Infinity">
+        <tooltip>
+          <Tooltip text="Execute the selected task (Ctrl+Enter)"/>
+        </tooltip>
+      </Button>
       <Button fx:id="serve" text="Serve" onAction="#onServe" maxWidth="Infinity"/>
       <Button fx:id="repair" text="Repair" onAction="#onRepair" maxWidth="Infinity"/>
       <Region VBox.vgrow="ALWAYS"/>

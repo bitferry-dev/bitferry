@@ -4,6 +4,8 @@ import org.bitferry.*;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.control.*;
+import javafx.scene.input.*;
+import javafx.scene.layout.BorderPane;
 import javafx.stage.WindowEvent;
 
 import java.util.List;
@@ -11,6 +13,25 @@ import java.util.List;
 /// The main window controller: the global toolbar actions, the status bar with the
 /// run progress and the coordination of the embedded volumes/tasks/log controllers.
 public final class MainController {
+
+  private static final KeyCombination KEY_EXECUTE_ALL_F = new KeyCodeCombination(KeyCode.F9);
+  private static final KeyCombination KEY_EXECUTE_ALL_ENTER =
+    new KeyCodeCombination(KeyCode.ENTER, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN);
+  private static final KeyCombination KEY_ABORT_F = new KeyCodeCombination(KeyCode.F9, KeyCombination.SHIFT_DOWN);
+  private static final KeyCombination KEY_ABORT_ESC =
+    new KeyCodeCombination(KeyCode.ESCAPE, KeyCombination.SHORTCUT_DOWN);
+  private static final KeyCombination KEY_RELOAD_F = new KeyCodeCombination(KeyCode.F5);
+  private static final KeyCombination KEY_RELOAD_R = new KeyCodeCombination(KeyCode.R, KeyCombination.SHORTCUT_DOWN);
+  private static final KeyCombination KEY_EXIT = new KeyCodeCombination(KeyCode.Q, KeyCombination.SHORTCUT_DOWN);
+  private static final KeyCombination KEY_TAB_TASKS = new KeyCodeCombination(KeyCode.T, KeyCombination.SHORTCUT_DOWN);
+  private static final KeyCombination KEY_TAB_VOLUMES = new KeyCodeCombination(KeyCode.V, KeyCombination.SHORTCUT_DOWN);
+  private static final KeyCombination KEY_VERBOSE =
+    new KeyCodeCombination(KeyCode.V, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN);
+  private static final KeyCombination KEY_SIMULATE =
+    new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN);
+
+  @FXML
+  private BorderPane root;
 
   @FXML
   private Button executeAll;
@@ -84,6 +105,46 @@ public final class MainController {
     // The info line carries the build version and the user-facing project page
     infoLabel.setText("bitferry " + Bitferry.VERSION);
     homeSite.setText(Bitferry.PROJECT_HOME);
+
+    root.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+      if (KEY_EXECUTE_ALL_F.match(event) || KEY_EXECUTE_ALL_ENTER.match(event)) {
+        event.consume();
+        onExecuteAll();
+      } else if (KEY_ABORT_F.match(event) || KEY_ABORT_ESC.match(event)) {
+        event.consume();
+        if (!abort.isDisable()) onAbort();
+      } else if (KEY_RELOAD_F.match(event) || KEY_RELOAD_R.match(event)) {
+        event.consume();
+        onReload();
+      } else if (KEY_EXIT.match(event)) {
+        event.consume();
+        onExit();
+      } else if (KEY_TAB_TASKS.match(event)) {
+        event.consume();
+        selectTab("Tasks", tasksPaneController::focusTable);
+      } else if (KEY_TAB_VOLUMES.match(event)) {
+        event.consume();
+        selectTab("Volumes", volumesPaneController::focusTable);
+      } else if (KEY_VERBOSE.match(event)) {
+        event.consume();
+        verbose.setSelected(!verbose.isSelected());
+        onVerbose();
+      } else if (KEY_SIMULATE.match(event)) {
+        event.consume();
+        if (!simulate.isDisable()) {
+          simulate.setSelected(!simulate.isSelected());
+          onSimulate();
+        }
+      }
+    });
+  }
+
+  private void selectTab(String title, Runnable focusAction) {
+    contentTabs.getTabs().stream()
+      .filter(tab -> title.equals(tab.getText()))
+      .findFirst()
+      .ifPresent(tab -> contentTabs.getSelectionModel().select(tab));
+    focusAction.run();
   }
 
   /// Inject the shared context once the whole window is loaded (called by the

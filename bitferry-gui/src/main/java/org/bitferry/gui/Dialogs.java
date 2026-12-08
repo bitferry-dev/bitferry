@@ -46,6 +46,9 @@ final class Dialogs {
   /// outside the scanning policy) instead of blocking on user interaction.
   static java.util.function.Function<Alert, Optional<ButtonType>> discoveryPrompter = Dialog::showAndWait;
 
+  /// Hook for tests to intercept the volume directory chooser instead of blocking on user interaction.
+  static BiFunction<DirectoryChooser, Window, File> directoryPrompter = DirectoryChooser::showDialog;
+
   /// Hook for tests to intercept the non-blocking alerts (the validation and the
   /// failure reports) instead of showing them.
   static java.util.function.Consumer<Alert> alertSink = Alert::show;
@@ -80,7 +83,7 @@ final class Dialogs {
     chooser.setTitle("Select Bitferry volume root directory");
     File initial = new File(System.getProperty("user.home"));
     if (initial.isDirectory()) chooser.setInitialDirectory(initial);
-    File root = chooser.showDialog(context.ownerWindow);
+    File root = directoryPrompter.apply(chooser, context.ownerWindow);
     if (root == null) return;
     createVolume(context, logs, root.toPath());
   }
@@ -556,6 +559,8 @@ final class Dialogs {
     Alert confirm = new Alert(Alert.AlertType.CONFIRMATION, text, ButtonType.OK, ButtonType.CANCEL);
     confirm.setTitle(title);
     confirm.setHeaderText(null);
+    ((Button) confirm.getDialogPane().lookupButton(ButtonType.OK)).setDefaultButton(false);
+    ((Button) confirm.getDialogPane().lookupButton(ButtonType.CANCEL)).setDefaultButton(true);
     if (context.ownerWindow != null) confirm.initOwner(context.ownerWindow);
     centerOnScreen(confirm, context.ownerWindow);
     dialogPrompter.apply(confirm).filter(ButtonType.OK::equals).ifPresent(x ->

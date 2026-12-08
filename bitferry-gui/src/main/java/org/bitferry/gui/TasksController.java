@@ -9,7 +9,7 @@ import javafx.fxml.*;
 import javafx.geometry.*;
 import javafx.scene.control.*;
 import javafx.scene.control.cell.*;
-import javafx.scene.input.KeyCode;
+import javafx.scene.input.*;
 import javafx.scene.layout.*;
 import javafx.scene.paint.*;
 
@@ -189,17 +189,7 @@ public final class TasksController {
             return;
           }
           if (getTableRow() != null && getTableRow().getItem() instanceof Row row) {
-            // The model mutation marshals onto the operations executor (the mass runs
-            // read the flag there): the direct FX-thread write would race the dispatch.
-            // The row's snapshot property still follows the click immediately (the
-            // re-renders must not repaint the stale pre-click state over the toggle)
-            boolean selected = checkBox.isSelected();
-            row.runnable.set(selected);
-            context.operations().execute(() -> {
-              Task current = context.manager().task(row.task.tag());
-              if (current != null) current.setRunnable(selected);
-              context.fireModelChanged();
-            });
+            setRunnable(row, checkBox.isSelected());
           }
         });
       }
@@ -257,19 +247,49 @@ public final class TasksController {
       });
       return row;
     });
-    // The keyboard counterparts of the row double click and the Wizard button:
+    // The keyboard counterparts of the row double click, the Wizard button, the
+    // Execute button, the Delete button and the per-task execution toggles:
     // Enter edits the selected task, consuming the key (or the window's default
     // Execute button would fire along — a selected row keeps the key to itself
-    // even while a run locks the editing); Insert starts the new task wizard
+    // even while a run locks the editing); Ctrl+Enter runs the selected task
+    // alone; Insert starts the new task wizard; Delete requests deletion of the
+    // selected task; +/-/* enable/disable/invert the selected task's execution
+    // state
+    KeyCombination keyModify = new KeyCodeCombination(KeyCode.ENTER);
+    KeyCombination keyExecuteSelected = new KeyCodeCombination(KeyCode.ENTER, KeyCombination.SHORTCUT_DOWN);
     table.setOnKeyPressed(event -> {
-      if (event.getCode() == KeyCode.ENTER) {
+      KeyCode code = event.getCode();
+      if (keyModify.match(event)) {
         if (selected() != null) {
           event.consume();
           onModify();
         }
-      } else if (event.getCode() == KeyCode.INSERT && !locked) {
+      } else if (keyExecuteSelected.match(event) && !locked) {
+        if (selected() != null) {
+          event.consume();
+          onExecute();
+        }
+      } else if (code == KeyCode.INSERT && !locked) {
         event.consume();
         onCreateWizard();
+      } else if (code == KeyCode.DELETE && !locked) {
+        if (selected() != null) {
+          event.consume();
+          onDelete();
+        }
+      } else if (!locked && selected() instanceof Row row) {
+        if (code == KeyCode.ADD || code == KeyCode.PLUS
+            || (code == KeyCode.EQUALS && event.isShiftDown()) || "+".equals(event.getText())) {
+          event.consume();
+          setRunnable(row, true);
+        } else if (code == KeyCode.SUBTRACT || code == KeyCode.MINUS || "-".equals(event.getText())) {
+          event.consume();
+          setRunnable(row, false);
+        } else if (code == KeyCode.MULTIPLY || code == KeyCode.ASTERISK
+            || (code == KeyCode.DIGIT8 && event.isShiftDown()) || "*".equals(event.getText())) {
+          event.consume();
+          setRunnable(row, !row.runnable.get());
+        }
       }
     });
     table.getSelectionModel().selectedItemProperty().addListener((x, was, now) -> updateButtons());
@@ -317,6 +337,16 @@ public final class TasksController {
     table.refresh();
   }
 
+  /// Focus the tasks table and select the first row if nothing is selected yet.
+  public void focusTable() {
+    if (table.getSelectionModel().getSelectedItem() == null && !table.getItems().isEmpty()) {
+      table.getSelectionModel().selectFirst();
+    }
+    int idx = table.getSelectionModel().getSelectedIndex();
+    if (idx >= 0) table.scrollTo(idx);
+    table.requestFocus();
+  }
+
   private Row selected() {
     return table.getSelectionModel().getSelectedItem();
   }
@@ -344,6 +374,18 @@ public final class TasksController {
   /// rendering the stale states while the mass runs honor the flipped flags —
   /// "All Off" followed by Execute All runs nothing, looking like the buttons
   /// do nothing at all.
+  /// Update the row's runnable snapshot immediately and marshal the model mutation
+  /// onto the operations executor (mirroring the mass toggles).
+  private void setRunnable(Row row, boolean selected) {
+    row.runnable.set(selected);
+    table.refresh();
+    context.operations().execute(() -> {
+      Task current = context.manager().task(row.task.tag());
+      if (current != null) current.setRunnable(selected);
+      context.fireModelChanged();
+    });
+  }
+
   private void setMassAll(boolean value) {
     context.operations().execute(() -> {
       Manager manager = context.manager();

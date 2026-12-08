@@ -6,6 +6,7 @@ import javafx.beans.property.*;
 import javafx.collections.*;
 import javafx.fxml.FXML;
 import javafx.scene.control.*;
+import javafx.scene.input.KeyCode;
 
 import java.nio.file.Path;
 import java.util.*;
@@ -75,6 +76,17 @@ public final class VolumesController {
     tasksColumn.setCellValueFactory(data -> data.getValue().tasks);
     modifiedColumn.setCellValueFactory(data -> data.getValue().modified);
     table.getSelectionModel().selectedItemProperty().addListener((x, was, now) -> updateButtons());
+    table.setOnKeyPressed(event -> {
+      if (event.getCode() == KeyCode.DELETE && !locked) {
+        if (selected() != null) {
+          event.consume();
+          onDelete();
+        }
+      } else if (event.getCode() == KeyCode.INSERT && !locked) {
+        event.consume();
+        onCreate();
+      }
+    });
     updateButtons();
   }
 
@@ -109,6 +121,16 @@ public final class VolumesController {
   public void setActionsDisabled(boolean disabled) {
     locked = disabled;
     updateButtons();
+  }
+
+  /// Focus the volumes table and select the first row if nothing is selected yet.
+  public void focusTable() {
+    if (table.getSelectionModel().getSelectedItem() == null && !table.getItems().isEmpty()) {
+      table.getSelectionModel().selectFirst();
+    }
+    int idx = table.getSelectionModel().getSelectedIndex();
+    if (idx >= 0) table.scrollTo(idx);
+    table.requestFocus();
   }
 
   private Row selected() {

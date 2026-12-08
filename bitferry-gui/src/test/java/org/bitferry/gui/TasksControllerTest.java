@@ -11,6 +11,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.KeyCombination;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.*;
 import org.junit.jupiter.api.*;
@@ -465,6 +466,404 @@ class TasksControllerTest {
             Dialogs.taskDialogPrompter = taskPrompter;
             TaskWizard.dialogPrompter = wizardPrompter;
         }
+    }
+
+    @Test
+    void deleteShortcutInvokesConfirmationWithCancelAsDefault() throws Exception {
+        Task task = new Copy(manager,
+            Endpoints.parse(manager, "local:" + localDir),
+            Endpoints.parse(manager, ":" + volume.tag() + ":delkey"),
+            null, List.of(), List.of());
+        manager.registerTask(task);
+
+        List<String> titles = new ArrayList<>();
+        List<Boolean> okDefaults = new ArrayList<>();
+        List<Boolean> cancelDefaults = new ArrayList<>();
+        Function<Alert, Optional<ButtonType>> origPrompter = Dialogs.dialogPrompter;
+        Dialogs.dialogPrompter = alert -> {
+            titles.add(alert.getTitle());
+            okDefaults.add(((Button) alert.getDialogPane().lookupButton(ButtonType.OK)).isDefaultButton());
+            cancelDefaults.add(((Button) alert.getDialogPane().lookupButton(ButtonType.CANCEL)).isDefaultButton());
+            return Optional.of(ButtonType.CANCEL);
+        };
+        try {
+            onFx(() -> {
+                // 1. Tasks table Delete shortcut
+                FXMLLoader tasksLoader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/tasks.fxml"));
+                tasksLoader.load();
+                TasksController tasksController = tasksLoader.getController();
+                tasksController.init(context, new LogController(), (tags, serve) -> {});
+                tasksController.refresh(manager);
+                @SuppressWarnings("unchecked")
+                var tasksTable = (TableView<TasksController.Row>) field(tasksController, "table");
+
+                tasksTable.getSelectionModel().clearSelection();
+                Event.fireEvent(tasksTable, key(KeyCode.DELETE));
+                assertTrue(titles.isEmpty(), "Delete with no selection must do nothing");
+
+                TasksController.Row taskRow = tasksTable.getItems().stream()
+                    .filter(r -> r.task == task).findFirst().orElseThrow();
+                tasksTable.getSelectionModel().select(taskRow);
+                Event.fireEvent(tasksTable, key(KeyCode.DELETE));
+                assertEquals(List.of("Delete task"), titles);
+                assertEquals(List.of(false), okDefaults);
+                assertEquals(List.of(true), cancelDefaults);
+
+                tasksController.setActionsDisabled(true);
+                Event.fireEvent(tasksTable, key(KeyCode.DELETE));
+                assertEquals(1, titles.size(), "Delete while locked must do nothing");
+
+                // 2. Volumes table Delete shortcut
+                FXMLLoader volumesLoader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/volumes.fxml"));
+                volumesLoader.load();
+                VolumesController volumesController = volumesLoader.getController();
+                volumesController.init(context, new LogController());
+                volumesController.refresh(manager);
+                @SuppressWarnings("unchecked")
+                var volumesTable = (TableView<VolumesController.Row>) field(volumesController, "table");
+
+                volumesTable.getSelectionModel().clearSelection();
+                Event.fireEvent(volumesTable, key(KeyCode.DELETE));
+                assertEquals(1, titles.size(), "Volume Delete with no selection must do nothing");
+
+                VolumesController.Row volRow = volumesTable.getItems().stream()
+                    .filter(r -> r.volume == volume).findFirst().orElseThrow();
+                volumesTable.getSelectionModel().select(volRow);
+                Event.fireEvent(volumesTable, key(KeyCode.DELETE));
+                assertEquals(List.of("Delete task", "Delete Bitferry volume"), titles);
+                assertEquals(List.of(false, false), okDefaults);
+                assertEquals(List.of(true, true), cancelDefaults);
+
+                volumesController.setActionsDisabled(true);
+                Event.fireEvent(volumesTable, key(KeyCode.DELETE));
+                assertEquals(2, titles.size(), "Volume Delete while locked must do nothing");
+            });
+        } finally {
+            Dialogs.dialogPrompter = origPrompter;
+        }
+    }
+
+    @Test
+    void insertShortcutInVolumesPaneInvokesNewVolume() throws Exception {
+        AtomicInteger chooserCalls = new AtomicInteger();
+        var origDirPrompter = Dialogs.directoryPrompter;
+        Dialogs.directoryPrompter = (chooser, owner) -> {
+            chooserCalls.incrementAndGet();
+            return null;
+        };
+        try {
+            onFx(() -> {
+                FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/volumes.fxml"));
+                loader.load();
+                VolumesController volumesController = loader.getController();
+                volumesController.init(context, new LogController());
+                volumesController.refresh(manager);
+                @SuppressWarnings("unchecked")
+                var volumesTable = (TableView<VolumesController.Row>) field(volumesController, "table");
+
+                Event.fireEvent(volumesTable, key(KeyCode.INSERT));
+                assertEquals(1, chooserCalls.get(), "Insert must invoke new volume chooser");
+
+                volumesController.setActionsDisabled(true);
+                Event.fireEvent(volumesTable, key(KeyCode.INSERT));
+                assertEquals(1, chooserCalls.get(), "Insert while locked must do nothing");
+            });
+        } finally {
+            Dialogs.directoryPrompter = origDirPrompter;
+        }
+    }
+
+    @Test
+    void plusMinusAsteriskShortcutsToggleSelectedTaskRunnable() throws Exception {
+        Task task = new Copy(manager,
+            Endpoints.parse(manager, "local:" + localDir),
+            Endpoints.parse(manager, ":" + volume.tag() + ":toggle-keys"),
+            null, List.of(), List.of());
+        task.setRunnable(true);
+        manager.registerTask(task);
+
+        AtomicReference<TasksController.Row> rowRef = new AtomicReference<>();
+        onFx(() -> {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/tasks.fxml"));
+            loader.load();
+            TasksController controller = loader.getController();
+            controller.init(context, new LogController(), (tags, serve) -> {});
+            controller.refresh(manager);
+            @SuppressWarnings("unchecked")
+            var table = (TableView<TasksController.Row>) field(controller, "table");
+
+            TasksController.Row row = table.getItems().stream()
+                .filter(r -> r.task == task).findFirst().orElseThrow();
+            rowRef.set(row);
+
+            // No selection: keys do nothing
+            table.getSelectionModel().clearSelection();
+            Event.fireEvent(table, key(KeyCode.MINUS));
+            assertTrue(row.runnable.get());
+
+            // Select row: - disables, + enables, * inverts
+            table.getSelectionModel().select(row);
+            Event.fireEvent(table, key(KeyCode.MINUS));
+            assertFalse(row.runnable.get());
+
+            Event.fireEvent(table, key(KeyCode.ADD));
+            assertTrue(row.runnable.get());
+
+            Event.fireEvent(table, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.DIGIT8, true, false, false, false));
+            assertFalse(row.runnable.get());
+
+            Event.fireEvent(table, key(KeyCode.MULTIPLY));
+            assertTrue(row.runnable.get());
+
+            Event.fireEvent(table, key(KeyCode.SUBTRACT));
+            assertFalse(row.runnable.get());
+
+            Event.fireEvent(table, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.EQUALS, true, false, false, false));
+            assertTrue(row.runnable.get());
+
+            // Locked: keys do nothing
+            controller.setActionsDisabled(true);
+            Event.fireEvent(table, key(KeyCode.MINUS));
+            assertTrue(row.runnable.get());
+        });
+
+        // Wait for queued operations-executor mutations to land on the model
+        context.operations().submit(() -> null).get(5, TimeUnit.SECONDS);
+        assertTrue(task.isRunnable());
+    }
+
+    @Test
+    void ctrlEnterRunsSelectedTaskAlone() throws Exception {
+        Task intactTask = new Copy(manager,
+            Endpoints.parse(manager, "local:" + localDir),
+            Endpoints.parse(manager, ":" + volume.tag() + ":ctrl-enter-intact"),
+            null, List.of(), List.of());
+        Task staleTask = new Replicate(manager,
+            new VolumeEndpoint(manager, "missing_vol_ctrl_enter", "sub"),
+            Endpoints.parse(manager, ":" + volume.tag() + ":ctrl-enter-stale"),
+            null, List.of(), List.of());
+        manager.registerTask(intactTask);
+        manager.registerTask(staleTask);
+
+        List<List<String>> startedTags = new ArrayList<>();
+        List<String> taskDialogs = new ArrayList<>();
+        Function<Dialog<ButtonType>, Optional<ButtonType>> origTaskPrompter = Dialogs.taskDialogPrompter;
+        Dialogs.taskDialogPrompter = dialog -> {
+            taskDialogs.add(dialog.getTitle());
+            return Optional.empty();
+        };
+        boolean wasVerbose = manager.verbose();
+        manager.verbose(true);
+        try {
+            onFx(() -> {
+                FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/tasks.fxml"));
+                loader.load();
+                TasksController controller = loader.getController();
+                controller.init(context, new LogController(), (tags, serve) -> {
+                    assertFalse(serve);
+                    startedTags.add(tags);
+                });
+                controller.refresh(manager);
+                @SuppressWarnings("unchecked")
+                var table = (TableView<TasksController.Row>) field(controller, "table");
+
+                KeyEvent ctrlEnter = shortcutKey(KeyCode.ENTER, false);
+
+                // No selection: Ctrl+Enter does nothing
+                table.getSelectionModel().clearSelection();
+                Event.fireEvent(table, ctrlEnter);
+                assertTrue(startedTags.isEmpty());
+
+                // Stale selection: Ctrl+Enter does nothing
+                TasksController.Row staleRow = table.getItems().stream()
+                    .filter(r -> r.task == staleTask).findFirst().orElseThrow();
+                table.getSelectionModel().select(staleRow);
+                Event.fireEvent(table, ctrlEnter);
+                assertTrue(startedTags.isEmpty());
+
+                // Intact selection: Ctrl+Enter runs only that task and does not open Modify
+                TasksController.Row intactRow = table.getItems().stream()
+                    .filter(r -> r.task == intactTask).findFirst().orElseThrow();
+                table.getSelectionModel().select(intactRow);
+                Event.fireEvent(table, ctrlEnter);
+                assertEquals(List.of(List.of(intactTask.tag())), startedTags);
+                assertTrue(taskDialogs.isEmpty(), "Ctrl+Enter must not open Modify dialog");
+
+                // Locked: Ctrl+Enter does nothing
+                controller.setActionsDisabled(true);
+                Event.fireEvent(table, ctrlEnter);
+                assertEquals(1, startedTags.size());
+            });
+        } finally {
+            manager.verbose(wasVerbose);
+            Dialogs.taskDialogPrompter = origTaskPrompter;
+        }
+    }
+
+    @Test
+    void globalShortcutsTriggerReloadExecuteAllAndAbort() throws Exception {
+        AppContext localContext = new AppContext();
+        CountDownLatch reloaded = new CountDownLatch(2);
+        localContext.onModelChanged(reloaded::countDown);
+        CountDownLatch firstRunDone = new CountDownLatch(1);
+        CountDownLatch secondRunDone = new CountDownLatch(1);
+        var prefs = java.util.prefs.Preferences.userNodeForPackage(WindowSettings.class);
+        String savedVerbose = prefs.get("verbose", null);
+        try {
+            AtomicReference<Parent> rootRef = new AtomicReference<>();
+            AtomicReference<Label> statusRef = new AtomicReference<>();
+            onFx(() -> {
+                FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/main.fxml"));
+                Parent root = loader.load();
+                MainController main = loader.getController();
+                WindowSettings settings = WindowSettings.load();
+                settings.setVerbose(false);
+                main.init(localContext, settings);
+
+                var abortBtn = (Button) field(main, "abort");
+                var statusLbl = (Label) field(main, "status");
+                rootRef.set(root);
+                statusRef.set(statusLbl);
+
+                // Shift+F9 and Ctrl+Esc are safe no-ops when abort is disabled
+                assertTrue(abortBtn.isDisable());
+                Event.fireEvent(root, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.F9, true, false, false, false));
+                Event.fireEvent(root, shortcutKey(KeyCode.ESCAPE, false));
+
+                // F9 triggers executeAll on the fresh empty manager (before any reload)
+                statusLbl.textProperty().addListener((obs, was, now) -> {
+                    if ("No intact tasks to execute".equals(now)) {
+                        firstRunDone.countDown();
+                    }
+                });
+                Event.fireEvent(root, key(KeyCode.F9));
+            });
+            assertTrue(firstRunDone.await(10, TimeUnit.SECONDS), "F9 must trigger executeAll");
+
+            onFx(() -> {
+                Label statusLbl = statusRef.get();
+                statusLbl.setText("Ready");
+                statusLbl.textProperty().addListener((obs, was, now) -> {
+                    if ("No intact tasks to execute".equals(now)) {
+                        secondRunDone.countDown();
+                    }
+                });
+                Event.fireEvent(rootRef.get(), shortcutKey(KeyCode.ENTER, true));
+            });
+            assertTrue(secondRunDone.await(10, TimeUnit.SECONDS), "Ctrl+Shift+Enter must trigger executeAll");
+
+            onFx(() -> {
+                // F5 and Ctrl+R trigger reload
+                Event.fireEvent(rootRef.get(), key(KeyCode.F5));
+                Event.fireEvent(rootRef.get(), shortcutKey(KeyCode.R, false));
+            });
+            assertTrue(reloaded.await(15, TimeUnit.SECONDS), "F5 and Ctrl+R must trigger two reloads");
+        } finally {
+            if (savedVerbose == null) prefs.remove("verbose");
+            else prefs.put("verbose", savedVerbose);
+        }
+    }
+
+    @Test
+    void ctrlTVCtrlShiftVSNavigateTabsAndToggleModes() throws Exception {
+        AppContext localContext = new AppContext();
+        Manager localManager = localContext.manager();
+        Path vol1Root = Files.createTempDirectory("bitferry-nav-vol1");
+        Path vol2Root = Files.createTempDirectory("bitferry-nav-vol2");
+        Volume vol1 = Volume.create(localManager, vol1Root);
+        Volume vol2 = Volume.create(localManager, vol2Root);
+        Task task1 = new Copy(localManager,
+            Endpoints.parse(localManager, "local:" + localDir),
+            Endpoints.parse(localManager, ":" + vol1.tag() + ":nav1"),
+            null, List.of(), List.of());
+        Task task2 = new Copy(localManager,
+            Endpoints.parse(localManager, "local:" + localDir),
+            Endpoints.parse(localManager, ":" + vol2.tag() + ":nav2"),
+            null, List.of(), List.of());
+        localManager.registerTask(task1);
+        localManager.registerTask(task2);
+
+        var prefs = java.util.prefs.Preferences.userNodeForPackage(WindowSettings.class);
+        String savedVerbose = prefs.get("verbose", null);
+        String savedSimulate = prefs.get("simulate", null);
+        try {
+            onFx(() -> {
+                FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/main.fxml"));
+                Parent root = loader.load();
+                MainController main = loader.getController();
+                WindowSettings settings = WindowSettings.load();
+                settings.setVerbose(false);
+                settings.setSimulate(false);
+                main.init(localContext, settings);
+
+                VolumesController volumesController = (VolumesController) field(main, "volumesPaneController");
+                TasksController tasksController = (TasksController) field(main, "tasksPaneController");
+                volumesController.refresh(localManager);
+                tasksController.refresh(localManager);
+
+                var tabs = (TabPane) field(main, "contentTabs");
+                @SuppressWarnings("unchecked")
+                var volumesTable = (TableView<VolumesController.Row>) field(volumesController, "table");
+                @SuppressWarnings("unchecked")
+                var tasksTable = (TableView<TasksController.Row>) field(tasksController, "table");
+                var verboseBox = (CheckBox) field(main, "verbose");
+                var simulateBox = (CheckBox) field(main, "simulate");
+
+                // Start with no selection in either table
+                volumesTable.getSelectionModel().clearSelection();
+                tasksTable.getSelectionModel().clearSelection();
+
+                // Ctrl+V switches to Volumes and selects first row
+                Event.fireEvent(root, shortcutKey(KeyCode.V, false));
+                assertEquals("Volumes", tabs.getSelectionModel().getSelectedItem().getText());
+                assertEquals(0, volumesTable.getSelectionModel().getSelectedIndex());
+
+                // Pick row 1 in Volumes, switch to Tasks with Ctrl+T (selects row 0 since unselected)
+                volumesTable.getSelectionModel().select(1);
+                Event.fireEvent(root, shortcutKey(KeyCode.T, false));
+                assertEquals("Tasks", tabs.getSelectionModel().getSelectedItem().getText());
+                assertEquals(0, tasksTable.getSelectionModel().getSelectedIndex());
+
+                // Pick row 1 in Tasks, jump to Volumes (keeps row 1), jump back to Tasks (keeps row 1)
+                tasksTable.getSelectionModel().select(1);
+                Event.fireEvent(root, shortcutKey(KeyCode.V, false));
+                assertEquals("Volumes", tabs.getSelectionModel().getSelectedItem().getText());
+                assertEquals(1, volumesTable.getSelectionModel().getSelectedIndex());
+
+                Event.fireEvent(root, shortcutKey(KeyCode.T, false));
+                assertEquals("Tasks", tabs.getSelectionModel().getSelectedItem().getText());
+                assertEquals(1, tasksTable.getSelectionModel().getSelectedIndex());
+
+                // Ctrl+Shift+V toggles verbose
+                assertFalse(verboseBox.isSelected());
+                Event.fireEvent(root, shortcutKey(KeyCode.V, true));
+                assertTrue(verboseBox.isSelected());
+                assertTrue(localContext.verbose());
+                Event.fireEvent(root, shortcutKey(KeyCode.V, true));
+                assertFalse(verboseBox.isSelected());
+                assertFalse(localContext.verbose());
+
+                // Ctrl+Shift+S toggles simulate when enabled, ignored when disabled
+                assertFalse(simulateBox.isSelected());
+                Event.fireEvent(root, shortcutKey(KeyCode.S, true));
+                assertTrue(simulateBox.isSelected());
+                assertTrue(localContext.simulate());
+
+                simulateBox.setDisable(true);
+                Event.fireEvent(root, shortcutKey(KeyCode.S, true));
+                assertTrue(simulateBox.isSelected(), "Ctrl+Shift+S must do nothing while simulate is disabled");
+            });
+        } finally {
+            if (savedVerbose == null) prefs.remove("verbose");
+            else prefs.put("verbose", savedVerbose);
+            if (savedSimulate == null) prefs.remove("simulate");
+            else prefs.put("simulate", savedSimulate);
+        }
+    }
+
+    private static KeyEvent shortcutKey(KeyCode code, boolean shift) {
+        boolean mac = System.getProperty("os.name", "").toLowerCase().contains("mac");
+        return new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, shift, !mac, false, mac);
     }
 
     /// Runs the block on the FX thread failing the test on whatever the block throws

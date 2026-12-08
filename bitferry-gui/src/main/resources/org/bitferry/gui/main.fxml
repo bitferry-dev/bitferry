@@ -21,7 +21,7 @@
 <!-- The main window skeleton: the global toolbar, the model tabs embedding the
      volumes/tasks panes, the manually resizable tabbed log window (the split
      divider drags the log height) and the status bar. -->
-<BorderPane style="-fx-padding: 6;" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
+<BorderPane fx:id="root" style="-fx-padding: 6;" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="org.bitferry.gui.MainController">
   <top>
     <HBox alignment="CENTER_LEFT" spacing="8">
@@ -31,28 +31,28 @@
       <Button fx:id="executeAll" text="Execute" defaultButton="true" style="-fx-base: #e8f5e9;"
               onAction="#onExecuteAll">
         <tooltip>
-          <Tooltip text="Execute all intact tasks"/>
+          <Tooltip text="Execute all intact tasks (F9, Ctrl+Shift+Enter)"/>
         </tooltip>
       </Button>
       <Button fx:id="abort" text="Abort" disable="true" onAction="#onAbort" style="-fx-base: #fff3e0;">
         <tooltip>
-          <Tooltip text="Terminate the running backend process and stop the run"/>
+          <Tooltip text="Terminate the running backend process and stop the run (Shift+F9, Ctrl+Esc)"/>
         </tooltip>
       </Button>
       <Button fx:id="reload" text="Reload" onAction="#onReload">
         <tooltip>
-          <Tooltip text="Re-probe the volumes and restore the manager"/>
+          <Tooltip text="Re-probe the volumes and restore the manager (F5, Ctrl+R)"/>
         </tooltip>
       </Button>
       <Separator orientation="VERTICAL"/>
       <CheckBox fx:id="verbose" text="Verbose" onAction="#onVerbose">
         <tooltip>
-          <Tooltip text="Show stale tasks, echo the backend command lines and request the backends' verbose output"/>
+          <Tooltip text="Show stale tasks, echo the backend command lines and request the backends' verbose output (Ctrl+Shift+V)"/>
         </tooltip>
       </CheckBox>
       <CheckBox fx:id="simulate" text="Simulate" onAction="#onSimulate">
         <tooltip>
-          <Tooltip text="Make no on-disk changes (simulation mode)"/>
+          <Tooltip text="Make no on-disk changes (simulation mode) (Ctrl+Shift+S)"/>
         </tooltip>
       </CheckBox>
       <Region HBox.hgrow="ALWAYS"/>
@@ -72,7 +72,7 @@
       <Separator orientation="VERTICAL"/>
       <Button fx:id="exit" text="Exit" onAction="#onExit">
         <tooltip>
-          <Tooltip text="Quit the application"/>
+          <Tooltip text="Quit the application (Ctrl+Q)"/>
         </tooltip>
       </Button>
     </HBox>

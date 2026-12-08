@@ -3,7 +3,7 @@
 ### Fixes
 
 - GUI freeze cases
-- Password rotations on rejected command
+- Password rotation on rejected command
 - Slow encrypted endpoint probing for Rclone-backed tasks
 
 ### Core
