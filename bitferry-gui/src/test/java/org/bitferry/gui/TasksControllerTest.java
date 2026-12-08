@@ -186,9 +186,9 @@ class TasksControllerTest {
                 assertEquals(Color.web("#00838f"), cell.tagLabel().getTextFill());
                 assertEquals(Color.web("#222222"), cell.pathLabel().getTextFill());
 
-                // Selected
+                // Selected: the existing volume tag turns white like the path
                 cell.updateColors(true);
-                assertEquals(Color.web("#80deea"), cell.tagLabel().getTextFill());
+                assertEquals(Color.WHITE, cell.tagLabel().getTextFill());
                 assertEquals(Color.WHITE, cell.pathLabel().getTextFill());
             } catch (Exception e) {
                 fail(e);
@@ -360,12 +360,12 @@ class TasksControllerTest {
     }
 
     @Test
-    void statusPaletteLightensOnTheSelectionBar() {
+    void statusPaletteContrastsOnTheSelectionBar() {
         assertEquals(Color.web("#2e7d32"), TasksController.statusColor(true, false));
         assertEquals(Color.web("#c62828"), TasksController.statusColor(false, false));
-        // The lighter tints for a selected row of a focused table
-        assertEquals(Color.web("#c8e6c9"), TasksController.statusColor(true, true));
-        assertEquals(Color.web("#ffcdd2"), TasksController.statusColor(false, true));
+        // The plain extremes for a selected row of a focused table
+        assertEquals(Color.WHITE, TasksController.statusColor(true, true));
+        assertEquals(Color.BLACK, TasksController.statusColor(false, true));
     }
 
     /// The rendered cell of the given row in the given column

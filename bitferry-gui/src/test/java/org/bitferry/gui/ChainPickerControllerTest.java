@@ -148,7 +148,8 @@ class ChainPickerControllerTest {
         assertFalse(cell.isStale());
 
         cell.updateColors(true);
-        assertEquals(Color.web("#80deea"), cell.tagLabel().getTextFill());
+        assertEquals(Color.WHITE, cell.tagLabel().getTextFill(),
+          "an existing volume should turn white on a focused table's selected row");
         assertEquals(Color.WHITE, cell.pathLabel().getTextFill());
 
         // Stale volume endpoint: smaller red tag
@@ -162,7 +163,8 @@ class ChainPickerControllerTest {
         assertEquals("backup", cell.pathLabel().getText());
         assertTrue(cell.isStale());
         cell.updateColors(true);
-        assertEquals(Color.web("#ffcdd2"), cell.tagLabel().getTextFill());
+        assertEquals(Color.BLACK, cell.tagLabel().getTextFill(),
+          "a missing volume should turn black on a focused table's selected row");
 
         // Local endpoint: the plain path, no volume tag
         cell.update(local, local.endpoint.get());

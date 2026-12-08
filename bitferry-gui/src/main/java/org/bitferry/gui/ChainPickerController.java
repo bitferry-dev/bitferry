@@ -233,8 +233,8 @@ public final class ChainPickerController {
   /// The endpoint cell in line with the tasks table: the volume tag in front of
   /// the path is colored (cyan for intact, red for stale) and displayed with a
   /// smaller font; the path stays volume-relative (the full path has its own column).
-  /// The light palette on a focused table's selected row is tracked like there
-  /// (the shared `TasksController.trackSelectionBar`).
+  /// The selected-row palette of a focused table is tracked like there (the
+  /// shared `TasksController.trackSelectionBar`).
   static final class EndpointTableCell extends TableCell<Row, String> {
     private final HBox box = new HBox();
     private final Label tagLabel = new Label();

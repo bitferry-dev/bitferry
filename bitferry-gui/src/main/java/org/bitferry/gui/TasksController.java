@@ -434,19 +434,22 @@ public final class TasksController {
   }
 
   /// The status color shared with the chain picker's status column: green for
-  /// the intact tasks, red for the stale ones, the lighter tints serving the
-  /// selected rows of a focused table (see [trackSelectionBar]).
+  /// the intact tasks, red for the stale ones. A selected row of a focused table
+  /// swaps the colors for the plain extremes instead — white for the positives,
+  /// black for the negatives — which keep their contrast whatever paints the
+  /// selection bar (see [trackSelectionBar]).
   static Color statusColor(boolean intact, boolean selected) {
-    return Color.web(intact ? (selected ? "#c8e6c9" : "#2e7d32") : (selected ? "#ffcdd2" : "#c62828"));
+    return selected ? (intact ? Color.WHITE : Color.BLACK)
+      : Color.web(intact ? "#2e7d32" : "#c62828");
   }
 
-  /// The light palette (the `selected` tints, here and in the endpoint cell below)
-  /// belongs to a selected row of a focused table, whose blue selection bar suits
-  /// the lighter colors. A cell itself is never selected under the row selection
-  /// mode (only its row is), and the bar of an unfocused table is light grey,
-  /// where the plain palette stays the readable one: hence `refresh` re-renders
-  /// the palette (typically off [onSelectionBar]) whenever the cell's row changes
-  /// its selection or its table changes its focus.
+  /// The selected-row palette (the `selected` colors here and in the endpoint
+  /// cell below) belongs to a selected row of a focused table. A cell itself is
+  /// never selected under the row selection mode (only its row is), and the bar
+  /// of an unfocused table is light grey, where the white is unreadable, so the
+  /// plain palette stays there: hence `refresh` re-renders the palette (typically
+  /// off [onSelectionBar]) whenever the cell's row changes its selection or its
+  /// table changes its focus.
   static void trackSelectionBar(TableCell<?, ?> cell, Runnable refresh) {
     ChangeListener<Boolean> barChanged = (obs, was, now) -> refresh.run();
     cell.tableRowProperty().addListener((obs, wasRow, row) -> {
@@ -480,11 +483,14 @@ public final class TasksController {
     // The endpoint look shared with the chain picker's endpoint column (the
     // ChainPickerController.EndpointTableCell): the volume tags are displayed with
     // a smaller font, colored cyan for the intact volumes and red for the stale
-    // ones, the lighter tints serving the selected rows of a focused table
+    // ones. A selected row of a focused table swaps the colors for the plain
+    // extremes (see [statusColor]): white for the existing volumes, black for the
+    // missing ones, the path turning white alike
     static final String TAG_STYLE = "-fx-font-size: 0.85em;";
 
     static Color tagColor(boolean stale, boolean selected) {
-      return Color.web(stale ? (selected ? "#ffcdd2" : "#c62828") : (selected ? "#80deea" : "#00838f"));
+      return selected ? (stale ? Color.BLACK : Color.WHITE)
+        : Color.web(stale ? "#c62828" : "#00838f");
     }
 
     static Color pathColor(boolean selected) {
