@@ -1,5 +1,8 @@
 #
 
+
+# 0.2.0
+
 ### Fixes
 
 - GUI freeze cases
