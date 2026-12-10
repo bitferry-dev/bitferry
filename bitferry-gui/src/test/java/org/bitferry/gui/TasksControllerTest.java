@@ -94,8 +94,8 @@ class TasksControllerTest {
             null, List.of(), List.of());
 
         TasksController.Row staleRow = new TasksController.Row(staleTask);
-        assertEquals(":unregistered_vol:stale/path", staleRow.source.get(),
-            "stale volume endpoint should display usual :tag:path");
+        assertEquals(":unregistered_vol: stale/path", staleRow.source.get(),
+            "stale volume endpoint should display :tag: path");
         assertEquals(localDir.toRealPath().toString(), staleRow.destination.get());
     }
 
@@ -148,8 +148,8 @@ class TasksControllerTest {
             cell.update(row, row.source.get());
 
             assertTrue(cell.tagLabel().isVisible());
-            assertEquals(":missingvol:", cell.tagLabel().getText(),
-                "stale endpoint should have usual :tag: prefix");
+            assertEquals(":missingvol: ", cell.tagLabel().getText(),
+                "stale endpoint should have :tag: prefix with trailing space");
             assertEquals(Color.web("#c62828"), cell.tagLabel().getTextFill(),
                 "stale volume tag should be colored red");
             assertEquals("backup", cell.pathLabel().getText(),
@@ -371,7 +371,7 @@ class TasksControllerTest {
             TasksController.EndpointTableCell destination = endpointCell(table, field(controller, "destinationColumn"), 1);
             assertTrue(source.getTableRow().isSelected());
             // The stale source tag keeps the plain red, the intact destination tag the plain cyan
-            assertEquals(":missingvol:", source.tagLabel().getText());
+            assertEquals(":missingvol: ", source.tagLabel().getText());
             assertEquals(Color.web("#c62828"), source.tagLabel().getTextFill());
             assertEquals(Color.web("#222222"), source.pathLabel().getTextFill());
             assertEquals(":" + volume.tag() + ": ", destination.tagLabel().getText());

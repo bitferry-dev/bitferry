@@ -78,7 +78,8 @@ public final class TasksController {
             return ve.describe();
           }
         } else {
-          return ve.describe();
+          String sub = ve.path().equals(".") ? "" : ve.path();
+          return ":" + ve.vtag() + ": " + sub;
         }
       }
       return endpoint != null ? endpoint.describe() : "";
@@ -634,11 +635,11 @@ public final class TasksController {
         pathLabel.setText(path);
         setTooltip(new Tooltip(path));
       } else if (endpoint instanceof VolumeEndpoint ve) {
+        tagLabel.setText(":" + ve.vtag() + ": ");
+        tagLabel.setVisible(true);
+        tagLabel.setManaged(true);
         if (ve.isIntact()) {
           isStale = false;
-          tagLabel.setText(":" + ve.vtag() + ": ");
-          tagLabel.setVisible(true);
-          tagLabel.setManaged(true);
           String fullPath;
           try {
             fullPath = ve.processOpts();
@@ -649,9 +650,6 @@ public final class TasksController {
           setTooltip(new Tooltip(":" + ve.vtag() + ": " + fullPath));
         } else {
           isStale = true;
-          tagLabel.setText(":" + ve.vtag() + ":");
-          tagLabel.setVisible(true);
-          tagLabel.setManaged(true);
           String sub = ve.path().equals(".") ? "" : ve.path();
           pathLabel.setText(sub);
           setTooltip(new Tooltip(ve.describe() + " (volume missing)"));
