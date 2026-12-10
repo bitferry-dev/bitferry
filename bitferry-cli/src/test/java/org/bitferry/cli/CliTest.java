@@ -85,7 +85,20 @@ class CliTest {
   void versionFlagPrintsVersion() {
     int exitCode = cmd.execute("-V");
     assertEquals(0, exitCode);
-    assertTrue(out.toString().contains("bitferry " + Bitferry.VERSION));
+    String output = out.toString();
+    assertTrue(output.contains("bitferry " + Bitferry.VERSION));
+    assertFalse(output.contains("rclone"));
+    assertFalse(output.contains("restic"));
+  }
+
+  @Test
+  void verboseVersionFlagAppendsBackendVersions() {
+    int exitCode = cmd.execute("-v", "-V");
+    assertEquals(0, exitCode);
+    String output = out.toString();
+    assertTrue(output.contains("bitferry " + Bitferry.VERSION + System.lineSeparator() + System.lineSeparator()));
+    assertTrue(output.contains("rclone"), () -> "expected rclone version in: " + output);
+    assertTrue(output.contains(System.lineSeparator() + System.lineSeparator() + "restic"), () -> "expected blank line before restic in: " + output);
   }
 
   @Test

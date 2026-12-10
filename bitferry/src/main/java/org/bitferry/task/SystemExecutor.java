@@ -3,6 +3,7 @@ package org.bitferry.task;
 import org.bitferry.*;
 import org.bitferry.endpoint.*;
 
+import java.io.IOException;
 import java.lang.System.Logger.*;
 import java.nio.file.*;
 import java.util.*;
@@ -192,6 +193,30 @@ public class SystemExecutor implements Executor {
   /// @see ExecutorSupport#resolveExecutable(String)
   static String resolveExecutable(String backend) {
     return ExecutorSupport.resolveExecutable(backend);
+  }
+
+  /// Query the specified backend (`"rclone"` or `"restic"`) for its version output.
+  /// Returns the captured lines, or a diagnostic line if the executable could not
+  /// be invoked or exited with a non-zero status.
+  public static List<String> backendVersion(String backend) {
+    return backendVersion(backend, CommandExecutor.system());
+  }
+
+  static List<String> backendVersion(String backend, CommandExecutor executor) {
+    String executable = ExecutorSupport.resolveExecutable(backend);
+    List<String> lines = new ArrayList<>();
+    try {
+      int code = executor.execute(List.of(executable, "version"), null, Map.of(), lines::add);
+      if (code != 0) {
+        return List.of(backend + ": unavailable (exit " + code + ")");
+      }
+      return lines.isEmpty() ? List.of(backend + ": unknown") : List.copyOf(lines);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return List.of(backend + ": unavailable (" + e.getMessage() + ")");
+    } catch (IOException | RuntimeException e) {
+      return List.of(backend + ": unavailable (" + e.getMessage() + ")");
+    }
   }
 
   /// @see ExecutorSupport#isBundled(String, String, Function, Path)

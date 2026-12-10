@@ -68,6 +68,7 @@ public final class Main {
     descriptionWithProjectHome[description.length] = "Project home: " + Bitferry.PROJECT_HOME;
     cmd.getCommandSpec().usageMessage().description(descriptionWithProjectHome);
     cmd.setHelpFactory(VerboseHelp.INSTANCE);
+    cmd.getCommandSpec().versionProvider(() -> BitferryCommand.versionLines(VerboseHelp.isVerbose(cmd.getCommandSpec())));
     cmd.setExecutionExceptionHandler((ex, commandLine, parseResult) -> {
       if (ex instanceof BitferryError) {
         commandLine.getErr().println(Ansi.AUTO.string("@|bold,red Error:|@ " + ex.getMessage()));

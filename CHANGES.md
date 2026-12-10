@@ -1,5 +1,9 @@
 #
 
+### CLI
+
+- Backends version output in verbose version
+
 
 # 0.2.0
 

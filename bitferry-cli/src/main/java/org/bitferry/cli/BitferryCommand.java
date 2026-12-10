@@ -1,6 +1,8 @@
 package org.bitferry.cli;
 
 import org.bitferry.*;
+import org.bitferry.task.*;
+import java.util.*;
 import java.util.concurrent.*;
 import picocli.CommandLine.*;
 import picocli.CommandLine.Model.*;
@@ -37,8 +39,21 @@ public class BitferryCommand implements Callable<Integer>, HasCommonOptions {
 
     @Override
     public String[] getVersion() {
-      return new String[]{"bitferry " + Bitferry.VERSION};
+      return versionLines(false);
     }
+  }
+
+  /// Build version lines for `-V`/`--version`, appending backend version details in verbose mode.
+  static String[] versionLines(boolean verbose) {
+    List<String> lines = new ArrayList<>();
+    lines.add("bitferry " + Bitferry.VERSION);
+    if (verbose) {
+      lines.add("");
+      lines.addAll(SystemExecutor.backendVersion("rclone"));
+      lines.add("");
+      lines.addAll(SystemExecutor.backendVersion("restic"));
+    }
+    return lines.toArray(String[]::new);
   }
 
   @Mixin
