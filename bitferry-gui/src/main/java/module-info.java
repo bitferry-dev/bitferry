@@ -5,6 +5,7 @@ module org.bitferry.gui {
     requires javafx.fxml;
     requires atlantafx.base;
     requires com.pixelduke.transit;
+    requires com.chavaillaz.javafx.islands;
     requires java.logging;
     // The window status persistence (the per-user platform preferences store)
     requires java.prefs;

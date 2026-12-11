@@ -28,6 +28,9 @@ dependencies {
     implementation("com.pixelduke:transit:${libs.versions.transit.get()}") {
         exclude group: 'org.openjfx'
     }
+    implementation("com.chavaillaz:islands-fx:${libs.versions.islands.fx.get()}") {
+        exclude group: 'org.openjfx'
+    }
 
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)

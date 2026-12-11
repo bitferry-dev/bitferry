@@ -51,7 +51,7 @@ class ThemesTest {
 
   @Test
   void presetResolutionNormalizesUnknownAndCaseVariants() {
-    assertEquals(10, Themes.Preset.values().length);
+    assertEquals(12, Themes.Preset.values().length);
     assertEquals(Themes.Preset.MODENA, Themes.Preset.values()[0]);
     assertEquals("Modena (JavaFX default)", Themes.Preset.MODENA.label());
     assertEquals(Themes.Preset.MODENA.id(), Themes.DEFAULT_ID);
@@ -64,6 +64,8 @@ class ThemesTest {
     assertEquals("nord-dark", Themes.normalizeId("NORD-DARK"));
     assertEquals(Themes.Preset.TRANSIT_LIGHT, Themes.Preset.fromId("transit-light"));
     assertEquals(Themes.Preset.TRANSIT_DARK, Themes.Preset.fromId("transit-dark"));
+    assertEquals(Themes.Preset.ISLANDS_LIGHT, Themes.Preset.fromId("islands-light"));
+    assertEquals(Themes.Preset.ISLANDS_DARK, Themes.Preset.fromId("islands-dark"));
   }
 
   @Test
@@ -138,7 +140,33 @@ class ThemesTest {
         assertEquals(javafx.scene.paint.Color.web("#252525"),
             ((javafx.scene.layout.Region) scene.getRoot()).getBackground().getFills().getFirst().getFill());
 
-        // Switching from Transit back to AtlantaFX removes Transit fallback stylesheets cleanly
+        // Islands Light sets Modena UA + IslandsFX light/base/fallback stylesheets
+        Themes.apply(Themes.Preset.ISLANDS_LIGHT);
+        assertFalse(Themes.isDark());
+        assertEquals(Application.STYLESHEET_MODENA, Application.getUserAgentStylesheet());
+        assertEquals(4, scene.getStylesheets().size());
+        assertTrue(scene.getStylesheets().get(0).endsWith("/light.css"));
+        assertTrue(scene.getStylesheets().get(1).endsWith("/base.css"));
+        assertTrue(scene.getStylesheets().get(2).endsWith("/islands.css"));
+        assertTrue(scene.getStylesheets().get(3).endsWith("/bitferry.css"));
+        scene.getRoot().applyCss();
+        assertEquals(javafx.scene.paint.Color.web("#E9EAEE"),
+            ((javafx.scene.layout.Region) scene.getRoot()).getBackground().getFills().getFirst().getFill());
+
+        // Islands Dark sets Modena UA + IslandsFX dark/base/fallback stylesheets
+        Themes.apply(Themes.Preset.ISLANDS_DARK);
+        assertTrue(Themes.isDark());
+        assertEquals(Application.STYLESHEET_MODENA, Application.getUserAgentStylesheet());
+        assertEquals(4, scene.getStylesheets().size());
+        assertTrue(scene.getStylesheets().get(0).endsWith("/dark.css"));
+        assertTrue(scene.getStylesheets().get(1).endsWith("/base.css"));
+        assertTrue(scene.getStylesheets().get(2).endsWith("/islands.css"));
+        assertTrue(scene.getStylesheets().get(3).endsWith("/bitferry.css"));
+        scene.getRoot().applyCss();
+        assertEquals(javafx.scene.paint.Color.web("#26282C"),
+            ((javafx.scene.layout.Region) scene.getRoot()).getBackground().getFills().getFirst().getFill());
+
+        // Switching from IslandsFX/Transit back to AtlantaFX removes fallback stylesheets cleanly
         Themes.apply(Themes.Preset.PRIMER_DARK);
         assertEquals(1, scene.getStylesheets().size());
         assertTrue(scene.getStylesheets().get(0).endsWith("/bitferry.css"));
@@ -192,6 +220,9 @@ class ThemesTest {
         assertInstanceOf(SeparatorMenuItem.class, themeMenu.getItems().get(9));
         assertEquals(Themes.Preset.TRANSIT_LIGHT, radios.get(8).getUserData());
         assertEquals(Themes.Preset.TRANSIT_DARK, radios.get(9).getUserData());
+        assertInstanceOf(SeparatorMenuItem.class, themeMenu.getItems().get(12));
+        assertEquals(Themes.Preset.ISLANDS_LIGHT, radios.get(10).getUserData());
+        assertEquals(Themes.Preset.ISLANDS_DARK, radios.get(11).getUserData());
 
         RadioMenuItem nordDarkItem = radios.stream()
             .filter(item -> item.getUserData() == Themes.Preset.NORD_DARK)

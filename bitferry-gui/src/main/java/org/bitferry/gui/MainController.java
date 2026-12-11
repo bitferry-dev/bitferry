@@ -428,7 +428,7 @@ public final class MainController {
         }
       });
       themeMenu.getItems().add(item);
-      if (preset == Themes.Preset.MODENA || preset == Themes.Preset.DRACULA) {
+      if (preset == Themes.Preset.MODENA || preset == Themes.Preset.DRACULA || preset == Themes.Preset.TRANSIT_DARK) {
         themeMenu.getItems().add(new SeparatorMenuItem());
       }
     }

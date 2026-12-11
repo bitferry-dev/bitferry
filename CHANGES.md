@@ -4,6 +4,15 @@
 
 - Backends version output in verbose version
 
+### GUI
+
+- Islands theme
+- Performance tweaks
+
+### Distributions
+
+- Update bundled Rclone to 1.76.1
+
 
 # 0.2.0
 

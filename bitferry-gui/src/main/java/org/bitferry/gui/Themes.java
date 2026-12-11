@@ -13,7 +13,7 @@ import java.util.*;
 /// Centralized theme registry and switcher for the GUI.
 ///
 /// <p>Supports the built-in JavaFX {@link Preset#MODENA} theme (default),
-/// all named AtlantaFX themes, and Transit Light / Dark.
+/// all named AtlantaFX themes, Transit Light / Dark, and Islands Light / Dark.
 public final class Themes {
 
   /// Available GUI theme presets, persisted by their stable {@link #id()}.
@@ -27,7 +27,9 @@ public final class Themes {
     CUPERTINO_DARK("cupertino-dark", "Cupertino Dark"),
     DRACULA("dracula", "Dracula"),
     TRANSIT_LIGHT("transit-light", "Transit Light"),
-    TRANSIT_DARK("transit-dark", "Transit Dark");
+    TRANSIT_DARK("transit-dark", "Transit Dark"),
+    ISLANDS_LIGHT("islands-light", "Islands Light"),
+    ISLANDS_DARK("islands-dark", "Islands Dark");
 
     private final String id;
     private final String label;
@@ -66,6 +68,10 @@ public final class Themes {
   private static final String TRANSIT_DARK_UA = com.pixelduke.transit.Style.DARK.getStyleStylesheetURL();
   private static final String TRANSIT_LIGHT_FALLBACK = resolveStylesheet(Themes.class, "transit-light.css");
   private static final String TRANSIT_DARK_FALLBACK = resolveStylesheet(Themes.class, "transit-dark.css");
+  private static final String ISLANDS_BASE = com.chavaillaz.javafx.islands.theme.Theme.BASE_STYLESHEET;
+  private static final List<String> ISLANDS_LIGHT_STYLES = com.chavaillaz.javafx.islands.theme.Theme.LIGHT.stylesheets();
+  private static final List<String> ISLANDS_DARK_STYLES = com.chavaillaz.javafx.islands.theme.Theme.DARK.stylesheets();
+  private static final String ISLANDS_FALLBACK = resolveStylesheet(Themes.class, "islands.css");
 
   private static final List<String> ALL_OVERRIDE_STYLESHEETS = buildOverrideStylesheetList();
 
@@ -140,6 +146,8 @@ public final class Themes {
       case DRACULA -> new Dracula();
       case TRANSIT_LIGHT -> Theme.of("Transit Light", TRANSIT_LIGHT_UA, false);
       case TRANSIT_DARK -> Theme.of("Transit Dark", TRANSIT_DARK_UA, true);
+      case ISLANDS_LIGHT -> Theme.of("Islands Light", Application.STYLESHEET_MODENA, false);
+      case ISLANDS_DARK -> Theme.of("Islands Dark", Application.STYLESHEET_MODENA, true);
     };
   }
 
@@ -180,8 +188,18 @@ public final class Themes {
       case MODENA -> MODENA_STYLESHEET != null ? List.of(MODENA_STYLESHEET) : List.of();
       case TRANSIT_LIGHT -> TRANSIT_LIGHT_FALLBACK != null ? List.of(TRANSIT_LIGHT_FALLBACK) : List.of();
       case TRANSIT_DARK -> TRANSIT_DARK_FALLBACK != null ? List.of(TRANSIT_DARK_FALLBACK) : List.of();
+      case ISLANDS_LIGHT -> islandsOverrides(ISLANDS_LIGHT_STYLES);
+      case ISLANDS_DARK -> islandsOverrides(ISLANDS_DARK_STYLES);
       default -> List.of();
     };
+  }
+
+  private static List<String> islandsOverrides(List<String> themeStylesheets) {
+    List<String> list = new ArrayList<>(themeStylesheets.size() + 2);
+    list.addAll(themeStylesheets);
+    list.add(ISLANDS_BASE);
+    if (ISLANDS_FALLBACK != null) list.add(ISLANDS_FALLBACK);
+    return List.copyOf(list);
   }
 
   private static List<String> buildOverrideStylesheetList() {
@@ -189,10 +207,14 @@ public final class Themes {
     for (String s : new String[]{
         MODENA_STYLESHEET,
         TRANSIT_LIGHT_FALLBACK,
-        TRANSIT_DARK_FALLBACK
+        TRANSIT_DARK_FALLBACK,
+        ISLANDS_BASE,
+        ISLANDS_FALLBACK
     }) {
       if (s != null) list.add(s);
     }
+    list.addAll(ISLANDS_LIGHT_STYLES);
+    list.addAll(ISLANDS_DARK_STYLES);
     return List.copyOf(list);
   }
 
