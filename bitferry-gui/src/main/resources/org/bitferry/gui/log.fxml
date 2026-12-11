@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.ListView?>
 <?import javafx.scene.control.Tab?>
 <?import javafx.scene.control.TabPane?>
-<?import javafx.scene.text.TextFlow?>
 
 <!-- The tabbed log window: the general application log tab (the per-run tabs are
      appended dynamically by the controller). -->
@@ -11,11 +10,6 @@
          xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
          fx:controller="org.bitferry.gui.LogController">
   <Tab fx:id="generalTab" text="Log" closable="false">
-    <ScrollPane fx:id="generalScroll" fitToWidth="true" hbarPolicy="AS_NEEDED" vbarPolicy="ALWAYS"
-                styleClass="log-scroll">
-      <content>
-        <TextFlow fx:id="generalFlow" styleClass="log-flow"/>
-      </content>
-    </ScrollPane>
+    <ListView fx:id="generalList" styleClass="log-list"/>
   </Tab>
 </TabPane>

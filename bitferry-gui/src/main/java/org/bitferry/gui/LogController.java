@@ -2,8 +2,8 @@ package org.bitferry.gui;
 
 import javafx.application.Platform;
 import javafx.beans.value.*;
+import javafx.collections.*;
 import javafx.fxml.FXML;
-import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.input.*;
 import javafx.scene.text.*;
@@ -17,19 +17,16 @@ import java.util.function.Consumer;
 /// the FXML resource) plus the per-run tabs appended dynamically by the processing
 /// runner.
 ///
-/// <p>The output lines are buffered per tab and flushed on the application thread
-/// in budgeted batches (the backend utilities emit the progress lines densely);
-/// the oldest lines are dropped once a tab exceeds the line cap keeping the memory
-/// bounded. Both the pending buffer and the displayed text are capped: the
-/// flood-shaped backend failures (the retry storms emitting tens of thousands of
-/// lines within seconds) must not stall the application thread with the oversized
-/// parse-and-layout batches — the unbounded draining was freezing the whole
-/// window for the duration of the dense failures.
+/// <p>Each tab renders its lines inside a virtualized {@link ListView} so large
+/// logs stay fast to scroll and light on memory (only visible rows create
+/// {@link TextFlow}/{@link Text} nodes). Output lines are buffered per tab and
+/// flushed on the application thread in budgeted batches; the oldest lines are
+/// dropped once a tab exceeds {@link #LINE_CAP}.
 public final class LogController {
 
   /// The per-tab line buffer cap; the overflow drops the oldest lines. The cap
   /// applies at the append time (the pending buffer) and at the display time
-  /// (the text flow), so the flood output never accumulates beyond it.
+  /// (the list items), so flood output never accumulates beyond it.
   private static final int LINE_CAP = 5000;
 
   /// The per-flush line budget: a flush processes at most this many buffered lines
@@ -39,54 +36,73 @@ public final class LogController {
   private static final int FLUSH_BUDGET = 500;
 
   /// The run-tab retention cap: the oldest run tabs beyond this count are evicted
-  /// upon the fresh attachments, keeping the long-lived sessions bounded (each tab
-  /// carries its scene-graph and up to [LINE_CAP] rendered lines). The general tab
-  /// is never evicted (and never counted).
+  /// upon the fresh attachments, keeping the long-lived sessions bounded. The
+  /// general tab is never evicted (and never counted).
   private static final int MAX_RUN_TABS = 12;
+
+  /// Virtualized log row cell rendering a single ANSI-formatted line in a reusable TextFlow.
+  private static final class LogCell extends ListCell<String> {
+    private final TextFlow flow = new TextFlow();
+
+    LogCell(ListView<String> list) {
+      setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+      setFocusTraversable(false);
+      setMinHeight(0);
+      setPrefHeight(USE_COMPUTED_SIZE);
+      flow.maxWidthProperty().bind(list.widthProperty().subtract(28));
+      flow.prefWidthProperty().bind(list.widthProperty().subtract(28));
+    }
+
+    @Override
+    protected void updateItem(String item, boolean empty) {
+      super.updateItem(item, empty);
+      if (empty || item == null) {
+        flow.getChildren().clear();
+        setGraphic(null);
+        return;
+      }
+      flow.getChildren().setAll(AnsiParser.parseLine(item, Themes.isDark(), false));
+      setGraphic(flow);
+    }
+  }
 
   /// A single log stream: the buffered lines plus the tab they belong to.
   private static final class Stream {
     /// The normalized scroll position tolerance for the tail test: the vertical scrollbar
-    /// ranges in [0.0, 1.0], with 1.0 resting exactly at the tail.
-    private static final double TAIL_TOLERANCE = 0.01;
+    /// ranges in [0.0, max], with max resting at the tail.
+    private static final double TAIL_TOLERANCE = 0.02;
 
     private final TabPane tabs;
-    /// The deferred-attachment title: the scene-graph objects (the scroll pane, the tab)
+    /// The deferred-attachment title: the scene-graph objects (the list view, the tab)
     /// are constructed on the application thread, never on the emitting one.
     private final String title;
 
     // FX-thread confined; null until attached (the per-run streams) when the
     // deferred-attachment constructor was used
     private Tab tab;
-    private ScrollPane scroll;
-    private TextFlow flow;
+    private ListView<String> list;
+    private ScrollBar vbar;
+    private final ObservableList<String> items = FXCollections.observableArrayList();
 
     private final List<String> buffer = new ArrayList<>();
     private boolean flushPending;
+    private boolean tailScrollPending;
+    private boolean disposed;
 
     /// The tail-tracking switch: on while the view rests at the tail (the default),
-    /// off while the user is reading the history mid-run. Purely position-based -
-    /// our own tail pin sets the scroll value to the tail (re-arming the tracking),
-    /// any user scroll away from the tail disarms it, scrolling back to the bottom
-    /// re-arms it.
+    /// off while the user is reading the history mid-run.
     private boolean follow = true;
 
-    /// Guard against the stream's own programmatic appends tripping the tail-tracking listener.
+    /// Guard against the stream's own programmatic scrolls tripping the tail-tracking listener.
     private int updating;
 
-    /// Number of Text nodes per line for fast line capping.
-    private final ArrayDeque<Integer> lineNodeCounts = new ArrayDeque<>();
-    /// The approximate number of lines in the area (bounded by LINE_CAP).
-    private int lineCount;
-
-    // The FXML-backed general stream: the tab and the controls already exist
-    private Stream(TabPane tabs, Tab tab, ScrollPane scroll, TextFlow flow) {
+    // The FXML-backed general stream: the tab and the list view already exist
+    private Stream(TabPane tabs, Tab tab, ListView<String> list) {
       this.tabs = tabs;
       this.title = null;
       this.tab = tab;
-      this.scroll = scroll;
-      this.flow = flow;
-      initView(scroll, flow);
+      this.list = list;
+      initView(list);
     }
 
     // The per-run stream: the scene-graph objects are created upon the attachment
@@ -99,24 +115,32 @@ public final class LogController {
 
     /// Construct the scene-graph objects and present the tab; application thread only.
     private void attach() {
-      if (scroll != null) return;
-      TextFlow createdFlow = new TextFlow();
-      createdFlow.getStyleClass().add("log-flow");
+      if (list != null || disposed) return;
+      ListView<String> createdList = new ListView<>();
+      createdList.getStyleClass().add("log-list");
 
-      ScrollPane createdScroll = new ScrollPane(createdFlow);
-      createdScroll.setFitToWidth(true);
-      createdScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-      createdScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.ALWAYS);
-      createdScroll.getStyleClass().add("log-scroll");
+      initView(createdList);
 
-      initView(createdScroll, createdFlow);
-
-      this.scroll = createdScroll;
-      this.flow = createdFlow;
-      this.tab = new Tab(LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")) + " — " + title, createdScroll);
+      this.list = createdList;
+      this.tab = new Tab(LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")) + " — " + title, createdList);
+      this.tab.setOnClosed(e -> dispose());
       tabs.getTabs().add(this.tab);
       evictOldestRunTabs();
       tabs.getSelectionModel().select(this.tab);
+    }
+
+    private void dispose() {
+      synchronized (this) {
+        disposed = true;
+        buffer.clear();
+      }
+      items.clear();
+      if (list != null) {
+        list.setItems(FXCollections.emptyObservableList());
+      }
+      vbar = null;
+      tab = null;
+      list = null;
     }
 
     /// Drop the oldest run tabs beyond the retention cap (the just-attached tab is
@@ -127,12 +151,21 @@ public final class LogController {
       while (all.size() > MAX_RUN_TABS + 1) {
         Tab oldest = all.stream().filter(Tab::isClosable).findFirst().orElse(null);
         if (oldest == null) return;
+        clearTabContent(oldest);
         all.remove(oldest);
       }
     }
 
-    private void initView(ScrollPane sp, TextFlow tf) {
-      sp.setFocusTraversable(true);
+    private static void clearTabContent(Tab target) {
+      if (target.getContent() instanceof ListView<?> lv) {
+        lv.getItems().clear();
+      }
+    }
+
+    private void initView(ListView<String> lv) {
+      lv.setItems(items);
+      lv.setFocusTraversable(true);
+      lv.setCellFactory(LogCell::new);
 
       ContextMenu menu = new ContextMenu();
       MenuItem copyAll = new MenuItem("Copy All");
@@ -142,54 +175,44 @@ public final class LogController {
       MenuItem closeOthers = new MenuItem("Close Other Tabs");
       closeOthers.setOnAction(e -> {
         // The run tabs only: the general tab is non-closable and stays
-        tabs.getTabs().removeIf(t -> t.isClosable() && t != tab);
+        List<Tab> toRemove = tabs.getTabs().stream()
+          .filter(t -> t.isClosable() && t != tab)
+          .toList();
+        toRemove.forEach(Stream::clearTabContent);
+        tabs.getTabs().removeAll(toRemove);
       });
       menu.getItems().addAll(copyAll, clear, closeOthers);
 
-      sp.setContextMenu(menu);
-      tf.setOnContextMenuRequested(e -> menu.show(tf, e.getScreenX(), e.getScreenY()));
-
-      sp.setOnMouseClicked(e -> sp.requestFocus());
-      tf.setOnMouseClicked(e -> sp.requestFocus());
-
-      sp.setOnKeyPressed(e -> {
-        if (new KeyCodeCombination(KeyCode.C, KeyCombination.SHORTCUT_DOWN).match(e)) {
-          copyAllToClipboard();
-          e.consume();
-        }
-      });
-      tf.setOnKeyPressed(e -> {
+      lv.setContextMenu(menu);
+      lv.setOnMouseClicked(e -> lv.requestFocus());
+      lv.setOnKeyPressed(e -> {
         if (new KeyCodeCombination(KeyCode.C, KeyCombination.SHORTCUT_DOWN).match(e)) {
           copyAllToClipboard();
           e.consume();
         }
       });
 
-      sp.vvalueProperty().addListener((obs, was, now) -> {
-        if (updating == 0) {
-          follow = atTail();
-        }
-      });
-      tf.heightProperty().addListener((obs, oldVal, newVal) -> {
-        if (follow) {
-          updating++;
-          try {
-            sp.layout();
-            sp.setVvalue(sp.getVmax());
-          } finally {
-            updating--;
+      lv.skinProperty().addListener((obs, oldSkin, newSkin) -> attachScrollBarListener());
+      lv.layoutBoundsProperty().addListener((obs, oldBounds, newBounds) -> attachScrollBarListener());
+    }
+
+    private void attachScrollBarListener() {
+      if (vbar != null || list == null) return;
+      if (list.lookup(".scroll-bar:vertical") instanceof ScrollBar bar) {
+        vbar = bar;
+        bar.valueProperty().addListener((obs, was, now) -> {
+          if (updating == 0) {
+            follow = atTail();
           }
-        }
-      });
+        });
+      }
     }
 
     private void copyAllToClipboard() {
-      if (flow == null) return;
+      if (list == null) return;
       StringBuilder sb = new StringBuilder();
-      for (Node node : flow.getChildren()) {
-        if (node instanceof Text text) {
-          sb.append(text.getText());
-        }
+      for (String line : items) {
+        sb.append(AnsiParser.stripAnsi(line)).append('\n');
       }
       ClipboardContent content = new ClipboardContent();
       content.putString(sb.toString());
@@ -197,121 +220,93 @@ public final class LogController {
     }
 
     private void clear() {
-      if (flow == null) return;
-      flow.getChildren().clear();
-      lineNodeCounts.clear();
-      lineCount = 0;
+      if (list == null) return;
+      items.clear();
       follow = true;
     }
 
-  // Append on the emitting thread; the flush marshals the buffer to the UI. The
-  // pending buffer is capped right here: the flood-shaped producers must not
-  // accumulate an oversized batch (nor grow the memory) ahead of the draining.
-  private synchronized void append(String line) {
-    buffer.add(line);
-    if (buffer.size() > LINE_CAP) {
-      buffer.subList(0, buffer.size() - LINE_CAP).clear();
-    }
-    if (!flushPending) {
-      flushPending = true;
-      Platform.runLater(this::flush);
-    }
-  }
-
-  // Flush the pending buffer into the text flow on the application thread in
-  // budgeted batches (also caps the displayed lines): the backlog beyond the
-  // budget reschedules the flush for the following pulse leaving the application
-  // thread free to process the input, layout and rendering events in between
-  private void flush() {
-    List<String> lines;
-    boolean drained;
-    synchronized (this) {
-      if (buffer.isEmpty()) {
-        flushPending = false;
-        return;
+    // Append on the emitting thread; the flush marshals the buffer to the UI. The
+    // pending buffer is capped right here: flood-shaped producers must not
+    // accumulate an oversized batch (nor grow memory) ahead of draining.
+    private synchronized void append(String line) {
+      if (disposed) return;
+      buffer.add(line);
+      if (buffer.size() > LINE_CAP) {
+        buffer.subList(0, buffer.size() - LINE_CAP).clear();
       }
-      int count = Math.min(buffer.size(), FLUSH_BUDGET);
-      lines = new ArrayList<>(buffer.subList(0, count));
-      buffer.subList(0, count).clear();
-      if (buffer.isEmpty()) {
-        flushPending = false;
-        drained = true;
-      } else {
-        // The backlog remains: the re-scheduled run doubles as the continuation drain
+      if (!flushPending) {
+        flushPending = true;
         Platform.runLater(this::flush);
-        drained = false;
       }
     }
-    if (flow == null) attach();
-    if (lines.isEmpty()) return;
 
-    List<Text> newNodes = new ArrayList<>();
-    List<Integer> counts = new ArrayList<>(lines.size());
-    for (String line : lines) {
-      List<Text> parsed = AnsiParser.parseLine(line);
-      counts.add(parsed.size());
-      newNodes.addAll(parsed);
-    }
-
-    updating++;
-    try {
-      flow.getChildren().addAll(newNodes);
-      lineNodeCounts.addAll(counts);
-      lineCount += lines.size();
-
-      if (lineCount > LINE_CAP) {
-        int drop = lineCount - LINE_CAP;
-        int nodesToRemove = 0;
-        for (int i = 0; i < drop; i++) {
-          Integer c = lineNodeCounts.pollFirst();
-          if (c != null) nodesToRemove += c;
+    // Flush the pending buffer into the virtualized list on the application thread in
+    // budgeted batches (also caps the displayed lines).
+    private void flush() {
+      List<String> lines;
+      boolean drained;
+      synchronized (this) {
+        if (disposed || buffer.isEmpty()) {
+          flushPending = false;
+          return;
         }
-        if (nodesToRemove > 0) {
-          flow.getChildren().subList(0, Math.min(nodesToRemove, flow.getChildren().size())).clear();
+        int count = Math.min(buffer.size(), FLUSH_BUDGET);
+        lines = new ArrayList<>(buffer.subList(0, count));
+        buffer.subList(0, count).clear();
+        if (buffer.isEmpty()) {
+          flushPending = false;
+          drained = true;
+        } else {
+          // The backlog remains: the re-scheduled run doubles as the continuation drain
+          Platform.runLater(this::flush);
+          drained = false;
         }
-        lineCount -= drop;
       }
+      if (list == null) attach();
+      if (list == null || lines.isEmpty()) return;
 
-      // The tail pinning runs on the drained batches only: the CSS/layout pass
-      // over the capped text flow is expensive, and the mid-drain pins would run
-      // it per pulse; the height listener keeps the grow-phase following meanwhile
-      if (follow && drained) {
-        flow.applyCss();
-        flow.layout();
-        scroll.layout();
-        scroll.setVvalue(scroll.getVmax());
-        Platform.runLater(() -> {
-          try {
-            // The live geometry decides (not the stale flag): a user scroll landing
-            // inside this muted pulse is invisible to the tracking listener (it is
-            // muted by the updating counter), so re-deriving from the position is
-            // the only way to honor it - and the flag is re-armed afterwards so the
-            // following flush no longer acts on the stale value either
-            if (atTail()) {
-              flow.applyCss();
-              flow.layout();
-              scroll.layout();
-              scroll.setVvalue(scroll.getVmax());
+      updating++;
+      try {
+        items.addAll(lines);
+        if (items.size() > LINE_CAP) {
+          items.subList(0, items.size() - LINE_CAP).clear();
+        }
+        attachScrollBarListener();
+        if (follow && !items.isEmpty()) {
+          list.scrollTo(items.size() - 1);
+        }
+        // Coalesce deferred tail-pinning to once per pulse on drained batches so
+        // VirtualFlow finishes laying out newly appended cells before final scroll.
+        if (follow && drained && !tailScrollPending) {
+          tailScrollPending = true;
+          updating++;
+          Platform.runLater(() -> {
+            tailScrollPending = false;
+            try {
+              if (list != null && follow && !items.isEmpty()) {
+                attachScrollBarListener();
+                list.scrollTo(items.size() - 1);
+                list.layout();
+                if (vbar != null && vbar.isVisible()) {
+                  vbar.setValue(vbar.getMax());
+                }
+              }
+            } finally {
+              updating--;
+              if (list != null) follow = atTail();
             }
-          } finally {
-            updating--;
-            follow = atTail();
-          }
-        });
-      } else {
+          });
+        }
+      } finally {
         updating--;
       }
-    } catch (Throwable t) {
-      updating--;
-      throw t;
     }
-  }
 
-    /// Whether the view rests at the tail of the text; the not-yet-laid-out (and the
-    /// non-scrollable) area counts as the tail.
+    /// Whether the view rests at the tail of the list; a non-scrollable list
+    /// counts as at the tail.
     private boolean atTail() {
-      if (scroll == null) return true;
-      return scroll.getVvalue() >= scroll.getVmax() - TAIL_TOLERANCE;
+      if (vbar == null || !vbar.isVisible()) return true;
+      return vbar.getValue() >= vbar.getMax() - TAIL_TOLERANCE;
     }
   }
 
@@ -322,10 +317,7 @@ public final class LogController {
   private Tab generalTab;
 
   @FXML
-  private ScrollPane generalScroll;
-
-  @FXML
-  private TextFlow generalFlow;
+  private ListView<String> generalList;
 
   private Stream general;
   private final ChangeListener<Boolean> themeListener = (obs, wasDark, isDark) -> recolorAll(isDark);
@@ -335,15 +327,15 @@ public final class LogController {
   // The general stream binding happens after the FXML member injection
   @FXML
   private void initialize() {
-    general = new Stream(tabs, generalTab, generalScroll, generalFlow);
+    general = new Stream(tabs, generalTab, generalList);
     Themes.darkModeProperty().addListener(new WeakChangeListener<>(themeListener));
   }
 
   private void recolorAll(boolean dark) {
     if (tabs == null) return;
     for (Tab tab : tabs.getTabs()) {
-      if (tab.getContent() instanceof ScrollPane sp && sp.getContent() instanceof TextFlow tf) {
-        AnsiParser.recolor(tf, dark);
+      if (tab.getContent() instanceof ListView<?> lv) {
+        lv.refresh();
       }
     }
   }
@@ -355,11 +347,7 @@ public final class LogController {
     }
   }
 
-  /// Open a new run tab returning the per-line sink (thread-safe). The tab is named
-  /// by the wall clock; the caller keeps appending the run's progress. The scene-graph
-  /// objects are constructed on the application thread (the caller may be the
-  /// operations thread); the lines emitted before the attachment lands buffer in
-  /// the stream and flush once the tab exists.
+  /// Open a new run tab returning the per-line sink (thread-safe).
   public Consumer<String> openRun(String title) {
     if (tabs == null) return s -> {};
     Stream stream = new Stream(tabs, title);

@@ -54,7 +54,7 @@ public final class AnsiParser {
   public static final Color DARK_BRIGHT_WHITE = Color.web("#f0f6fc");
 
   private enum Slot {
-    DEFAULT(DEFAULT_FG, DARK_DEFAULT_FG),
+    DEFAULT(DEFAULT_FG, DARK_DEFAULT_FG, DIM_FG, DARK_DIM_FG),
     BLACK(AnsiParser.BLACK, DARK_BLACK),
     RED(AnsiParser.RED, DARK_RED),
     GREEN(AnsiParser.GREEN, DARK_GREEN),
@@ -74,20 +74,53 @@ public final class AnsiParser {
 
     final Color light;
     final Color dark;
+    final Color lightDim;
+    final Color darkDim;
 
     Slot(Color light, Color dark) {
+      this(light, dark, applyDim(light), applyDim(dark));
+    }
+
+    Slot(Color light, Color dark, Color lightDim, Color darkDim) {
       this.light = light;
       this.dark = dark;
+      this.lightDim = lightDim;
+      this.darkDim = darkDim;
     }
 
     Color color(boolean isDark) {
       return isDark ? dark : light;
     }
+
+    Color dimColor(boolean isDark) {
+      return isDark ? darkDim : lightDim;
+    }
   }
 
-  private record StyleTag(Slot slot, boolean dim) {}
+  private static Color applyDim(Color c) {
+    return Color.color(c.getRed(), c.getGreen(), c.getBlue(), 0.65);
+  }
 
-  private static final String STYLE_KEY = "bitferry.ansiStyle";
+  private static final Font FONT_NORMAL = Font.font("Monospaced", FontWeight.NORMAL, FontPosture.REGULAR, 12);
+  private static final Font FONT_BOLD = Font.font("Monospaced", FontWeight.BOLD, FontPosture.REGULAR, 12);
+  private static final Font FONT_ITALIC = Font.font("Monospaced", FontWeight.NORMAL, FontPosture.ITALIC, 12);
+  private static final Font FONT_BOLD_ITALIC = Font.font("Monospaced", FontWeight.BOLD, FontPosture.ITALIC, 12);
+
+  private static final Map<Color, Color> LIGHT_TO_DARK = buildRecolorMap(true);
+  private static final Map<Color, Color> DARK_TO_LIGHT = buildRecolorMap(false);
+
+  private static Map<Color, Color> buildRecolorMap(boolean toDark) {
+    Map<Color, Color> map = new HashMap<>(Slot.values().length * 2);
+    for (Slot slot : Slot.values()) {
+      Color from = toDark ? slot.light : slot.dark;
+      Color to = toDark ? slot.dark : slot.light;
+      map.putIfAbsent(from, to);
+      Color fromDim = toDark ? slot.lightDim : slot.darkDim;
+      Color toDim = toDark ? slot.darkDim : slot.lightDim;
+      map.putIfAbsent(fromDim, toDim);
+    }
+    return Map.copyOf(map);
+  }
 
   private AnsiParser() {}
 
@@ -99,9 +132,15 @@ public final class AnsiParser {
   /// Parse a line of text, extracting ANSI SGR sequences into styled Text nodes
   /// with a trailing newline for either light or dark backgrounds.
   public static List<Text> parseLine(String line, boolean dark) {
+    return parseLine(line, dark, true);
+  }
+
+  /// Parse a line of text, extracting ANSI SGR sequences into styled Text nodes
+  /// for either light or dark backgrounds, optionally appending a trailing newline.
+  public static List<Text> parseLine(String line, boolean dark, boolean trailingNewline) {
     List<Text> result = new ArrayList<>();
     if (line == null || line.isEmpty()) {
-      Text empty = new Text("\n");
+      Text empty = new Text(trailingNewline ? "\n" : "");
       empty.setFont(getFont(false, false));
       applyColor(empty, Slot.DEFAULT, null, false, dark);
       result.add(empty);
@@ -254,11 +293,11 @@ public final class AnsiParser {
     }
 
     if (result.isEmpty()) {
-      Text nl = new Text("\n");
+      Text nl = new Text(trailingNewline ? "\n" : "");
       nl.setFont(getFont(false, false));
       applyColor(nl, Slot.DEFAULT, null, false, dark);
       result.add(nl);
-    } else {
+    } else if (trailingNewline) {
       Text last = result.get(result.size() - 1);
       last.setText(last.getText() + "\n");
     }
@@ -269,9 +308,13 @@ public final class AnsiParser {
   /// Re-tint already rendered log nodes in a [TextFlow] after switching between light and dark themes.
   public static void recolor(TextFlow flow, boolean dark) {
     if (flow == null) return;
+    Map<Color, Color> map = dark ? LIGHT_TO_DARK : DARK_TO_LIGHT;
     for (Node node : flow.getChildren()) {
-      if (node instanceof Text text && text.getProperties().get(STYLE_KEY) instanceof StyleTag tag) {
-        applyColor(text, tag.slot(), null, tag.dim(), dark);
+      if (node instanceof Text text && text.getFill() instanceof Color fill) {
+        Color mapped = map.get(fill);
+        if (mapped != null) {
+          text.setFill(mapped);
+        }
       }
     }
   }
@@ -303,23 +346,16 @@ public final class AnsiParser {
 
   private static void applyColor(Text text, Slot fgSlot, Color customColor, boolean dim, boolean dark) {
     if (fgSlot != null) {
-      text.getProperties().put(STYLE_KEY, new StyleTag(fgSlot, dim));
-      if (dim && fgSlot == Slot.DEFAULT) {
-        text.setFill(dark ? DARK_DIM_FG : DIM_FG);
-      } else {
-        Color fill = fgSlot.color(dark);
-        text.setFill(dim ? Color.color(fill.getRed(), fill.getGreen(), fill.getBlue(), 0.65) : fill);
-      }
+      text.setFill(dim ? fgSlot.dimColor(dark) : fgSlot.color(dark));
       return;
     }
     Color fill = customColor != null ? customColor : (dark ? DARK_DEFAULT_FG : DEFAULT_FG);
-    text.setFill(dim ? Color.color(fill.getRed(), fill.getGreen(), fill.getBlue(), 0.65) : fill);
+    text.setFill(dim ? applyDim(fill) : fill);
   }
 
   private static Font getFont(boolean bold, boolean italic) {
-    FontWeight weight = bold ? FontWeight.BOLD : FontWeight.NORMAL;
-    FontPosture posture = italic ? FontPosture.ITALIC : FontPosture.REGULAR;
-    return Font.font("Monospaced", weight, posture, 12);
+    if (bold) return italic ? FONT_BOLD_ITALIC : FONT_BOLD;
+    return italic ? FONT_ITALIC : FONT_NORMAL;
   }
 
   private static Slot slotForAnsi16(int n) {

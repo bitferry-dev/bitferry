@@ -122,6 +122,10 @@ jlink {
         moduleName = 'org.bitferry.gui'
         mainClass = 'org.bitferry.gui.Main'
         jvmArgs = ["-XX:AOTCache={{BIN_DIR}}/../lib/bitferry-gui.aot",
+                   "-Xmx512m",
+                   "-XX:MaxHeapFreeRatio=30",
+                   "-XX:MinHeapFreeRatio=10",
+                   "-XX:G1PeriodicGCInterval=60000",
                    "--enable-native-access=" + guiNativeAccess,
                    "-Djna.boot.library.path={{BIN_DIR}}/../lib"] + bundledToolProps
         unixScriptTemplate = file('src/packaging/unixStartScript.txt')

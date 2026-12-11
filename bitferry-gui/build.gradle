@@ -46,7 +46,13 @@ application {
     // working on future JDKs with integrity by default. Mirrors guiNativeAccess in
     // :bitferry-app (the AOT cache records the set and invalidates on drift, so the
     // two sides must never diverge).
-    applicationDefaultJvmArgs = ['--enable-native-access=javafx.graphics,com.sun.jna']
+    applicationDefaultJvmArgs = [
+        '--enable-native-access=javafx.graphics,com.sun.jna',
+        '-Xmx512m',
+        '-XX:MaxHeapFreeRatio=30',
+        '-XX:MinHeapFreeRatio=10',
+        '-XX:G1PeriodicGCInterval=60000',
+    ]
 }
 
 // No plain distribution archives: the real deliverables (jlink tree, jpackage app-image,

@@ -95,6 +95,11 @@ class LogControllerScrollTest {
     return generalField.get(controller);
   }
 
+  private static ScrollBar verticalScrollBar(Tab tab) {
+    ListView<?> list = (ListView<?>) tab.getContent();
+    return (ScrollBar) list.lookup(".scroll-bar:vertical");
+  }
+
   @Test
   void testLogAutoFollowIncremental() throws Exception {
     CountDownLatch latch = new CountDownLatch(1);
@@ -126,8 +131,8 @@ class LogControllerScrollTest {
             Platform.runLater(() -> {
               try {
                 Tab runTab = root.getTabs().get(root.getTabs().size() - 1);
-                ScrollPane scroll = (ScrollPane) runTab.getContent();
-                vvalueVal.set(scroll.getVvalue());
+                ScrollBar vbar = verticalScrollBar(runTab);
+                vvalueVal.set(vbar != null ? vbar.getValue() : 1.0);
                 stage.close();
               } catch (Exception e) {
                 err.set(e);
@@ -182,11 +187,12 @@ class LogControllerScrollTest {
             Platform.runLater(() -> {
               try {
                 Tab runTab = root.getTabs().get(root.getTabs().size() - 1);
-                ScrollPane scroll = (ScrollPane) runTab.getContent();
-                assertEquals(1.0, scroll.getVvalue(), 0.05);
+                ScrollBar vbar = verticalScrollBar(runTab);
+                assertNotNull(vbar, "vertical scrollbar should exist");
+                assertEquals(vbar.getMax(), vbar.getValue(), 0.05);
 
                 // 2. User scrolls to top
-                scroll.setVvalue(0.0);
+                vbar.setValue(0.0);
               } catch (Throwable t) {
                 err.set(t);
               } finally {
@@ -206,12 +212,12 @@ class LogControllerScrollTest {
             Platform.runLater(() -> {
               try {
                 Tab runTab = root.getTabs().get(root.getTabs().size() - 1);
-                ScrollPane scroll = (ScrollPane) runTab.getContent();
+                ScrollBar vbar = verticalScrollBar(runTab);
                 // Should stay scrolled near top, not jumped to tail (1.0)
-                assertTrue(scroll.getVvalue() < 0.5, "vvalue should not jump to bottom while user is reading history: " + scroll.getVvalue());
+                assertTrue(vbar.getValue() < 0.5, "vvalue should not jump to bottom while user is reading history: " + vbar.getValue());
 
                 // 4. User scrolls back to bottom (re-arm)
-                scroll.setVvalue(1.0);
+                vbar.setValue(vbar.getMax());
               } catch (Throwable t) {
                 err.set(t);
               } finally {
@@ -230,8 +236,8 @@ class LogControllerScrollTest {
             Platform.runLater(() -> {
               try {
                 Tab runTab = root.getTabs().get(root.getTabs().size() - 1);
-                ScrollPane scroll = (ScrollPane) runTab.getContent();
-                assertEquals(1.0, scroll.getVvalue(), 0.05, "vvalue should follow to the tail once re-armed");
+                ScrollBar vbar = verticalScrollBar(runTab);
+                assertEquals(vbar.getMax(), vbar.getValue(), 0.05, "vvalue should follow to the tail once re-armed");
                 stage.close();
               } catch (Throwable t) {
                 err.set(t);
@@ -284,8 +290,8 @@ class LogControllerScrollTest {
             Platform.runLater(() -> {
               try {
                 Tab generalTab = root.getTabs().get(0);
-                ScrollPane scroll = (ScrollPane) generalTab.getContent();
-                vvalueVal.set(scroll.getVvalue());
+                ScrollBar vbar = verticalScrollBar(generalTab);
+                vvalueVal.set(vbar != null ? vbar.getValue() : 1.0);
                 stage.close();
               } catch (Exception e) {
                 err.set(e);

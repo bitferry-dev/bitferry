@@ -554,6 +554,7 @@ public final class TasksController {
     private final HBox box = new HBox();
     private final Label tagLabel = new Label();
     private final Label pathLabel = new Label();
+    private final Tooltip tooltip = new Tooltip();
     private boolean isStale;
 
     // The endpoint look shared with the chain picker's endpoint column (the
@@ -625,6 +626,15 @@ public final class TasksController {
       updateColors(onSelectionBar(this));
     }
 
+    private void updateTooltip(String text) {
+      if (text == null || text.isEmpty()) {
+        setTooltip(null);
+      } else {
+        tooltip.setText(text);
+        if (getTooltip() != tooltip) setTooltip(tooltip);
+      }
+    }
+
     private void render(Endpoint endpoint, String fallback) {
       if (endpoint instanceof LocalEndpoint l) {
         isStale = false;
@@ -633,7 +643,7 @@ public final class TasksController {
         tagLabel.setManaged(false);
         String path = l.root().toString();
         pathLabel.setText(path);
-        setTooltip(new Tooltip(path));
+        updateTooltip(path);
       } else if (endpoint instanceof VolumeEndpoint ve) {
         tagLabel.setText(":" + ve.vtag() + ": ");
         tagLabel.setVisible(true);
@@ -647,12 +657,12 @@ public final class TasksController {
             fullPath = ve.describe();
           }
           pathLabel.setText(fullPath);
-          setTooltip(new Tooltip(":" + ve.vtag() + ": " + fullPath));
+          updateTooltip(":" + ve.vtag() + ": " + fullPath);
         } else {
           isStale = true;
           String sub = ve.path().equals(".") ? "" : ve.path();
           pathLabel.setText(sub);
-          setTooltip(new Tooltip(ve.describe() + " (volume missing)"));
+          updateTooltip(ve.describe() + " (volume missing)");
         }
       } else {
         isStale = false;
@@ -660,7 +670,7 @@ public final class TasksController {
         tagLabel.setVisible(false);
         tagLabel.setManaged(false);
         pathLabel.setText(fallback != null ? fallback : "");
-        setTooltip(fallback != null && !fallback.isEmpty() ? new Tooltip(fallback) : null);
+        updateTooltip(fallback);
       }
     }
 

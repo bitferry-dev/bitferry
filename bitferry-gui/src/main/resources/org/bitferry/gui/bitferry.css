@@ -8,14 +8,15 @@
   -fx-padding: 12px;
 }
 
-.log-scroll,
-.log-scroll > .viewport {
-  -fx-background-color: -color-bg-default;
-}
-
-.log-flow {
+.log-list {
   -fx-background-color: -color-bg-default;
   -fx-padding: 4px;
+}
+
+.log-list .list-cell {
+  -fx-background-color: transparent;
+  -fx-cell-size: 0;
+  -fx-padding: 0 4px 0 4px;
 }
 
 .button.warning.button-outlined {

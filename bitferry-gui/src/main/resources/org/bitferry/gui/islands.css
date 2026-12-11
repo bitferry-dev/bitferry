@@ -1,0 +1,65 @@
+/* Fallback theme tokens and utility classes when IslandsFX is active. */
+
+.root {
+  -color-fg-default: -text-default;
+  -color-fg-muted: -text-muted;
+  -color-fg-emphasis: -text-over-accent;
+  -color-bg-default: -island-bg;
+  -color-bg-subtle: -island-bg;
+  -color-border-default: -island-border;
+  -color-cell-fg: -text-default;
+  -color-accent-fg: -accent;
+  -color-success-fg: -text-success;
+  -color-danger-fg: -text-error;
+  -color-warning-fg: -text-warning;
+  -color-warning-emphasis: -text-warning;
+}
+
+.text-muted {
+  -fx-text-fill: -text-muted;
+}
+
+.text-small {
+  -fx-font-size: 11px;
+}
+
+.label.success {
+  -fx-text-fill: -text-success;
+}
+
+.label.danger {
+  -fx-text-fill: -text-error;
+}
+
+.button {
+  -fx-border-color: -control-border;
+  -fx-border-radius: 4px;
+  -fx-background-color: -island-bg;
+  -fx-text-fill: -text-default;
+}
+
+.button:hover {
+  -fx-background-color: -toolbar-hovered;
+}
+
+.button:pressed {
+  -fx-background-color: -toolbar-pressed;
+}
+
+.button.success {
+  -fx-background-color: -text-success;
+  -fx-border-color: -text-success;
+  -fx-text-fill: -text-over-accent;
+}
+
+.button.warning.button-outlined {
+  -fx-background-color: -island-bg;
+  -fx-border-color: -text-warning;
+  -fx-text-fill: -text-warning;
+}
+
+.button.danger.button-outlined {
+  -fx-background-color: -island-bg;
+  -fx-border-color: -text-error;
+  -fx-text-fill: -text-error;
+}
