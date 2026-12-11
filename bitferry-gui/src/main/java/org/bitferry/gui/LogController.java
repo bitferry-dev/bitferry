@@ -123,6 +123,7 @@ public final class LogController {
 
       this.list = createdList;
       this.tab = new Tab(LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")) + " — " + title, createdList);
+      this.tab.getProperties().put(Stream.class, this);
       this.tab.setOnClosed(e -> dispose());
       tabs.getTabs().add(this.tab);
       evictOldestRunTabs();
@@ -138,6 +139,9 @@ public final class LogController {
       if (list != null) {
         list.setItems(FXCollections.emptyObservableList());
       }
+      if (tab != null) {
+        tab.getProperties().remove(Stream.class);
+      }
       vbar = null;
       tab = null;
       list = null;
@@ -151,13 +155,15 @@ public final class LogController {
       while (all.size() > MAX_RUN_TABS + 1) {
         Tab oldest = all.stream().filter(Tab::isClosable).findFirst().orElse(null);
         if (oldest == null) return;
-        clearTabContent(oldest);
+        disposeTab(oldest);
         all.remove(oldest);
       }
     }
 
-    private static void clearTabContent(Tab target) {
-      if (target.getContent() instanceof ListView<?> lv) {
+    private static void disposeTab(Tab target) {
+      if (target.getProperties().remove(Stream.class) instanceof Stream stream) {
+        stream.dispose();
+      } else if (target.getContent() instanceof ListView<?> lv) {
         lv.getItems().clear();
       }
     }
@@ -178,7 +184,7 @@ public final class LogController {
         List<Tab> toRemove = tabs.getTabs().stream()
           .filter(t -> t.isClosable() && t != tab)
           .toList();
-        toRemove.forEach(Stream::clearTabContent);
+        toRemove.forEach(Stream::disposeTab);
         tabs.getTabs().removeAll(toRemove);
       });
       menu.getItems().addAll(copyAll, clear, closeOthers);

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Bitferry - white badge">
+  <defs>
+    <linearGradient id="grad-a" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#67E8F9"/>
+      <stop offset="52%" stop-color="#0891B2"/>
+      <stop offset="100%" stop-color="#155E75"/>
+    </linearGradient>
+    <linearGradient id="grad-b" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#94A8BE"/>
+      <stop offset="52%" stop-color="#4E657E"/>
+      <stop offset="100%" stop-color="#2F4156"/>
+    </linearGradient>
+
+    <filter id="badge-shadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000000" flood-opacity="0.28"/>
+    </filter>
+    <filter id="soft-shadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="2.5" stdDeviation="2" flood-color="#000000" flood-opacity="0.20"/>
+    </filter>
+  </defs>
+
+  <!-- Enclosing inclined rounded square with white background -->
+  <rect x="38" y="38" width="180" height="180" rx="28" ry="28"
+        transform="rotate(45 128 128)"
+        fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"
+        filter="url(#badge-shadow)"/>
+
+  <!-- Existing Split Diamond emblem scaled inside the badge -->
+  <g transform="translate(128 128) scale(0.74) translate(-128 -128)" filter="url(#soft-shadow)">
+    <!-- Upper-right diamond wing -->
+    <path d="M 128 24 L 232 128 L 180 128 L 180 100 L 52 100 Z"
+          fill="url(#grad-a)" stroke="url(#grad-a)" stroke-width="6" stroke-linejoin="round"/>
+    <!-- Lower-left diamond wing -->
+    <path d="M 128 232 L 24 128 L 76 128 L 76 156 L 204 156 Z"
+          fill="url(#grad-b)" stroke="url(#grad-b)" stroke-width="6" stroke-linejoin="round"/>
+    <!-- Centered squarish data dots -->
+    <rect x="96" y="115" width="26" height="26" rx="6" fill="url(#grad-a)"/>
+    <rect x="134" y="115" width="26" height="26" rx="6" fill="url(#grad-b)"/>
+  </g>
+</svg>
