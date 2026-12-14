@@ -13,6 +13,11 @@
 
 - Update bundled Rclone to 1.76.1
 
+### Wallets
+
+- USDT (TRC-20): TLnrtUE9WaJYiWwKvGw1txe5mfBAaPmMJv
+- USDT (TON): UQALTn3SqhobZ_6J4xsQVQUcQ5-vdA31rJsqfOxXCJO4wtXB
+
 
 # 0.2.0
 
