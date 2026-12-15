@@ -260,19 +260,21 @@ class RcloneEncryptionTest {
     String plainPath = Bitferry.canonicalize(plainDir).toString();
     List<String> encOffOpts = List.of("--crypt-filename-encryption", "off");
 
-    // 1. Wrong password is refused even with filename encryption off
+    // 1. Wrong password is refused even with filename encryption off (the names list
+    // fine, the content probe reports the authentication failure)
     Replicate wrongPass = new Replicate(manager, src, enc, null, List.of(), List.of());
     wrongPass.encrypt("secretB", null, encOffOpts);
     BitferryError err = assertThrows(BitferryError.class, () -> manager.commit(wrongPass));
-    assertTrue(err.getMessage().contains("the existing encrypted content in '" + encPath + "' is not compatible with the provided encryption options (wrong password or filename encryption mode)"));
+    assertTrue(err.getMessage().contains("the existing encrypted content in '" + encPath + "' is not compatible with the provided encryption options (wrong password or filename encryption mode)"), err.getMessage());
     assertFalse(manager.tasks().containsKey(wrongPass.tag()));
 
-    // 2. Unencrypted plaintext destination is refused
+    // 2. Unencrypted plaintext destination is refused, and reported as not encrypted
+    // (rather than as a wrong password)
     Endpoint plainEndpoint = Endpoints.parse(manager, "local:" + plainDir);
     Replicate plainTarget = new Replicate(manager, src, plainEndpoint, null, List.of(), List.of());
     plainTarget.encrypt("secretA", null, encOffOpts);
     err = assertThrows(BitferryError.class, () -> manager.commit(plainTarget));
-    assertTrue(err.getMessage().contains("the existing encrypted content in '" + plainPath + "' is not compatible with the provided encryption options (wrong password or filename encryption mode)"));
+    assertTrue(err.getMessage().contains("the existing content in '" + plainPath + "' is not compatible with the provided encryption options (the files there are not rclone-encrypted, or were encrypted with another password or filename encryption mode)"));
     assertFalse(manager.tasks().containsKey(plainTarget.tag()));
 
     // 3. Correct password succeeds and persists

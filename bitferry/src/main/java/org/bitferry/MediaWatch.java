@@ -263,7 +263,7 @@ public final class MediaWatch {
       // The consumer failure must not kill the watcher thread - and must not consume
       // the change either: it stays outstanding and re-fires on the next tick
       System.getLogger(MediaWatch.class.getName())
-        .log(java.lang.System.Logger.Level.WARNING, "media change consumer failed: " + e);
+        .log(java.lang.System.Logger.Level.WARNING, "Media change consumer failed: " + e);
       return;
     }
     lastReported = sig;

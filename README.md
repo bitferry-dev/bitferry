@@ -132,7 +132,7 @@ bitferry create task replicate /data /mnt/usb-drive/backup
 
 > On Windows, e.g. `bitferry create task replicate D:\data E:\backup`.
 
-The task family offers the copy, update, replicate (one way synchronization) and equalize (two way synchronization) operations on top of Rclone along with the incremental backup and restore ones on top of Restic. Passing the `-e`/`--encrypt` flag encrypts the destination with the password prompted interactively.
+The task family offers the copy, update, replicate (one way synchronization) and equalize (two way synchronization) operations on top of Rclone along with the incremental backup and restore ones on top of Restic. The `-e` switch encrypts the destination with the `@default` profile and the password prompted interactively; `-d` is its counterpart that decrypts an already-encrypted source. `--encrypt` and `--decrypt` do the same with an explicit profile (`@default`, `@extended`) or raw Rclone crypt options, which makes each of them mutually exclusive with its shorthand.
 
 The quick reference of the task operations (the short aliases in parentheses):
 

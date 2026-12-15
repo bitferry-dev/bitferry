@@ -120,7 +120,7 @@ public class CreateRestoreCommand implements Callable<Integer>, HasCommonOptions
     } else if (scope != null) {
       spec.commandLine().getOut().println("Snapshot scope: backup task " + scope);
     } else {
-      spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint no backup task bound to the repository found; the restore will select the newest bitferry-tagged snapshot repo-wide (--backup-task pins it)|@"));
+      spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint No backup task is bound to the repository: the newest Bitferry-tagged snapshot of the whole repository is restored (--backup-task pins the scope)|@"));
     }
     boolean toKeyring = CliUtils.resolveKeyring(vault, bitferryVault, keyring, borrowed != null && borrowed.keyring());
     Restore task = new Restore(m, repo, dst, password, execute, check, inc, exc, toKeyring, scope, snapshot);
@@ -136,7 +136,7 @@ public class CreateRestoreCommand implements Callable<Integer>, HasCommonOptions
     // the backend-side actions: surface it - the silent exit would read as a success
     // (mirroring the backup creation's advisory)
     if (m.simulate()) {
-      spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint the task creation simulated (nothing was written); re-run without --dry-run to create the task for real|@"));
+      spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint Task creation simulated (nothing was written); re-run without --dry-run to create the task for real|@"));
     }
     return incomplete ? 1 : 0;
   }

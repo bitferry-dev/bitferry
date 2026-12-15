@@ -169,6 +169,15 @@ public final class Volume {
       return "The directory " + root + " cannot be created: " + e.getMessage();
     }
     Path probe = root.resolve(Bitferry.STORAGE_PROBE);
+    // A probe left over by an interrupted earlier creation would fail the fresh
+    // creation with FileAlreadyExistsException (misreported as the unwritable
+    // directory below): drop the stale residue first, best effort - the failure
+    // of this cleanup is ignored and retried by the finally block's deletion
+    try {
+      Files.deleteIfExists(probe);
+    } catch (IOException ignored) {
+      // The fresh creation below reports the real state of the location
+    }
     try {
       Files.createFile(probe);
     } catch (AccessDeniedException e) {
@@ -224,7 +233,7 @@ public final class Volume {
     } catch (BitferryError e) {
       throw e;
     } catch (RuntimeException e) {
-      throw BitferryError.resolve(e, "Bitferry volume reading failure from " + storage);
+      throw BitferryError.resolve(e, "Bitferry volume reading failure from " + storage + ": " + e.getMessage());
     }
   }
 
@@ -415,12 +424,14 @@ public final class Volume {
     Path storage = root.resolve(Bitferry.STORAGE);
     var ts = tasks();
     List<String> problems = new ArrayList<>();
+    Set<Task> failed = new LinkedHashSet<>();
     for (Task task : ts.values()) {
       try {
         task.commit();
       } catch (BitferryError e) {
         LOG.log(Level.ERROR, () -> "Commit failure(s) for task " + task.tag() + ": " + e.getMessage());
         problems.add(e.getMessage());
+        failed.add(task);
       }
     }
     // The commit machine and the storage dump serialization ride the state lock:
@@ -473,7 +484,7 @@ public final class Volume {
                 LOG.log(Level.INFO, () -> "Bitferry volume " + tag + " written to " + storage);
               }
             } catch (IOException e) {
-              throw new BitferryError("Bitferry volume " + tag + " storage saving failure", e);
+              throw new BitferryError("Bitferry volume " + tag + " storage saving failure: " + e.getMessage(), e);
             }
           } else {
             LOG.log(Level.DEBUG, () -> "Bitferry volume " + tag + " is up-to-date and no forced save requested; skipped");
@@ -502,7 +513,7 @@ public final class Volume {
               Files.deleteIfExists(storage);
               Files.deleteIfExists(root.resolve(Bitferry.STORAGE_IMAGE));
             } catch (IOException e) {
-              throw new BitferryError("Bitferry volume " + tag + " storage removal failure", e);
+              throw new BitferryError("Bitferry volume " + tag + " storage removal failure: " + e.getMessage(), e);
             }
             LOG.log(Level.INFO, () -> "Bitferry volume " + tag + " storage " + storage + " deleted");
           }
@@ -524,9 +535,15 @@ public final class Volume {
         modified = false;
       }
     }
-    // The storage dump is the commit boundary for the staged credentials. Failed
-    // task commits have already rolled themselves back and carry no attempted write.
-    for (Task task : ts.values()) task.credentialsCommitted();
+    // The storage dump is the commit boundary for the staged credentials. The failed
+    // task commits roll their credential publication back here (the LIVE branch of
+    // [Task#commit] leaves the attempted write pending, so clearing the marker pair
+    // would lose the retry of the failed keyring publication), the successful ones
+    // clear it.
+    for (Task task : ts.values()) {
+      if (failed.contains(task)) task.rollbackCredentials();
+      else task.credentialsCommitted();
+    }
     if (!problems.isEmpty()) throw new BitferryError("Task commit failure(s) in volume " + tag + ": " + String.join("; ", problems));
   }
 

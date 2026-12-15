@@ -135,10 +135,10 @@ class AnsiFormatTest {
 
   @Test
   void tasksSummaryFormatting() throws IOException {
-    assertEquals("0 task(s)", AnsiFormat.tasksSummary(null));
+    assertEquals("0 tasks", AnsiFormat.tasksSummary(null));
 
     Manager manager = new Manager();
-    assertEquals("0 task(s)", AnsiFormat.tasksSummary(manager));
+    assertEquals("0 tasks", AnsiFormat.tasksSummary(manager));
 
     Volume vol1 = Volume.create(manager, dir.resolve("v1"));
     Volume vol2 = Volume.create(manager, dir.resolve("v2"));
@@ -150,7 +150,7 @@ class AnsiFormatTest {
       null, List.of(), List.of()));
 
     String summary1 = AnsiFormat.tasksSummary(manager);
-    assertEquals("1 task(s) (\u001B[32m1 intact\u001B[0m)", summary1);
+    assertEquals("1 task (\u001B[32m1 intact\u001B[0m)", summary1);
 
     // Add a stale task (referring to non-existent volume)
     Manager freshManager = new Manager();
@@ -163,7 +163,15 @@ class AnsiFormatTest {
     freshManager.registerTask(staleTask);
 
     String summaryStale = AnsiFormat.tasksSummary(freshManager);
-    assertEquals("1 task(s) (0 intact, \u001B[1;31m1 stale\u001B[0m)", summaryStale);
+    assertEquals("1 task (0 intact, \u001B[1;31m1 stale\u001B[0m)", summaryStale);
+  }
+
+  @Test
+  void countMatchesTheNounToTheNumber() {
+    assertEquals("0 tasks", AnsiFormat.count(0, "task"));
+    assertEquals("1 task", AnsiFormat.count(1, "task"));
+    assertEquals("2 tasks", AnsiFormat.count(2, "task"));
+    assertEquals("1 volume", AnsiFormat.count(1, "volume"));
   }
 
   @Test

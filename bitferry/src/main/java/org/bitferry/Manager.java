@@ -127,7 +127,7 @@ public class Manager {
         LOG.log(Level.DEBUG, () -> "Path " + canonical + " can not be resolved against volume " + v.tag());
       }
     }
-    throw new BitferryError("Failed to resolve path " + canonical + " against any registered Bitferry volumes in " + this);
+    throw new BitferryError("Failed to resolve path " + canonical + " against any registered Bitferry volumes");
   }
 
   /// Register the volume upon its creation or restoration keeping the copy with the newest
@@ -315,8 +315,8 @@ public class Manager {
         .map(Map.Entry::getValue)
         .toList();
       if (perTag != null) {
-        if (es.isEmpty()) throw new BitferryError("no entries matching specified tag part <" + t + ">");
-        if (es.size() > perTag) throw new BitferryError("too many entries matching specified tag part <" + t + ">");
+        if (es.isEmpty()) throw new BitferryError("No entries matching specified tag part <" + t + ">");
+        if (es.size() > perTag) throw new BitferryError("Too many entries matching specified tag part <" + t + ">");
       }
       xs.addAll(es);
     }

@@ -87,17 +87,17 @@ final class RcloneExecutor {
       exitCode = commandExecutor.execute(cmd, null, rclone.encryption().processEnvironment(), outputLines::add);
     } catch (IOException | InterruptedException e) {
       if (e instanceof InterruptedException) Thread.currentThread().interrupt();
-      throw new BitferryError(refusalMessage(encryptedSide), e);
+      throw new BitferryError(backendFailureMessage(encryptedSide, e), e);
     }
 
-    if (exitCode != 0 || outputLines.stream().anyMatch(RcloneExecutor::isDecryptionError)) {
-      throw new BitferryError(refusalMessage(encryptedSide) + probeDetail(outputLines, exitCode));
-    }
+    refuseUnusable(encryptedSide, outputLines, exitCode);
 
     Set<String> cryptPaths = extractCryptPaths(outputLines);
     boolean filenameEncEnabled = isFilenameEncryptionEnabled(rclone.encryption().options());
+    // Nothing the crypt remote recognizes, or (with the filename encryption on) exactly
+    // the raw names: the folder holds no content rclone-encrypted with these options
     if (cryptPaths.isEmpty() || (filenameEncEnabled && cryptPaths.equals(rawPaths))) {
-      throw new BitferryError(refusalMessage(encryptedSide) + probeDetail(outputLines, exitCode));
+      throw new BitferryError(plainContentMessage(encryptedSide) + probeDetail(outputLines, exitCode));
     }
 
     // Secondary probe: decrypt actual file content of a single file to verify password
@@ -145,18 +145,28 @@ final class RcloneExecutor {
       catExit = commandExecutor.execute(catCmd, null, rclone.encryption().processEnvironment(), catLines::add);
     } catch (IOException | InterruptedException e) {
       if (e instanceof InterruptedException) Thread.currentThread().interrupt();
-      throw new BitferryError(refusalMessage(encryptedSide), e);
+      throw new BitferryError(backendFailureMessage(encryptedSide, e), e);
     }
 
-    if (catExit != 0 || catLines.stream().anyMatch(RcloneExecutor::isDecryptionError)) {
-      throw new BitferryError(refusalMessage(encryptedSide) + probeDetail(catLines, catExit));
+    refuseUnusable(encryptedSide, catLines, catExit);
+  }
+
+  /// Raise the refusal the backend output calls for: the content encrypted with other
+  /// settings, the content that is not rclone-encrypted with these, or - when the
+  /// output names neither - the failure of the check itself.
+  private static void refuseUnusable(String encryptedSide, List<String> outputLines, int exitCode) {
+    if (outputLines.stream().anyMatch(RcloneExecutor::isOtherSettingsError)) {
+      throw new BitferryError(refusalMessage(encryptedSide) + probeDetail(outputLines, exitCode));
+    }
+    if (exitCode != 0) {
+      boolean notEncrypted = outputLines.stream().anyMatch(RcloneExecutor::isNotEncryptedError);
+      throw new BitferryError((notEncrypted ? plainContentMessage(encryptedSide) : uncheckedMessage(encryptedSide, exitCode))
+        + probeDetail(outputLines, exitCode));
     }
   }
 
   /// The probe failure detail: the captured backend output tail appended to the error
-  /// message. Any probe failure (a vanished directory, a backend crash) surfaces as the
-  /// wrong-password refusal, so the actual backend report must stay visible for the
-  /// misdiagnosis not to be dead-ended.
+  /// message, so the actual backend report stays visible beside the diagnosis.
   private static String probeDetail(List<String> outputLines, int exitCode) {
     List<String> tail = outputLines.size() > 5
       ? outputLines.subList(outputLines.size() - 5, outputLines.size())
@@ -168,8 +178,31 @@ final class RcloneExecutor {
     return detail.append(']').toString();
   }
 
+  /// The folder names the location in every message: with two ends to a task, the
+  /// refusal that does not say where leaves the user guessing.
+  ///
+  /// The content there is rclone-encrypted, but with another password or filename
+  /// encryption mode.
   private static String refusalMessage(String encryptedSide) {
-    return "the existing encrypted content is not compatible with the provided encryption options (wrong password or filename encryption mode)";
+    return "the existing encrypted content in '" + encryptedSide + "' is not compatible with the provided encryption options (wrong password or filename encryption mode)";
+  }
+
+  /// Nothing rclone-encrypted was found with the provided options: plain files, or
+  /// files encrypted with settings these options cannot read.
+  private static String plainContentMessage(String encryptedSide) {
+    return "the existing content in '" + encryptedSide + "' is not compatible with the provided encryption options (the files there are not rclone-encrypted, or were encrypted with another password or filename encryption mode)";
+  }
+
+  /// The probe failed without telling which: the exit code is all there is to report.
+  private static String uncheckedMessage(String encryptedSide, int exitCode) {
+    return "the existing content in '" + encryptedSide + "' could not be checked against the encryption options (rclone exited with code " + exitCode + ")";
+  }
+
+  /// The backend could not be run at all (not installed, could not start, interrupted):
+  /// a different failure than a wrong password, and reported as one.
+  private static String backendFailureMessage(String encryptedSide, Exception e) {
+    return "the existing content in '" + encryptedSide + "' could not be checked against the encryption options (rclone could not be run: "
+      + (e instanceof InterruptedException ? "interrupted" : e.getMessage()) + ")";
   }
 
   private static boolean isStoragePath(Path rel) {
@@ -182,20 +215,32 @@ final class RcloneExecutor {
     return false;
   }
 
-  private static boolean isDecryptionError(String line) {
+  /// Whether the backend line reports content that is rclone-encrypted, but not with
+  /// the provided settings: the padding and authentication failures (another
+  /// password) and the names rclone cannot decode (another filename encryption
+  /// encoding or mode) alike.
+  private static boolean isOtherSettingsError(String line) {
     if (line.contains(Bitferry.STORAGE)) {
       return false;
     }
     String l = line.toLowerCase(Locale.ROOT);
-    return l.contains("undecryptable")
-        || l.contains("failed to decrypt")
+    return l.contains("failed to decrypt")
+        || l.contains("failed to authenticate")
         || l.contains("bad pkcs")
-        || l.contains("not an encrypted file")
-        || l.contains("bad magic")
-        || l.contains("illegal base32")
-        || l.contains("illegal base32768")
         || l.contains("bad password")
-        || l.contains("failed to authenticate");
+        || l.contains("illegal base32");
+  }
+
+  /// Whether the backend line reports content that is not in the rclone crypt format
+  /// under the provided options (a plain file; with the filename encryption off, also
+  /// a file encrypted under another mode).
+  private static boolean isNotEncryptedError(String line) {
+    if (line.contains(Bitferry.STORAGE)) {
+      return false;
+    }
+    String l = line.toLowerCase(Locale.ROOT);
+    return l.contains("not an encrypted file")
+        || l.contains("bad magic");
   }
 
   private static boolean isFilenameEncryptionEnabled(List<String> options) {

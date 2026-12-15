@@ -194,13 +194,33 @@ public class Restore extends Restic implements IncludeFilters {
         }
         return tag;
       }
-      boolean inRepo = false;
+      // repositorySnapshots() performs no query without the repository or its
+      // password: the scope cannot be checked against the repository then, and
+      // saying so beats blaming the scope alone
+      if (repository == null || password == null || password.isEmpty()) {
+        throw new BitferryError("Snapshot scope " + tag + " does not name a live backup task, and the repository could not be checked for it ("
+          + (repository == null ? "the repository endpoint is not set)" : "the repository password is not set)"));
+      }
+      // No repository at the location (its volume may not be attached): the query
+      // would return nothing without failing
+      if (!ResticExecutor.hasRepository(repository.processOpts())) {
+        throw new BitferryError("Snapshot scope " + tag + " does not name a live backup task, and no Restic repository was found at "
+          + repository.processOpts() + " (the volume holding it may not be attached)");
+      }
+      boolean inRepo;
       try {
+        // A failing query (a wrong password, an unreachable repository, a missing
+        // restic) carries its own diagnosis: it must get through instead of the
+        // scope being reported as invalid
         inRepo = repositorySnapshots(manager, repository, password).stream()
           .anyMatch(s -> s.tags().contains(tag) || tag.equals(s.shortId()) || tag.equals(s.id()));
-      } catch (Exception ignored) {}
+      } catch (BitferryError e) {
+        throw e;
+      } catch (RuntimeException e) {
+        throw new BitferryError("Snapshot scope " + tag + " could not be checked against the repository: " + e.getMessage(), e);
+      }
       if (!inRepo) {
-        throw new BitferryError("Snapshot scope " + tag + " does not name a live backup task");
+        throw new BitferryError("Snapshot scope " + tag + " does not name a live backup task, and the repository holds no snapshot with that tag");
       }
       return tag;
     }

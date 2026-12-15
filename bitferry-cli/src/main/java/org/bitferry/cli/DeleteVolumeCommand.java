@@ -41,11 +41,13 @@ public class DeleteVolumeCommand implements Callable<Integer>, HasCommonOptions 
     if (!m.force && !m.simulate) {
       throw new BitferryError("Volume deletion requires --force (it removes the volume storage and tombstones every task referring to it); preview the selection with --dry-run");
     }
-    var selected = m.selectVolumes(tags);
-    if (selected.isEmpty()) {
+    // A tag part matching nothing leaves nothing to delete: reported, not failed (the
+    // selection itself refuses such a part)
+    if (tags.stream().anyMatch(part -> m.liveVolumes().keySet().stream().noneMatch(tag -> Tags.matches(part, tag)))) {
       spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint No volume(s) match " + String.join(" ", tags) + "|@"));
       return incomplete ? 1 : 0;
     }
+    var selected = m.selectVolumes(tags);
     for (Volume v : selected) {
       // The selection echo doubles as the promised --dry-run preview (the deletion
       // itself simulates through the commit below)
@@ -54,7 +56,7 @@ public class DeleteVolumeCommand implements Callable<Integer>, HasCommonOptions 
     }
     m.commit();
     if (m.simulate()) {
-      spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint The deletion simulated (nothing was written); re-run without --dry-run to delete for real|@"));
+      spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint Deletion simulated (nothing was written); re-run without --dry-run to delete for real|@"));
     }
     return incomplete ? 1 : 0;
   }

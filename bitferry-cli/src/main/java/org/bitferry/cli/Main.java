@@ -87,10 +87,21 @@ public final class Main {
       PrintWriter err = ex.getCommandLine() != null ? ex.getCommandLine().getErr() : new PrintWriter(System.err, true);
       CommandLine.UnmatchedArgumentException.printSuggestions(ex, err);
       err.println(Ansi.AUTO.string("@|bold,red Error:|@ " + ex.getMessage()));
-      err.println("Try 'bitferry --help' for usage.");
+      // The relevant help is the one of the command that failed, not the root's one
+      err.println("Try '" + (ex.getCommandLine() != null ? commandPath(ex.getCommandLine()) : "bitferry") + " --help' for usage.");
       return 2;
     });
     return cmd;
+  }
+
+  /// The fully qualified name of the command line's command (e.g. "bitferry create task
+  /// backup"); the root command line is named after the program.
+  private static String commandPath(CommandLine cmd) {
+    java.util.Deque<String> names = new java.util.ArrayDeque<>();
+    for (CommandLine c = cmd; c != null; c = c.getParent()) {
+      names.addFirst(c.getCommandName().isEmpty() ? "bitferry" : c.getCommandName());
+    }
+    return String.join(" ", names);
   }
 
   public static void main(String[] args) {

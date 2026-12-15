@@ -38,6 +38,11 @@ public final class Runner {
 
     default void runFinished(boolean outcome, int ok, int failed) {}
 
+    /// The bookkeeping of the run (e.g. a two-way sync baseline) could not be
+    /// persisted after the tasks ran. The task outcomes stand, but the run must not
+    /// be reported as a clean success.
+    default void commitFailed(String message) {}
+
     /// The run was aborted by the user: the running backend has been terminated and
     /// the remaining tasks skipped.
     default void runAborted(int ok, int partial, int failed) {
@@ -86,14 +91,14 @@ public final class Runner {
     aborted = true;
     int terminated = BackendProcesses.abort();
     logs.log(terminated > 0
-      ? "Abort requested: terminating the backend process(es)"
+      ? "Abort requested: terminating " + (terminated == 1 ? "the backend process" : terminated + " backend processes")
       : "Abort requested: stopping before the next task");
     if (terminated > 0) {
       // WINDOWS: the terminated backend cannot clean its repository lock up
-      // (TerminateProcess is immediate - no signal, no graceful exit): point at
-      // the repair action so the following 'already locked' failure is not a mystery
+      // (TerminateProcess is immediate - no signal, no graceful exit): point at the
+      // repair action so the following 'already locked' failure is not a mystery
       logs.log("\u001B[33mThe terminated backend may leave a stale repository lock - "
-        + "use 'Repair task' if a subsequent run reports the repository locked\u001B[0m");
+        + "use Repair in the Tasks tab if a subsequent run reports the repository locked\u001B[0m");
     }
   }
 
@@ -116,7 +121,7 @@ public final class Runner {
         }
         int total = tasks.size();
         Platform.runLater(() -> listener.runStarted(total));
-        String runTitle = (manager.simulate ? "simulated " : "") + (serve ? "service" : "run") + ": " + tasks.size() + " task(s)";
+        String runTitle = (manager.simulate ? "simulated " : "") + (serve ? "service" : "run") + ": " + tasks.size() + (tasks.size() == 1 ? " task" : " tasks");
         Consumer<String> output = logs.openRun(runTitle);
         if (manager.simulate) {
           output.accept("\u001B[33mSimulation mode; no on-disk changes will be made\u001B[0m");
@@ -162,12 +167,15 @@ public final class Runner {
         // Persist the run bookkeeping (e.g. the equalize bisync baseline marker): only
         // the volumes whose state actually changed are rewritten. A failing commit is
         // reported without failing the run: the unmaterialized bookkeeping flips
-        // re-materialize upon the following commits.
+        // re-materialize upon the following commits - but the listener learns of it,
+        // so the status does not read as a clean success.
         if (manager.isModified()) {
           try {
             manager.commit();
           } catch (RuntimeException e) {
-            output.accept("\u001B[31mError: post-run commit failed: " + e.getMessage() + "\u001B[0m");
+            String message = Dialogs.describe(e);
+            output.accept("\u001B[31mError: post-run commit failed: " + message + "\u001B[0m");
+            Platform.runLater(() -> listener.commitFailed(message));
           }
         }
         if (aborted) {
@@ -175,11 +183,14 @@ public final class Runner {
           doneAborted(listener, ok, partial, failed);
         } else {
           output.accept("");
+          // The same terms as the status bar (ok / with warnings / failed)
+          String what = (manager.simulate ? "Simulated " : "") + (serve ? "Service pass" : "Run");
+          String counts = ok + " ok" + (partial > 0 ? ", " + partial + " with warnings" : "") + ", " + failed + " failed";
           String summary = failed > 0
-            ? String.format("\u001B[31mSome of the %d task(s) failed to %s.\u001B[0m", total, serve ? "service" : "execute")
+            ? "\u001B[31m" + what + " finished with failures: " + counts + ".\u001B[0m"
             : partial > 0
-              ? String.format("\u001B[33mSome of the %d task(s) %s with warnings (partial success).\u001B[0m", total, serve ? "serviced" : "executed")
-              : String.format("\u001B[32mAll %d task(s) %s successfully.\u001B[0m", total, serve ? "serviced" : "executed");
+              ? "\u001B[33m" + what + " finished with warnings: " + counts + ".\u001B[0m"
+              : "\u001B[32m" + what + " finished successfully: " + total + (total == 1 ? " task " : " tasks ") + (serve ? "serviced" : "executed") + ".\u001B[0m";
           // The simulation reminder rides the summary: a dry run's "executed
           // successfully" reads exactly like a real one, and the durable bookkeeping
           // (the repository state, the bisync baselines) recorded nothing

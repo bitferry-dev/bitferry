@@ -434,20 +434,20 @@ public final class ServiceDialogController {
       throw new BitferryError("Elapsed time must be positive");
     }
     String unit = durationUnit.getValue();
-    return switch (unit == null ? UNIT_DAYS : unit) {
-      case UNIT_SECONDS -> Duration.ofSeconds(amount);
-      case UNIT_MINUTES -> Duration.ofMinutes(amount);
-      case UNIT_HOURS -> Duration.ofHours(amount);
-      case UNIT_DAYS -> Duration.ofDays(amount);
-      case UNIT_WEEKS -> {
-        try {
-          yield Duration.ofDays(Math.multiplyExact(amount, 7L));
-        } catch (ArithmeticException e) {
-          throw new BitferryError("Elapsed time is too large", e);
-        }
-      }
-      default -> throw new BitferryError("Unknown duration unit: " + unit);
-    };
+    // Every factory scales the amount up to nanoseconds: a value that parses as a
+    // long may still overflow there, whichever unit is selected
+    try {
+      return switch (unit == null ? UNIT_DAYS : unit) {
+        case UNIT_SECONDS -> Duration.ofSeconds(amount);
+        case UNIT_MINUTES -> Duration.ofMinutes(amount);
+        case UNIT_HOURS -> Duration.ofHours(amount);
+        case UNIT_DAYS -> Duration.ofDays(amount);
+        case UNIT_WEEKS -> Duration.ofDays(Math.multiplyExact(amount, 7L));
+        default -> throw new BitferryError("Unknown duration unit: " + unit);
+      };
+    } catch (ArithmeticException e) {
+      throw new BitferryError("Elapsed time is too large", e);
+    }
   }
 
   private int parseCount() {

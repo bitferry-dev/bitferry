@@ -113,7 +113,7 @@ public abstract class Task {
   /// the equal-timestamp ties) must observe it. The deferral also keeps the tasks failing
   /// their creator validation (e.g. the unsupported backend) unregistered.
   protected Task(Manager manager, Endpoint source, Endpoint destination, String tag, OffsetDateTime modified, List<String> exclude) {
-    if (manager == null || source == null || destination == null || tag == null || modified == null) throw new BitferryError("invalid task descriptor");
+    if (manager == null || source == null || destination == null || tag == null || modified == null) throw new BitferryError("Invalid task descriptor");
     this.manager = manager;
     this.tag = tag;
     this.source = source;
@@ -139,7 +139,7 @@ public abstract class Task {
       task.runnable = !task.isManual();
       return task;
     } catch (RuntimeException e) {
-      throw BitferryError.resolve(e, "invalid task descriptor: " + e.getMessage());
+      throw BitferryError.resolve(e, "Invalid task descriptor: " + e.getMessage());
     }
   }
 
@@ -470,7 +470,7 @@ public abstract class Task {
         if (!oldVaultVol.tag().equals(newVaultVol.tag())) {
           creds = Vault.volume().retrieve(this);
           if (creds == null) {
-            throw new BitferryError("no stored password token for task " + tag);
+            throw new BitferryError("No stored password token for task " + tag);
           }
         }
       }

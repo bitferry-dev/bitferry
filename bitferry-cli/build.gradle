@@ -637,13 +637,21 @@ if (nativeCli) {
 
 tasks.named('test') {
     useJUnitPlatform()
-    // Serialize test JVMs across subprojects because PathsTest / CliTest / SearchRootsTest
-    // share the host-global java.util.prefs.Preferences store.
+    // The predictable suite order in the combined runs: the suites no longer share a
+    // preferences store (each test task isolates its JVM - see the root of the core
+    // module build), the ordering costs nothing
     mustRunAfter ':bitferry:test'
     // Force picocli's ANSI detection off for every CommandLine instance (the shared one
     // only disables it explicitly): markup rendered as escapes would embed inside the
     // asserted phrases in ANSI-capable terminals and break the output assertions
     jvmArgs '-Dpicocli.ansi=false'
+    // The test JVM must not see the developer's real configuration (the live volumes
+    // in particular): see the isolateTestJvm note in bitferry/build.gradle
+    def testPrefs = layout.buildDirectory.dir('test-prefs')
+    systemProperty 'java.util.prefs.userRoot', testPrefs.get().toString()
+    systemProperty 'bitferry.implicitScan', 'false'
+    environment 'BITFERRY_PATH', ''
+    doFirst { delete testPrefs.get().asFile }
 }
 
 application {

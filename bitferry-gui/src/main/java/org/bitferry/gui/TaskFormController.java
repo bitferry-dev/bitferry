@@ -24,13 +24,14 @@ import java.util.function.*;
 /// creation entries travel through [TaskDraft] - the view the guided wizard shares.
 public final class TaskFormController implements TaskDraft {
 
-  /// The endpoint specifier hint shared by the endpoint entry fields.
+  /// The endpoint specifier hint shared by the endpoint entry fields (the forms
+  /// [Endpoints] accepts; the chain picker resolves its pick into one of them).
   private static final String ENDPOINT_HINT = """
     Endpoint specifier:
-      directory        bare path, attached to the encompassing volume
-      local:directory  explicit local path (outside the volumes)
-      ::directory      resolved against the intact volume
-      :tag:directory   relative to the volume matched by (partial) tag""";
+      directory        a path inside a Bitferry volume (rejected when no volume holds it)
+      local:directory  any local path, also one outside all volumes
+      ::directory      same as the bare path
+      :tag:directory   a path relative to the volume matched by (a part of) its tag""";
 
   /// Presets for include pattern lists.
   static final Map<String, List<String>> INCLUDE_PROFILES = Map.of("@default", List.of());
@@ -50,12 +51,12 @@ public final class TaskFormController implements TaskDraft {
 
   /// Single-line descriptions displayed next to the operation type selector.
   static final Map<String, String> OPERATION_DESCRIPTIONS = Map.of(
-    Copy.OPERATION, "unconditional one-way source → destination copy (changed or missing files, no destination deletions)",
-    Update.OPERATION, "one-way source → destination update (newer or missing files, no destination deletions)",
-    Replicate.OPERATION, "one-way source → destination replication (newer or missing files, destination deletions)",
-    Equalize.OPERATION, "two-way source ↔ destination synchronization",
-    Backup.OPERATION, "incremental source → repository backup",
-    Restore.OPERATION, "latest snapshot repository → destination restore"
+    Copy.OPERATION, "One-way: new and changed files are copied to the destination; nothing is deleted there",
+    Update.OPERATION, "One-way: only the files that are new or newer at the source are copied; nothing is deleted at the destination",
+    Replicate.OPERATION, "One-way: the destination is made an exact copy of the source (the files missing from the source are deleted there)",
+    Equalize.OPERATION, "Two-way: new, changed and deleted files are carried over to both sides",
+    Backup.OPERATION, "The source is stored in a Restic repository as restorable snapshots",
+    Restore.OPERATION, "A snapshot of the Restic repository is written to the destination"
   );
 
   // One labeled grid row; the visibility is toggled per row as a whole
@@ -581,7 +582,8 @@ public final class TaskFormController implements TaskDraft {
     if (field.isDisable()) return;
     List<Volume> volumes = new ArrayList<>(context.manager().liveVolumes().values());
     if (volumes.isEmpty()) {
-      Dialogs.alert(context, javafx.scene.control.Alert.AlertType.WARNING, "No volumes", "No volumes are registered — reload the manager or create one first.");
+      Dialogs.alert(context, javafx.scene.control.Alert.AlertType.WARNING, "No Bitferry volumes",
+        "No Bitferry volumes are registered. Reload, or create one in the Volumes tab first.");
       return;
     }
     Volume volume = chooseVolume(field, volumes);
@@ -595,7 +597,7 @@ public final class TaskFormController implements TaskDraft {
       field.setText(specifier);
     } else {
       Dialogs.alert(context, javafx.scene.control.Alert.AlertType.WARNING, "Outside Bitferry volume", b -> b
-        .paragraph("The selected directory does not belog to the chosen Bitferry volume.")
+        .paragraph("The selected directory does not belong to the chosen Bitferry volume.")
         .detail(d -> d
           .row("Volume", s -> s.volumeTag(volume.tag()))
           .row("Root", s -> s.path(volume.root()))
@@ -604,7 +606,7 @@ public final class TaskFormController implements TaskDraft {
           .button("Smart", Icons.Symbol.WAND)
           .muted(" / ")
           .button("Local", Icons.Symbol.BROWSE)
-          .muted(" buttons to select another location.")));
+          .muted("buttons to select another location.")));
     }
   }
 
@@ -776,26 +778,33 @@ public final class TaskFormController implements TaskDraft {
 
   @FXML
   private void onEditInclude() {
-    editList(include, "Include Patterns", "Edit include patterns", () -> INCLUDE_PROFILES);
+    editList(include, "Include patterns", "Edit the include patterns", () -> INCLUDE_PROFILES);
   }
 
   @FXML
   private void onEditExclude() {
-    editList(exclude, "Exclude Patterns", "Edit exclude patterns", () -> EXCLUDE_PROFILES);
+    editList(exclude, "Exclude patterns", "Edit the exclude patterns", () -> EXCLUDE_PROFILES);
   }
 
   @FXML
   private void onEditExecute() {
-    editList(execute, "Execution Options", "Edit backend execution options", this::executeProfiles);
+    editList(execute, "Execution options", "Edit the backend execution options", this::executeProfiles);
   }
 
   @FXML
   private void onEditSecurity() {
     EncryptionDialogController dialog = EncryptionDialogController.load(resticMode(), existing == null, settings);
-    EncryptionDialog.show(context, "Encryption",
-      existing == null
-        ? "Configure encryption and password storage"
-        : "Manage encryption and password storage for task " + existing.tag(),
+    // The restic tasks carry no encryption of their own: their dialog holds the
+    // repository password and where it is kept, so it is not titled as the encryption one
+    boolean restic = resticMode();
+    EncryptionDialog.show(context, restic ? "Security" : "Encryption",
+      restic
+        ? (existing == null
+          ? "Set the repository password and where it is kept"
+          : "Change the repository password or where it is kept for task " + existing.tag())
+        : (existing == null
+          ? "Configure encryption and password storage"
+          : "Manage encryption and password storage for task " + existing.tag()),
       dialog).ifPresent(s -> {
         if (!Objects.equals(settings.password(), s.password())) {
           discoveredRepoTags.clear();
@@ -808,7 +817,7 @@ public final class TaskFormController implements TaskDraft {
   private void onEditServe() {
     boolean checkOnly = Restore.OPERATION.equals(type());
     ServiceDialogController dialog = ServiceDialogController.load(serviceSettings, Backup.CADENCE, checkOnly);
-    String title = checkOnly ? "Integrity Check" : "Repository Service";
+    String title = checkOnly ? "Integrity check" : "Repository service";
     String header = checkOnly
       ? (existing == null
         ? "Configure repository integrity check options"

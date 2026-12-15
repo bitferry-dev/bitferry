@@ -72,21 +72,35 @@ public final class Storage {
     try {
       // Drop any leftover staging file (never a directory) so a fresh owner-only
       // creation cannot inherit looser permissions from an interrupted prior commit.
+      // A denial here propagates like any other failure of this step (the generic
+      // IOException handling below): it says nothing about the file-creation or
+      // the replacement ability of the location
       if (Files.isRegularFile(image, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(image)) {
         Files.deleteIfExists(image);
       }
-      try (FileChannel channel = openOwnerOnly(image)) {
-        restrictToOwner(image);
-        ByteBuffer buf = ByteBuffer.wrap(contents.getBytes(StandardCharsets.UTF_8));
-        while (buf.hasRemaining()) {
-          channel.write(buf);
+      try {
+        try (FileChannel channel = openOwnerOnly(image)) {
+          restrictToOwner(image);
+          ByteBuffer buf = ByteBuffer.wrap(contents.getBytes(StandardCharsets.UTF_8));
+          while (buf.hasRemaining()) {
+            channel.write(buf);
+          }
+          channel.force(true);
         }
-        channel.force(true);
+      } catch (AccessDeniedException e) {
+        // The restriction surfaced by name: the locations reserving the file creation
+        // (the drive roots, the managed shares) or refusing the writes (the read-only
+        // mounts) would otherwise dead-end the diagnosis with a bare 'access denied'
+        throw new IOException("The location " + target + " does not permit file creation for this account", e);
       }
       try {
         Files.move(image, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
       } catch (AtomicMoveNotSupportedException e) {
         Files.move(image, target, StandardCopyOption.REPLACE_EXISTING);
+      } catch (AccessDeniedException e) {
+        // The staging file was created fine, so the denial is about the replacement
+        // (e.g. the read-only target on Windows), not the file creation
+        throw new IOException("The location " + target + " does not permit replacing the Bitferry volume storage file for this account", e);
       }
       // The parent directory entry durability (best-effort): the rename above is only
       // as durable as the directory's metadata - the platforms without a directory
@@ -104,17 +118,6 @@ public final class Storage {
       if (target.getFileName().toString().startsWith(".")) {
         Bitferry.hideIfSupported(target);
       }
-    } catch (AccessDeniedException e) {
-      // The restriction surfaced by name: the locations reserving the file creation
-      // (the drive roots, the managed shares) or refusing the writes (the read-only
-      // mounts) would otherwise dead-end the diagnosis with a bare 'access denied'
-      IOException enriched = new IOException("The location " + target + " does not permit file creation for this account", e);
-      try {
-        Files.deleteIfExists(image);
-      } catch (IOException suppressed) {
-        enriched.addSuppressed(suppressed);
-      }
-      throw enriched;
     } catch (IOException e) {
       try {
         Files.deleteIfExists(image);
@@ -140,7 +143,7 @@ public final class Storage {
     try {
       return WRITER.writeValueAsString(value);
     } catch (JacksonException e) {
-      throw new BitferryError("serialization failure: " + e.getMessage(), e);
+      throw new BitferryError("Serialization failure: " + e.getMessage(), e);
     }
   }
 

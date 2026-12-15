@@ -164,36 +164,44 @@
           <RadioButton fx:id="cryptNoneChoice" text="(none)" toggleGroup="$encryptionMode" selected="true"/>
           <RadioButton fx:id="cryptEncryptChoice" text="encrypt" toggleGroup="$encryptionMode"/>
           <RadioButton fx:id="cryptDecryptChoice" text="decrypt" toggleGroup="$encryptionMode"/>
-          <Button fx:id="editSecurity" text="Encryption" onAction="#onEditSecurity" disable="true">
+          <Button fx:id="editSecurity" text="Edit" onAction="#onEditSecurity" disable="true">
             <tooltip>
-              <Tooltip text="Open the encryption and vault editor: the crypt options, the passwords and the salt, and the password storage (requires a selected crypt mode)"/>
+              <Tooltip text="Open the encryption dialog: the encryption options, the passwords and the salt, and where the password is kept (requires a selected encryption mode)"/>
             </tooltip>
           </Button>
         </HBox>
 
         <Label fx:id="securityLabel" text="Security:"/>
         <HBox fx:id="securityControl" spacing="6">
-          <Button fx:id="editSecurityRestic" text="Encryption" onAction="#onEditSecurity">
+          <Button fx:id="editSecurityRestic" text="Edit" onAction="#onEditSecurity">
             <tooltip>
-              <Tooltip text="Open the encryption and vault editor: the repository password and the password storage"/>
+              <Tooltip text="Open the security dialog: the repository password and where it is kept"/>
             </tooltip>
           </Button>
         </HBox>
 
         <Label fx:id="formatLabel" text="Format:"/>
-        <CheckBox fx:id="format" text="initialize the repository over the existing data"/>
+        <CheckBox fx:id="format" text="erase the existing repository and create a new one in its place">
+          <tooltip>
+            <Tooltip text="All the snapshots of a repository already at the destination are lost. Leave unticked to add the backups to the existing repository"/>
+          </tooltip>
+        </CheckBox>
 
-        <Label fx:id="serveLabel" text="Serve:"/>
+        <Label fx:id="serveLabel" text="Service:"/>
         <HBox fx:id="serveControl" spacing="6">
-          <Button fx:id="editServe" text="Service" onAction="#onEditServe">
+          <Button fx:id="editServe" text="Edit" onAction="#onEditServe">
             <tooltip>
-              <Tooltip text="Open service editor: cadence thresholds and check, forget, prune options"/>
+              <Tooltip text="Open the service dialog: the service cadence and the check, retention and compaction options"/>
             </tooltip>
           </Button>
         </HBox>
 
-        <Label fx:id="manualLabel" text="Manual:"/>
-        <CheckBox fx:id="manual" text="exclude from mass runs"/>
+        <Label fx:id="manualLabel" text="Execute:"/>
+        <CheckBox fx:id="manual" text="leave this task out (it runs only on its own)">
+          <tooltip>
+            <Tooltip text="The Execute button in the toolbar runs every task that is not left out"/>
+          </tooltip>
+        </CheckBox>
       </children>
     </GridPane>
   </content>

@@ -171,16 +171,19 @@ public final class MainController {
     volumesPaneController.init(context, logPaneController, settings);
     tasksPaneController.init(context, logPaneController, this::startRun, settings);
     context.onModelChanged(() -> Platform.runLater(this::refreshPanes));
-    split.setDividerPositions(settings.divider());
-    verbose.setSelected(settings.verbose());
-    context.verbose(settings.verbose());
-    simulate.setSelected(settings.simulate());
-    context.simulate(settings.simulate());
-    // The persisted simulation mode applies to the whole session: surface it right
-    // upon the launch - the silently restored dry-run would mask the task creations
-    // (nothing written, no backend initialization) as the plain ones
-    if (settings.simulate()) {
-      logPaneController.log("Simulation mode: enabled; restored from the previous session");
+    // The headless runs pass no settings: the defaults apply then
+    if (settings != null) {
+      split.setDividerPositions(settings.divider());
+      verbose.setSelected(settings.verbose());
+      context.verbose(settings.verbose());
+      simulate.setSelected(settings.simulate());
+      context.simulate(settings.simulate());
+      // The persisted simulation mode applies to the whole session: surface it right
+      // upon the launch - the silently restored dry-run would mask the task creations
+      // (nothing written, no backend initialization) as the plain ones
+      if (settings.simulate()) {
+        logPaneController.log("Simulation mode: enabled; restored from the previous session");
+      }
     }
     // The tasks pane is the working surface: open on it rather than the volumes tab
     contentTabs.getTabs().stream()
@@ -268,9 +271,15 @@ public final class MainController {
     Alert alert = new Alert(Alert.AlertType.CONFIRMATION, "A run is in progress. Abort the run and exit?", ButtonType.OK, ButtonType.CANCEL);
     alert.setTitle("Confirm exit");
     alert.setHeaderText("Run in progress");
+    // The abort is the destructive answer: the confirmation rides the prompter seam
+    // and Enter/Escape land on keeping the run
+    javafx.scene.control.Button abortAndExit = (javafx.scene.control.Button) alert.getDialogPane().lookupButton(ButtonType.OK);
+    abortAndExit.setText("Abort and exit");
+    abortAndExit.setDefaultButton(false);
+    ((javafx.scene.control.Button) alert.getDialogPane().lookupButton(ButtonType.CANCEL)).setDefaultButton(true);
     if (context.ownerWindow != null) alert.initOwner(context.ownerWindow);
     Dialogs.centerOnScreen(alert, context.ownerWindow);
-    alert.showAndWait().filter(ButtonType.OK::equals).ifPresent(x -> {
+    Dialogs.dialogPrompter.apply(alert).filter(ButtonType.OK::equals).ifPresent(x -> {
       runner.abort();
       // The exit waits for the run wind-down so the post-run bookkeeping commit
       // lands before the JVM leaves; the bounded wait caps a wedged run (the
@@ -298,14 +307,14 @@ public final class MainController {
       logPaneController.log("Reload rejected: a run is in progress");
       return;
     }
-    logPaneController.log("Reloading the manager");
+    logPaneController.log("Reloading the Bitferry volumes and tasks");
     context.reload();
   }
 
   @FXML
   private void onSearchRoots() {
     if (runner.isBusy()) {
-      logPaneController.log("Search paths management rejected: a run is in progress");
+      logPaneController.log("The volume search paths cannot be edited while a run is in progress");
       return;
     }
     Dialogs.manageSearchPaths(context, logPaneController);
@@ -344,6 +353,9 @@ public final class MainController {
     String action = verb.equals("service") ? "service" : "execute";
     String baseDoing = (sim ? "simulating " : "") + (verb.equals("service") ? "servicing" : "executing");
     String doing = Character.toUpperCase(baseDoing.charAt(0)) + baseDoing.substring(1);
+    // Whether the post-run bookkeeping commit failed (see commitFailed): the task
+    // outcomes stand, but the final status must not read as a clean success then
+    boolean[] unsaved = {false};
     return new Runner.Listener() {
       @Override
       public void runStarted(int total) {
@@ -369,20 +381,30 @@ public final class MainController {
       }
 
       @Override
+      public void commitFailed(String message) {
+        unsaved[0] = true;
+        logPaneController.log(AnsiFormat.error("The results of the run could not be saved: " + message));
+      }
+
+      @Override
       public void runFinished(boolean outcome, int ok, int partial, int failed) {
         setActionsDisabled(false);
         int totalFinished = ok + partial + failed;
         progress.setProgress(totalFinished == 0 ? 0 : (double) (ok + partial) / totalFinished);
         String what = (sim ? "Simulated " : "") + (verb.equals("service") ? "service pass" : "run");
+        String counts = ok + " ok" + (partial > 0 ? ", " + partial + " with warnings" : "") + ", " + failed + " failed";
         String statusText;
         if (outcome && totalFinished == 0) {
           statusText = "No intact tasks to " + action;
         } else if (outcome) {
-          statusText = "All " + ok + " task(s) " + (verb.equals("service") ? "serviced" : "executed") + (sim ? " (simulated)" : "") + " successfully";
+          statusText = "All " + ok + (ok == 1 ? " task " : " tasks ") + (verb.equals("service") ? "serviced" : "executed") + (sim ? " (simulated)" : "") + " successfully";
         } else if (failed == 0 && partial > 0) {
-          statusText = what + " finished with warnings: " + ok + " ok, " + partial + " with warnings";
+          statusText = what + " finished with warnings: " + counts;
         } else {
-          statusText = what + " finished: " + ok + " ok" + (partial > 0 ? ", " + partial + " partial" : "") + ", " + failed + " failed";
+          statusText = what + " finished: " + counts;
+        }
+        if (unsaved[0]) {
+          statusText += " (the results could not be saved)";
         }
         status.setText(statusText);
         refreshPanes();
@@ -393,9 +415,13 @@ public final class MainController {
         setActionsDisabled(false);
         int totalFinished = ok + partial + failed;
         progress.setProgress(totalFinished == 0 ? 0 : (double) (ok + partial) / totalFinished);
-        status.setText((sim ? "Simulated run" : "Run") + " aborted — " + ok + " ok"
+        String statusText = (sim ? "Simulated run" : "Run") + " aborted — " + ok + " ok"
           + (partial > 0 ? ", " + partial + " with warnings" : "")
-          + ", " + failed + " failed, the rest skipped");
+          + ", " + failed + " failed, the rest skipped";
+        if (unsaved[0]) {
+          statusText += " (the results could not be saved)";
+        }
+        status.setText(statusText);
         refreshPanes();
       }
     };

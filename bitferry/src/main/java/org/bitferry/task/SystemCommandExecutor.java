@@ -155,10 +155,10 @@ public final class SystemCommandExecutor implements CommandExecutor {
           process.destroyForcibly();
           Thread.currentThread().interrupt();
           throw e;
-        } catch (RuntimeException e) {
-          // A failing output consumer must not orphan the child (it keeps writing
-          // into the unread pipe and may hang forever): tear it down before
-          // propagating, escalating when the graceful signal is ignored
+        } catch (IOException | RuntimeException e) {
+          // A failing output consumer or a broken output pipe must not orphan the
+          // child (it keeps writing into the unread pipe and may hang forever): tear
+          // it down before propagating, escalating when the graceful signal is ignored
           process.destroy();
           if (!process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) {
             process.destroyForcibly();

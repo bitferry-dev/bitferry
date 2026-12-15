@@ -188,7 +188,7 @@ public final class VolumePickerController {
       controller.init(volumes);
       return controller;
     } catch (IOException e) {
-      throw new IllegalStateException("Failed to load volume_picker.fxml", e);
+      throw new BitferryError("Volume picker dialog loading failure", e);
     }
   }
 }

@@ -117,11 +117,11 @@ public final class AppContext {
           logger.accept(err);
         }
         manager = restored;
-        logger.accept("Manager update: " + restored.liveVolumes().size() + " volume(s), "
-          + AnsiFormat.tasksSummary(restored));
+        logger.accept("Bitferry volumes and tasks reloaded: " + AnsiFormat.count(restored.liveVolumes().size(), "volume")
+          + ", " + AnsiFormat.tasksSummary(restored));
         fireModelChanged();
       } catch (RuntimeException e) {
-        logger.accept("Manager reload failure: " + e.getMessage());
+        logger.accept("Reloading the Bitferry volumes and tasks failed: " + Dialogs.describe(e));
       }
     });
   }
@@ -167,11 +167,11 @@ public final class AppContext {
             logger.accept(err);
           }
         }
-        logger.accept("Manager update due to media change: " + restored.liveVolumes().size()
-          + " volume(s), " + AnsiFormat.tasksSummary(restored));
+        logger.accept("Bitferry volumes and tasks reloaded after a media change: "
+          + AnsiFormat.count(restored.liveVolumes().size(), "volume") + ", " + AnsiFormat.tasksSummary(restored));
         fireModelChanged();
       } catch (RuntimeException e) {
-        logger.accept("Media change reload failure: " + e.getMessage());
+        logger.accept("Reloading the Bitferry volumes and tasks after a media change failed: " + Dialogs.describe(e));
       }
     });
   }
@@ -192,8 +192,7 @@ public final class AppContext {
       }
     }
     roots.addAll(extraRoots);
-    roots.add(Path.of(System.getProperty("user.home")));
-    roots.addAll(Manager.mountPoints());
+    roots.addAll(org.bitferry.Paths.implicitRoots());
     Manager restored = new Manager().restore(roots);
     restored.verbose(verbose);
     restored.simulate(simulate);

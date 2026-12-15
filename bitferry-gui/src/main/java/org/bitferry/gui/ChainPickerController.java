@@ -215,18 +215,21 @@ public final class ChainPickerController {
     }
     EndpointChain.BorrowedSettings b = row.borrowed;
     if (b == null) {
-      borrowNote.setText("Plain endpoint — no encryption or repository settings to borrow.");
+      borrowNote.setText("Plain endpoint: no encryption or repository settings to borrow.");
       return;
     }
+    // The donor's password is unreadable while the volume keeping it is not attached:
+    // the settings come over all the same, the password is entered by hand
     if ("restic".equals(b.backend())) {
-      String scope = b.snapshotScope() != null ? " and backup scope (" + b.snapshotScope() + ")" : "";
-      String pw = b.password() != null ? "repository password" + scope : "backup scope (vault offline — enter password manually)";
-      borrowNote.setText("Borrows from " + row.tag.get() + ": " + pw + ".");
+      String what = b.password() != null
+        ? "repository password" + (b.snapshotScope() != null ? " and the snapshot scope (" + b.snapshotScope() + ")" : "")
+        : "repository settings without the password (the volume keeping it is not attached, so the password must be entered by hand)";
+      borrowNote.setText("Borrows from " + row.tag.get() + ": " + what + ".");
       return;
     }
     String pw = b.password() != null
       ? "password" + (b.salt() != null && !b.salt().isEmpty() ? " and salt" : "")
-      : "crypt options (vault offline — enter password manually)";
+      : "crypt options without the password (the volume keeping it is not attached, so the password must be entered by hand)";
     borrowNote.setText("Borrows from " + row.tag.get() + ": " + b.encryptionMode() + " mode and " + pw + ".");
   }
 

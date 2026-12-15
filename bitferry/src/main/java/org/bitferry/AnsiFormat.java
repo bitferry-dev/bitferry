@@ -138,21 +138,26 @@ public final class AnsiFormat {
     return task(task, Markup.ANSI);
   }
 
+  /// The count followed by its noun in the matching number ("1 task", "3 tasks").
+  public static String count(long n, String noun) {
+    return n + " " + noun + (n == 1 ? "" : "s");
+  }
+
   /// Format the manager tasks summary indicating total, intact, and stale counts.
   /// The counts are colored only when non-zero (an all-stale manager renders the
   /// intact count uncolored).
   public static String tasksSummary(Manager manager) {
-    if (manager == null) return "0 task(s)";
+    if (manager == null) return "0 tasks";
     java.util.Map<String, Task> live = manager.liveTasks();
     int total = live.size();
-    if (total == 0) return "0 task(s)";
+    if (total == 0) return "0 tasks";
     long intact = live.values().stream().filter(Task::isIntact).count();
     long stale = total - intact;
     String intactPart = intact > 0 ? GREEN + intact + " intact" + RESET : intact + " intact";
     if (stale == 0) {
-      return total + " task(s) (" + intactPart + ")";
+      return count(total, "task") + " (" + intactPart + ")";
     } else {
-      return total + " task(s) (" + intactPart + ", " + BOLD_RED + stale + " stale" + RESET + ")";
+      return count(total, "task") + " (" + intactPart + ", " + BOLD_RED + stale + " stale" + RESET + ")";
     }
   }
 

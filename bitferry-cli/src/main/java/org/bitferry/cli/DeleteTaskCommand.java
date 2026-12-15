@@ -42,11 +42,13 @@ public class DeleteTaskCommand implements Callable<Integer>, HasCommonOptions {
     if (!m.force && !m.simulate) {
       throw new BitferryError("Task deletion requires --force (it tombstones the task in every referring storage); preview the selection with --dry-run");
     }
-    var selected = m.selectLiveTasks(tags);
-    if (selected.isEmpty()) {
+    // A tag part matching nothing leaves nothing to delete: reported, not failed (the
+    // selection itself refuses such a part)
+    if (tags.stream().anyMatch(part -> m.liveTasks().keySet().stream().noneMatch(tag -> Tags.matches(part, tag)))) {
       spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint No task(s) match " + String.join(" ", tags) + "|@"));
       return incomplete ? 1 : 0;
     }
+    var selected = m.selectLiveTasks(tags);
     for (Task t : selected) {
       // The selection echo doubles as the promised --dry-run preview (the deletion
       // itself simulates through the commit below)
@@ -55,7 +57,7 @@ public class DeleteTaskCommand implements Callable<Integer>, HasCommonOptions {
     }
     m.commit();
     if (m.simulate()) {
-      spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint The deletion simulated (nothing was written); re-run without --dry-run to delete for real|@"));
+      spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint Deletion simulated (nothing was written); re-run without --dry-run to delete for real|@"));
     }
     return incomplete ? 1 : 0;
   }

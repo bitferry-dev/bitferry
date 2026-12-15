@@ -254,10 +254,15 @@ class SystemExecutorTest {
     final List<Invocation> invocations = new ArrayList<>();
     int returnCode = 0;
     List<String> simulatedOutput = List.of();
+    // The failure of the backend start (null: the backend runs and returns returnCode)
+    IOException failure;
 
     @Override
     public int execute(List<String> command, Path workingDirectory, Map<String, String> environment, Consumer<String> output) throws IOException {
       invocations.add(new Invocation(command, workingDirectory, environment, output));
+      if (failure != null) {
+        throw failure;
+      }
       if (output != null) {
         for (String line : simulatedOutput) {
           output.accept(line);
@@ -1269,9 +1274,10 @@ class SystemExecutorTest {
   }
 
   @Test
-  void resticConformRefusesOnProbeFailure() throws IOException {
+  void resticConformRefusesWrongPassword() throws IOException {
+    // The dedicated exit code of the current restic versions
     RecordingCommandExecutor recorder = new RecordingCommandExecutor();
-    recorder.returnCode = 1;
+    recorder.returnCode = 12;
     SystemExecutor executor = new SystemExecutor(recorder);
 
     Path repo = dir.resolve("restic-repo-fail");
@@ -1280,14 +1286,34 @@ class SystemExecutorTest {
 
     Backup backup = new Backup(manager, volumeSource(), Endpoints.parse(manager, "local:" + repo), "secret", null, null, null, null, List.of());
     BitferryError error = assertThrows(BitferryError.class, () -> executor.conform(backup));
-    assertTrue(error.getMessage().contains("does not accept the provided password"));
-    assertFalse(error.getMessage().contains("--attach"));
+    assertTrue(error.getMessage().contains("does not accept the provided password"), error.getMessage());
+    assertFalse(error.getMessage().contains("--attach"), error.getMessage());
+  }
+
+  @Test
+  void resticConformReportsFailureOtherThanWrongPassword() throws IOException {
+    // A damaged repository (exit code 1, no password complaint): not a wrong password
+    RecordingCommandExecutor recorder = new RecordingCommandExecutor();
+    recorder.returnCode = 1;
+    recorder.simulatedOutput = List.of("Fatal: config cannot be loaded: invalid data in config file, too short");
+    SystemExecutor executor = new SystemExecutor(recorder);
+
+    Path repo = dir.resolve("restic-repo-damaged");
+    Files.createDirectories(repo);
+    Files.writeString(repo.resolve("config"), "dummy-config");
+
+    Backup backup = new Backup(manager, volumeSource(), Endpoints.parse(manager, "local:" + repo), "secret", null, null, null, null, List.of());
+    BitferryError error = assertThrows(BitferryError.class, () -> executor.conform(backup));
+    assertTrue(error.getMessage().contains("could not be opened (restic exit code 1): config cannot be loaded: invalid data in config file, too short"), error.getMessage());
+    assertFalse(error.getMessage().contains("does not accept the provided password"), error.getMessage());
   }
 
   @Test
   void resticRestoreConformRefusesWrongPassword() throws IOException {
+    // The older restic versions exit with the plain 1 and name the password in the output
     RecordingCommandExecutor recorder = new RecordingCommandExecutor();
     recorder.returnCode = 1;
+    recorder.simulatedOutput = List.of("Fatal: wrong password or no key found");
     SystemExecutor executor = new SystemExecutor(recorder);
 
     Path repo = dir.resolve("restic-repo-restore-fail");
@@ -1296,8 +1322,8 @@ class SystemExecutorTest {
 
     Restore restore = new Restore(manager, Endpoints.parse(manager, "local:" + repo), volumeRestored(), "secret", null, List.of(), List.of());
     BitferryError error = assertThrows(BitferryError.class, () -> executor.conform(restore));
-    assertTrue(error.getMessage().contains("does not accept the provided password"));
-    assertFalse(error.getMessage().contains("--attach"));
+    assertTrue(error.getMessage().contains("does not accept the provided password"), error.getMessage());
+    assertFalse(error.getMessage().contains("--attach"), error.getMessage());
   }
 
   @Test
@@ -1436,9 +1462,30 @@ class SystemExecutorTest {
     task.encrypt("secret", null, Rclone.Encryption.options("@default"));
 
     BitferryError error = assertThrows(BitferryError.class, () -> executor.conform(task));
-    assertTrue(error.getMessage().startsWith("the existing encrypted content in '" + dst + "' is not compatible with the provided encryption options (wrong password or filename encryption mode)"), () -> error.getMessage());
+    // The backend failed without naming a recognizable condition: the failure of the
+    // check itself is reported (not a wrong password), with the exit code
+    assertTrue(error.getMessage().startsWith("the existing content in '" + dst + "' could not be checked against the encryption options (rclone exited with code 1)"), () -> error.getMessage());
     // The probe diagnostics (the exit code and the captured backend output tail) ride on the refusal
     assertTrue(error.getMessage().contains("[probe exit code"), () -> error.getMessage());
+  }
+
+  @Test
+  void rcloneConformReportsABackendThatCouldNotBeRun() throws IOException {
+    RecordingCommandExecutor recorder = new RecordingCommandExecutor();
+    recorder.failure = new IOException("Cannot run program rclone");
+    SystemExecutor executor = new SystemExecutor(recorder);
+
+    Path dst = dir.resolve("dst-probe-not-run");
+    Files.createDirectories(dst);
+    Files.writeString(dst.resolve("enc1"), "bytes");
+
+    Replicate task = new Replicate(manager, volumeSource(), Endpoints.parse(manager, "local:" + dst), null, List.of(), List.of());
+    task.encrypt("secret", null, Rclone.Encryption.options("@default"));
+
+    // A backend that cannot start is not a wrong password: the message names the real failure
+    BitferryError error = assertThrows(BitferryError.class, () -> executor.conform(task));
+    assertTrue(error.getMessage().contains("could not be checked against the encryption options (rclone could not be run: Cannot run program rclone)"), () -> error.getMessage());
+    assertFalse(error.getMessage().contains("wrong password"), () -> error.getMessage());
   }
 
   @Test
@@ -1482,7 +1529,9 @@ class SystemExecutorTest {
     task.encrypt("secret", null, Rclone.Encryption.options("@default"));
 
     BitferryError error = assertThrows(BitferryError.class, () -> executor.conform(task));
-    assertTrue(error.getMessage().startsWith("the existing encrypted content in '" + dst + "' is not compatible with the provided encryption options (wrong password or filename encryption mode)"), () -> error.getMessage());
+    // The decrypted names are the raw ones: the folder holds plain files, which is
+    // reported as such (not as a wrong password)
+    assertTrue(error.getMessage().startsWith("the existing content in '" + dst + "' is not compatible with the provided encryption options (the files there are not rclone-encrypted, or were encrypted with another password or filename encryption mode)"), () -> error.getMessage());
     // The probe diagnostics (the exit code and the captured backend output tail) ride on the refusal
     assertTrue(error.getMessage().contains("[probe exit code"), () -> error.getMessage());
   }

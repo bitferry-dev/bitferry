@@ -65,7 +65,7 @@ class VolumeLoadFailureTest {
         () -> "GUI log did not receive volume load failure. Captured logs: " + captured);
 
     // Verify subsequent manager restored summary was also logged
-    assertTrue(captured.stream().map(AnsiFormat::strip).anyMatch(msg -> msg.startsWith("Manager update:")),
+    assertTrue(captured.stream().map(AnsiFormat::strip).anyMatch(msg -> msg.startsWith("Bitferry volumes and tasks reloaded:")),
         () -> "GUI log did not receive manager restored message. Captured logs: " + captured);
   }
 }

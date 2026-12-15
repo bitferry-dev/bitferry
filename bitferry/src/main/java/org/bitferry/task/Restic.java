@@ -228,7 +228,7 @@ public abstract class Restic extends Task {
   public String password() {
     if (!cached) {
       VaultCredentials creds = retrieveCredentials();
-      if (creds == null) throw new BitferryError("no stored password token for task " + tag);
+      if (creds == null) throw new BitferryError("No stored password token for task " + tag);
       cachedPassword = creds.password();
       cached = true;
     }

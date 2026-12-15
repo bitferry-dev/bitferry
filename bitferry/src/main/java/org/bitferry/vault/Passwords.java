@@ -113,7 +113,7 @@ public final class Passwords {
         .decode(ByteBuffer.wrap(data, offset, length))
         .toString();
     } catch (CharacterCodingException e) {
-      throw new BitferryError("Invalid obscured password - invalid UTF-8 payload", e);
+      throw new BitferryError("Invalid Bitferry obscured password - invalid UTF-8 payload", e);
     }
   }
 

@@ -470,12 +470,18 @@ public final class TasksController {
     Row row = selected();
     if (row == null || locked) return;
     Task task = row.task;
+    // The deletion drops the stored credentials too: for the tasks keeping a password
+    // (the backups, the encrypted copies) that is the part the user must not overlook
+    boolean keepsPassword = task.usesVault();
     Dialogs.confirmAndRun(context, "Delete task", b -> b
       .detail(d -> d
         .row("Task", s -> s.bold(task.tag()))
         .row("Summary", s -> s.mono(task.describe())))
-      .paragraph("The deletion tombstone propagates to all referring storages; the task repository is not removed.")
-      .paragraph(s -> s.muted("The task repository is not removed."))
+      .paragraph(s -> s.text("The task is removed from Bitferry.")
+        .text(keepsPassword
+          ? " Bitferry also forgets the password it stored for this task: without that password the data it protected cannot be read."
+          : ""))
+      .paragraph(s -> s.muted("The data the task put at its destination stays where it is: no backup, repository or synced copy is removed."))
       .prompt("Delete this task?"),
       () -> {
         // Re-resolve the task on the current manager: the captured row's task may

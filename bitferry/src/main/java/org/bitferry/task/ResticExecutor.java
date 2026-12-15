@@ -152,7 +152,14 @@ final class ResticExecutor {
       List<String> output = new ArrayList<>();
       int exitCode = commandExecutor.execute(cmd, null, restic.processEnvironment(), output::add);
       if (exitCode != 0) {
-        throw new BitferryError("Restic repository at " + repo + " does not accept the provided password");
+        // The password rejection keeps its established wording (the frontends
+        // recognize it); a missing (exit code 10) or damaged repository is another
+        // failure and is reported as one, with the backend's own words
+        String report = lastReport(output);
+        throw new BitferryError(wrongPassword(exitCode, output)
+          ? "Restic repository at " + repo + " does not accept the provided password"
+          : "Restic repository at " + repo + " could not be opened (restic exit code " + exitCode + ")"
+            + (report.isEmpty() ? "" : ": " + report));
       }
       restic.markConformed();
     } catch (IOException | InterruptedException e) {
@@ -163,6 +170,33 @@ final class ResticExecutor {
 
   static boolean hasRepository(String repo) {
     return Files.isRegularFile(Path.of(repo).resolve("config"));
+  }
+
+  /// Whether a non-zero restic exit means the repository rejected the password: the
+  /// dedicated exit code (12 on the current restic versions) or the password complaint
+  /// in the backend output (the older versions exit with the plain 1).
+  private static boolean wrongPassword(int exitCode, List<String> output) {
+    if (exitCode == 12) return true;
+    for (String line : output) {
+      String l = AnsiFormat.strip(line).toLowerCase(java.util.Locale.ROOT);
+      if (l.contains("wrong password") || l.contains("no key found")) return true;
+    }
+    return false;
+  }
+
+  /// The backend's own last word on the failure (the leading "Fatal: " dropped; the
+  /// message of a JSON error line), or an empty string when it said nothing.
+  private static String lastReport(List<String> output) {
+    for (int i = output.size() - 1; i >= 0; i--) {
+      String line = AnsiFormat.strip(output.get(i)).trim();
+      if (line.isEmpty()) continue;
+      if (line.startsWith("{")) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"message\":\"([^\"]*)\"").matcher(line);
+        if (m.find()) return m.group(1).replaceFirst("(?i)^Fatal:\\s*", "");
+      }
+      return line.replaceFirst("(?i)^Fatal:\\s*", "");
+    }
+    return "";
   }
 
   /// List snapshots in the repository of a restic task.
@@ -193,7 +227,14 @@ final class ResticExecutor {
       List<String> output = new ArrayList<>();
       int exitCode = commandExecutor.execute(cmd, null, env, output::add);
       if (exitCode != 0) {
-        throw new BitferryError("Failed to list snapshots for the Restic repository at " + repo);
+        // A wrong password is reported as one (the restore-scope validation and the
+        // GUI show its real cause); anything else names the exit code and the report
+        if (wrongPassword(exitCode, output)) {
+          throw new BitferryError("Restic repository at " + repo + " does not accept the provided password");
+        }
+        String report = lastReport(output);
+        throw new BitferryError("Failed to list snapshots for the Restic repository at " + repo
+          + " (restic exit code " + exitCode + ")" + (report.isEmpty() ? "" : ": " + report));
       }
       String json = output.stream()
         .map(line -> AnsiFormat.strip(line).trim())
@@ -298,7 +339,7 @@ final class ResticExecutor {
       .toList();
     if (!stale.isEmpty()) {
       LOG.log(Level.WARNING, () -> "The stored passwords of the Restic co-repository task(s) " + String.join(", ", stale)
-        + " were not updated (their hosting volumes are not restored); the unreachable tasks' runs will fail the authentication until the token is re-synced");
+        + " could not be updated (the volumes holding them are not attached at the moment); their next runs re-sync the stored password from a sibling task automatically, or it can be re-entered");
     }
     return stale;
   }

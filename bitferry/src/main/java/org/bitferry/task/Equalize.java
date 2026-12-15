@@ -163,9 +163,23 @@ public class Equalize extends Rclone {
     return trimmed.replaceAll("[\\s\\\\/:?*]", "_");
   }
 
-  /// Form the session name: CanonicalPath(path1) + ".." + CanonicalPath(path2)
+  /// Form the session name the way rclone bisync does: the canonical paths joined
+  /// with "..", each with its `{...}` span removed (rclone's StripHexString drops the
+  /// first brace span of a path - the backend option hash travels in one on the
+  /// remotes so named, and rclone strips any path alike). A path with a brace span
+  /// kept whole would make [prepareWorkdir] rename the listings rclone has just
+  /// written under a name rclone never looks for.
   public static String rcloneSessionName(String path1, String path2) {
-    return rcloneCanonicalPath(path1) + ".." + rcloneCanonicalPath(path2);
+    return stripHexString(rcloneCanonicalPath(path1)) + ".." + stripHexString(rcloneCanonicalPath(path2));
+  }
+
+  /// Remove the span from the first `{` to the first `}` after it (rclone
+  /// StripHexString); the string without such a span stays as is.
+  private static String stripHexString(String path) {
+    int open = path.indexOf('{');
+    int close = path.indexOf('}');
+    if (open >= 0 && close > open) return path.substring(0, open) + path.substring(close + 1);
+    return path;
   }
 
   /// Prepare the workdir before running bisync: ensures the directory exists and dynamically

@@ -164,12 +164,21 @@ public final class VolumesController {
     if (row == null) return;
     Volume volume = row.volume;
     String title = "Delete Bitferry volume";
+    // The tasks stored in the volume go with its storage file, their stored passwords
+    // included: the count is the part of the consequence the user cannot see in the dialog
+    int taskCount = volume.liveTasks().size();
     Dialogs.confirmAndRun(context, title, b -> b
-      .detail(d -> d
-        .row("Volume", s -> s.volumeTag(volume.tag()))
-        .row("Root", s -> s.path(volume.root())))
-      .paragraph("The Bitferry volume storage file is about to be deleted.")
-      .paragraph(s -> s.muted("The directory contents is preserved."))
+      .detail(d -> {
+        d.row("Volume", s -> s.volumeTag(volume.tag()))
+          .row("Root", s -> s.path(volume.root()));
+        if (taskCount > 0) {
+          d.row("Stored tasks", s -> s.text(taskCount == 1 ? "1 task" : taskCount + " tasks"));
+        }
+      })
+      .paragraph(s -> s.text("Bitferry forgets this volume")
+        .text(taskCount == 0 ? "." : " together with the " + (taskCount == 1 ? "task" : taskCount + " tasks")
+          + " stored in it and their passwords."))
+      .paragraph(s -> s.muted("The files in the folder are not touched: no backup, repository or synced copy is removed."))
       .prompt("Delete this Bitferry volume?"), () -> {
       // Re-resolve the volume on the current manager: the captured row's volume may
       // belong to a manager swapped out by a concurrent reload

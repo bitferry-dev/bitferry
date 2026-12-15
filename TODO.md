@@ -5,3 +5,5 @@
 # 1.x
 
 - endpoints have own ids for simpler referring on endpoint chaining
+
+- 0.x format allows both encrypt and decrypt sections for the restic backend; this must be disallowed

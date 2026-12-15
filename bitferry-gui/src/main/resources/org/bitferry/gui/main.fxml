@@ -44,7 +44,7 @@
       </Button>
       <Button fx:id="reload" text="Reload" onAction="#onReload">
         <tooltip>
-          <Tooltip text="Re-probe the volumes and restore the manager (F5, Ctrl+R)"/>
+          <Tooltip text="Reload the Bitferry volumes and tasks (F5, Ctrl+R)"/>
         </tooltip>
       </Button>
       <Separator orientation="VERTICAL"/>

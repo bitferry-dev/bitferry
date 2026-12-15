@@ -213,10 +213,41 @@ class MessageDialogTest {
           Alert alert = captured.getFirst();
           assertEquals("Validation failed", alert.getTitle());
           assertTrue(alert.getContentText().contains("Location: /data/a2"), alert.getContentText());
-          assertTrue(alert.getContentText().contains("Wrong password/salt or filename encryption mode"), alert.getContentText());
+          // The cause comes from the message (what the backend output established), not
+          // from a hardcoded guess: the same dialog serves every diagnosis
+          assertTrue(alert.getContentText().contains("Cause: Wrong password or filename encryption mode"), alert.getContentText());
+          // The location and the cause have their own rows: the statement carries neither
+          assertTrue(alert.getContentText().contains("The existing encrypted content is not compatible with the provided encryption options."),
+            alert.getContentText());
+          assertFalse(alert.getContentText().contains("in '/data/a2'"), alert.getContentText());
           assertTrue(alert.getContentText().contains("Probe exit: 0"), alert.getContentText());
           assertTrue(alert.getContentText().contains("Skipping undecryptable dir name"), alert.getContentText());
           assertFalse(alert.getContentText().contains("[ | "), alert.getContentText());
+
+          captured.clear();
+          Dialogs.showValidationError(new AppContext(),
+            new BitferryError("the existing content in '/data/b1' is not compatible with the provided encryption options "
+              + "(the files there are not rclone-encrypted, or were encrypted with another password or filename encryption mode) "
+              + "[probe exit code 1, rclone reported: [ | NOTICE: not an encrypted file - does not match suffix | ]]"));
+          assertEquals(1, captured.size());
+          String plain = captured.getFirst().getContentText();
+          assertTrue(plain.contains("Location: /data/b1"), plain);
+          assertTrue(plain.contains("Cause: The files there are not rclone-encrypted"), plain);
+          assertTrue(plain.contains("Probe exit: 1"), plain);
+          assertFalse(plain.contains("Wrong password/salt"), plain);
+          assertFalse(plain.contains("in '/data/b1'"), plain);
+
+          captured.clear();
+          // The probe that could not decide (an unrecognized backend failure) must not
+          // claim the password is wrong either
+          Dialogs.showValidationError(new AppContext(),
+            new BitferryError("the existing content in '/data/c3' could not be checked against the encryption options "
+              + "(rclone exited with code 2) [probe exit code 2, rclone reported: [ | NOTICE: something else | ]]"));
+          String unchecked = captured.getFirst().getContentText();
+          assertTrue(unchecked.contains("The existing content could not be checked against the encryption options."), unchecked);
+          assertTrue(unchecked.contains("Cause: Rclone exited with code 2"), unchecked);
+          assertFalse(unchecked.contains("Wrong password"), unchecked);
+          assertFalse(unchecked.contains("in '/data/c3'"), unchecked);
 
           captured.clear();
           Dialogs.showValidationError(new AppContext(),

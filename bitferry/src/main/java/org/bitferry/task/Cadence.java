@@ -24,7 +24,7 @@ public record Cadence(
       throw new BitferryError("Cadence must specify at least a duration or a backup count");
     }
     if (duration != null && (duration.isZero() || duration.isNegative())) {
-      throw new BitferryError("Duration must be positive but got: " + duration);
+      throw new BitferryError("Duration must be positive but got: " + formatDuration(duration));
     }
     if (backups != null && backups <= 0) {
       throw new BitferryError("Invalid cadence backup count " + backups + ": must be positive");
@@ -74,7 +74,7 @@ public record Cadence(
     if (parts.length == 1) {
       String part = parts[0].trim();
       if (part.matches("^[0-9]+$")) {
-        cnt = Integer.parseInt(part);
+        cnt = parseCount(part);
       } else {
         dur = parseDuration(part);
       }
@@ -94,7 +94,8 @@ public record Cadence(
     try {
       return Integer.parseInt(s);
     } catch (NumberFormatException e) {
-      throw new BitferryError("Invalid cadence backup count " + s + ": expected integer", e);
+      // Also the out-of-range integers: the text is a number, just not one that fits
+      throw new BitferryError("Invalid cadence backup count " + s + ": expected a positive integer in the 32-bit range", e);
     }
   }
 
@@ -114,14 +115,19 @@ public record Cadence(
     if (amount <= 0) {
       throw new BitferryError("Duration must be positive but got: " + s);
     }
-    return switch (unit) {
-      case 's' -> Duration.ofSeconds(amount);
-      case 'm' -> Duration.ofMinutes(amount);
-      case 'h' -> Duration.ofHours(amount);
-      case 'd' -> Duration.ofDays(amount);
-      case 'w' -> Duration.ofDays(amount * 7);
-      default -> throw new BitferryError("Unknown duration unit " + unit + " in " + s + ": expected s, m, h, d, or w");
-    };
+    try {
+      return switch (unit) {
+        case 's' -> Duration.ofSeconds(amount);
+        case 'm' -> Duration.ofMinutes(amount);
+        case 'h' -> Duration.ofHours(amount);
+        case 'd' -> Duration.ofDays(amount);
+        case 'w' -> Duration.ofDays(Math.multiplyExact(amount, 7));
+        default -> throw new BitferryError("Unknown duration unit " + unit + " in " + s + ": expected s, m, h, d, or w");
+      };
+    } catch (ArithmeticException e) {
+      // The number does not fit a Duration: reported, not escaped as a raw overflow
+      throw new BitferryError("Invalid duration " + s + ": too large", e);
+    }
   }
 
   /// Format the cadence as a canonical CLI/UI string, e.g. "7d,5".

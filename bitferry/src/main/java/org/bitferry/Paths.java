@@ -53,12 +53,35 @@ public final class Paths {
     return result;
   }
 
+  /// Whether the locations scanned without any configuration apply: the
+  /// `bitferry.implicitScan=false` system property switches them off. The test JVMs
+  /// run that way - probing the developer's real home and mount roots would restore,
+  /// and let the tests commit into, the live Bitferry volumes.
+  private static boolean implicitScan() {
+    return !"false".equalsIgnoreCase(System.getProperty("bitferry.implicitScan"));
+  }
+
+  /// The locations scanned without any configuration: the user's home directory and
+  /// the mounted file system roots (see [Paths#implicitScan]). The home directory
+  /// that is not a valid path cannot be probed and is skipped.
+  public static List<Path> implicitRoots() {
+    if (!implicitScan()) return List.of();
+    List<Path> roots = new ArrayList<>();
+    try {
+      roots.add(Path.of(System.getProperty("user.home")));
+    } catch (InvalidPathException ignored) {
+      // The unparseable home directory cannot be probed
+    }
+    roots.addAll(Manager.mountPoints());
+    return roots;
+  }
+
   /// Whether the specified location is covered by the volume scanning policy: the
   /// persisted per-site scanned locations, the BITFERRY_PATH entries, the
-  /// bitferry.path property, the user's home directory, or the mounted file system
-  /// roots. The probing is exact-root (no recursion), so the uncovered locations
-  /// host the volumes the next start will not discover - the frontends offer
-  /// adding them to the scanned locations upon the creation.
+  /// bitferry.path property, and the implicit roots ([Paths#implicitRoots]) unless
+  /// switched off. The probing is exact-root (no recursion), so the uncovered
+  /// locations host the volumes the next start will not discover - the frontends
+  /// offer adding them to the scanned locations upon the creation.
   public static boolean covers(Path location) {
     Path canonical = Bitferry.canonicalize(location);
     List<Path> roots = new ArrayList<>();
@@ -74,8 +97,7 @@ public final class Paths {
         // The unparseable entries cannot cover anything
       }
     }
-    roots.add(Path.of(System.getProperty("user.home")));
-    roots.addAll(Manager.mountPoints());
+    roots.addAll(implicitRoots());
     for (Path root : roots) {
       try {
         if (Bitferry.canonicalize(root).equals(canonical)) return true;
@@ -115,7 +137,9 @@ public final class Paths {
     try {
       prefs.flush();
     } catch (BackingStoreException e) {
-      LOG.log(Level.WARNING, () -> "The Bitferry volume search paths persistence failed: " + e);
+      // The node holds the new list in memory while the disk keeps the old one:
+      // report the failure - the callers must not claim a persisted change
+      throw new BitferryError("The Bitferry volume search paths were not saved and apply to this run only: " + e.getMessage(), e);
     }
   }
 

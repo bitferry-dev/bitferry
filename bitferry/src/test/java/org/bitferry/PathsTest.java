@@ -47,10 +47,20 @@ class PathsTest {
       // The listed location rides the per-site scanned locations
       Paths.save(List.of(unlisted.toString()));
       assertTrue(Paths.covers(unlisted));
-      // The home directory and the mount roots are scanned by the policy
-      assertTrue(Paths.covers(Path.of(System.getProperty("user.home"))));
-      if (unlisted.getRoot() != null) {
-        assertTrue(Paths.covers(unlisted.getRoot()), () -> "the mount root must cover: " + unlisted.getRoot());
+      // The home directory and the mount roots are scanned by the policy. The test
+      // JVM runs with the implicit scan switched off (see
+      // testJvmRunsWithoutTheImplicitScanRoots), so the policy leg is exercised with
+      // it back on for the duration of the two checks
+      String implicitScan = System.getProperty("bitferry.implicitScan");
+      System.setProperty("bitferry.implicitScan", "true");
+      try {
+        assertTrue(Paths.covers(Path.of(System.getProperty("user.home"))));
+        if (unlisted.getRoot() != null) {
+          assertTrue(Paths.covers(unlisted.getRoot()), () -> "the mount root must cover: " + unlisted.getRoot());
+        }
+      } finally {
+        if (implicitScan == null) System.clearProperty("bitferry.implicitScan");
+        else System.setProperty("bitferry.implicitScan", implicitScan);
       }
     } finally {
       if (saved != null) {
@@ -60,5 +70,18 @@ class PathsTest {
       }
       node.flush();
     }
+  }
+
+  /// The test JVM must stay isolated from the developer's real volumes: the Gradle
+  /// test tasks switch the implicit scan roots off (the home directory and the mount
+  /// points host the live volumes on the development machine - a test run reaching
+  /// them rewrites their storages). A failing check means the JVM was started
+  /// without the isolation (an IDE run, a changed build): do not run the suites.
+  @Test
+  void testJvmRunsWithoutTheImplicitScanRoots() {
+    assertEquals("false", System.getProperty("bitferry.implicitScan"),
+      "the test JVM must start with -Dbitferry.implicitScan=false (the Gradle test tasks do)");
+    assertTrue(Paths.implicitRoots().isEmpty());
+    assertFalse(Paths.covers(Path.of(System.getProperty("user.home"))));
   }
 }

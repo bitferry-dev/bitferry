@@ -627,7 +627,7 @@ public final class TaskWizardController implements TaskDraft {
       case SOURCE -> is(Restore.OPERATION) ? "Repository" : is(Equalize.OPERATION) ? "One directory" : "Source";
       case DESTINATION -> is(Backup.OPERATION) ? "Repository" : is(Equalize.OPERATION) ? "Another directory" : "Destination";
       case PASSWORD -> "Password";
-      case MASS_RUN -> "Mass run";
+      case MASS_RUN -> "Execute";
       case FINISH -> "Finish";
     };
   }
@@ -650,8 +650,8 @@ public final class TaskWizardController implements TaskDraft {
         ? new LocationTexts("Which repository holds the backup?",
           "Pick the folder that holds the backup repository. It can be on any disk, a network share or cloud storage.")
         : new LocationTexts("Where should the files be put back?",
-          "Pick the folder that receives the files. It must be a Bitferry volume: the task and the repository "
-          + "password are stored in it.");
+          "Pick the folder that receives the files. Files that are already there with the same names are replaced; "
+          + "the other files are kept. It must be a Bitferry volume: the task and the repository password are stored in it.");
     }
     // An encrypted sync keeps its password in the volume of its source (the
     // unencrypted end) and stores the other end encrypted
@@ -1263,7 +1263,7 @@ public final class TaskWizardController implements TaskDraft {
     }
     if (restic() || encryptedSync()) addSummary("Password kept:", keyring ? "on this computer" : "on the Bitferry volume");
     if (encryptedSync() && !enteredSalt.isEmpty()) addSummary("Salt:", "custom salt");
-    addSummary("Mass run:", manual ? "manual only (excluded from Execute)" : "included in Execute");
+    addSummary("Runs with Execute:", manual ? "no, only on its own" : "yes, with the other tasks");
 
     defaultsList.getChildren().clear();
     if (is(Backup.OPERATION)) {
@@ -1272,7 +1272,8 @@ public final class TaskWizardController implements TaskDraft {
       addDefault("Snapshots are kept: one per hour for the last day, one per day for the last week, one per week for "
         + "the last month, one per month for the last year, and one per year beyond that.");
     } else if (is(Restore.OPERATION)) {
-      addDefault("The newest snapshot is restored.");
+      addDefault("The newest snapshot is restored. Files that are already in the destination with the same names "
+        + "are replaced; the other files there are kept.");
     } else {
       addDefault(decrypts()
         ? "Encrypted files from the source are decrypted with the password, using the standard options."

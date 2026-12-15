@@ -53,12 +53,14 @@ final class TaskWizard {
       event.consume();
       wizard.back();
     });
+    // Both the step advance and the finish report a rejected input the same way: the
+    // validation alert (the structured one for the failures it knows how to parse)
     next.addEventFilter(ActionEvent.ACTION, event -> {
       event.consume();
       try {
         wizard.next();
       } catch (RuntimeException e) {
-        Dialogs.showError(context, "Cannot continue", e);
+        Dialogs.showValidationError(context, e);
       }
     });
     // The pre-commit check runs before the dialog can dismiss (the same guard as the
@@ -101,9 +103,5 @@ final class TaskWizard {
     finish.setVisible(last);
     finish.setManaged(last);
     finish.setDefaultButton(last);
-  }
-
-  private static String message(RuntimeException e) {
-    return e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
   }
 }

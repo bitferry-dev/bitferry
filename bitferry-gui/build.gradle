@@ -38,7 +38,17 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // The predictable suite order in the combined runs: the suites no longer share a
+    // preferences store (each test task isolates its JVM - see the root of the core
+    // module build), the ordering costs nothing
     mustRunAfter ':bitferry:test', ':bitferry-cli:test'
+    // The test JVM must not see the developer's real configuration (the live volumes
+    // in particular): see the isolateTestJvm note in bitferry/build.gradle
+    def testPrefs = layout.buildDirectory.dir('test-prefs')
+    systemProperty 'java.util.prefs.userRoot', testPrefs.get().toString()
+    systemProperty 'bitferry.implicitScan', 'false'
+    environment 'BITFERRY_PATH', ''
+    doFirst { delete testPrefs.get().asFile }
 }
 
 application {

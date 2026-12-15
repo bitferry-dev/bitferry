@@ -174,7 +174,7 @@ public abstract class RcloneTaskCommand implements Callable<Integer>, HasCommonO
     // The simulated creation writes nothing (the storages hold no such task): surface
     // it - the silent exit would read as a success (mirroring the backup advisory)
     if (m.simulate()) {
-      spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint the task creation simulated (nothing was written); re-run without --dry-run to create the task for real|@"));
+      spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint Task creation simulated (nothing was written); re-run without --dry-run to create the task for real|@"));
     }
     return incomplete ? 1 : 0;
   }

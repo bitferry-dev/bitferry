@@ -37,30 +37,30 @@ public final class VolumeEndpoint implements Endpoint {
     // through creation/restoration on POSIX hosts.
     String universal = raw.replace('\\', '/');
     if (universal.startsWith("/") || universal.matches("(?s)^[A-Za-z]:.*")) {
-      throw new BitferryError("Invalid Bitferry volume -relative path " + raw);
+      throw new BitferryError("Invalid Bitferry volume-relative path " + raw);
     }
     for (String segment : universal.split("/", -1)) {
       if ("..".equals(segment)) {
-        throw new BitferryError("Invalid Bitferry volume -relative path " + raw);
+        throw new BitferryError("Invalid Bitferry volume-relative path " + raw);
       }
     }
     Path p = Path.of(universal);
     for (Path element : p) {
-      if (element.toString().equals("..")) throw new BitferryError("Invalid Bitferry volume -relative path " + raw);
+      if (element.toString().equals("..")) throw new BitferryError("Invalid Bitferry volume-relative path " + raw);
     }
-    if (p.isAbsolute()) throw new BitferryError("Invalid Bitferry volume -relative path " + raw);
+    if (p.isAbsolute()) throw new BitferryError("Invalid Bitferry volume-relative path " + raw);
     // The rooted relative paths (".../dir", "\\dir", "C:dir") pass the isAbsolute()
     // check on Windows yet resolve() re-anchors them at the volume root's drive (or
     // the given drive), escaping the volume - reject any path carrying a root component
     // (a crafted storage descriptor or a ':tag:/dir' specifier typo must not escape)
-    if (p.getRoot() != null) throw new BitferryError("Invalid Bitferry volume -relative path " + raw);
+    if (p.getRoot() != null) throw new BitferryError("Invalid Bitferry volume-relative path " + raw);
     this.manager = manager;
     this.vtag = vtag;
     // Normalize into universal '/'-separated relative form
     String rendered = p.normalize().toString().replace(File.separatorChar, '/');
     if (rendered.isEmpty()) rendered = ".";
     if ("..".equals(rendered) || rendered.startsWith("../") || rendered.startsWith("/")) {
-      throw new BitferryError("Invalid Bitferry volume -relative path " + raw);
+      throw new BitferryError("Invalid Bitferry volume-relative path " + raw);
     }
     this.path = rendered;
     // Enforce sandbox containment at creation/restoration time whenever the volume is loaded
@@ -87,11 +87,11 @@ public final class VolumeEndpoint implements Endpoint {
     Path root = volume.root();
     Path normalized = root.resolve(relative).normalize();
     if (!normalized.startsWith(root)) {
-      throw new BitferryError("Invalid Bitferry volume -relative path " + relative + ": it escapes the volume root " + root);
+      throw new BitferryError("Invalid Bitferry volume-relative path " + relative + ": it escapes the volume root " + root);
     }
     Path canonical = Bitferry.canonicalize(normalized);
     if (!canonical.startsWith(root)) {
-      throw new BitferryError("Invalid Bitferry volume -relative path " + relative + ": resolved path " + canonical + " escapes the volume root " + root);
+      throw new BitferryError("Invalid Bitferry volume-relative path " + relative + ": resolved path " + canonical + " escapes the volume root " + root);
     }
     return canonical;
   }
@@ -115,10 +115,20 @@ public final class VolumeEndpoint implements Endpoint {
     return Optional.of(vtag);
   }
 
+  /// Return the volume the endpoint is bound to. The caller's message prefixes the
+  /// error as the context (the caller knows the operation requiring the volume),
+  /// while the specific cause rides the appended parenthesis.
   @Override
   public Volume requireVolume(Manager manager, String message) {
     Volume volume = manager.volumes().get(vtag);
-    if (volume == null || !volume.isLive()) throw new BitferryError("No volume " + vtag + " is registered");
+    if (volume == null) {
+      throw new BitferryError(message
+        + " (Bitferry volume " + vtag + " is not available - its media is not attached,"
+        + " or its storage was removed or could not be restored)");
+    }
+    if (!volume.isLive()) {
+      throw new BitferryError(message + " (Bitferry volume " + vtag + " is deleted)");
+    }
     return volume;
   }
 

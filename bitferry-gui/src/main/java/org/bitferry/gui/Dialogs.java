@@ -83,10 +83,15 @@ final class Dialogs {
 
   /// Show an exception as a structured [MessageDialog] error alert.
   static void showError(AppContext context, String title, Throwable e) {
-    String raw = e != null && e.getMessage() != null && !e.getMessage().isBlank()
-      ? e.getMessage().trim()
-      : (e != null ? e.getClass().getSimpleName() : "Unknown error");
-    showStructuredError(context, title, raw);
+    showStructuredError(context, title, describe(e));
+  }
+
+  /// The user-facing text of a failure: its message, or the exception type when it
+  /// carries none (a bare NullPointerException must not surface as "null").
+  static String describe(Throwable e) {
+    if (e == null) return "Unknown error";
+    String message = e.getMessage();
+    return message != null && !message.isBlank() ? message.trim() : e.getClass().getSimpleName();
   }
 
   private static void showStructuredError(AppContext context, String title, RuntimeException e) {
@@ -97,7 +102,11 @@ final class Dialogs {
     String raw = rawMessage != null && !rawMessage.isBlank() ? rawMessage.trim() : "Unknown error";
     int probeIdx = raw.indexOf(" [probe exit code ");
     if (probeIdx > 0 && raw.endsWith("]")) {
-      String summary = capitalize(raw.substring(0, probeIdx).trim());
+      // "<statement> (<cause>) [probe exit code N, rclone reported: ...]": the
+      // statement names the location and the parenthetical carries the cause the
+      // backend output established (see RcloneExecutor.conform) - each gets its
+      // own row, and the paragraph keeps the statement only
+      String summary = raw.substring(0, probeIdx).trim();
       String probeBody = raw.substring(probeIdx + 2, raw.length() - 1);
       String reportedMarker = ", rclone reported: ";
       int reportedIdx = probeBody.indexOf(reportedMarker);
@@ -113,11 +122,17 @@ final class Dialogs {
         }
       }
       String location = extractQuotedPath(summary);
+      String cause = extractTrailingParenthetical(summary);
+      String statement = summary;
+      if (cause != null) statement = statement.substring(0, statement.length() - cause.length() - 2);
+      if (location != null) statement = statement.replace(" in '" + location + "'", "");
+      String paragraph = capitalize(statement.trim()) + ".";
+      String causeText = cause == null ? null : capitalize(cause);
       alert(context, Alert.AlertType.ERROR, title, b -> {
-        b.paragraph(summary.replaceAll(" \\([^)]*\\)$", "") + ".");
+        b.paragraph(paragraph);
         b.detail(d -> {
           if (location != null) d.row("Location", s -> s.path(location));
-          d.row("Cause", s -> s.danger("Wrong password/salt or filename encryption mode"));
+          if (causeText != null) d.row("Cause", s -> s.danger(causeText));
           d.row("Probe exit", s -> s.mono(exitCode));
         });
         if (!lines.isEmpty()) {
@@ -167,6 +182,14 @@ final class Dialogs {
     int start = text.indexOf('\'');
     int end = start >= 0 ? text.indexOf('\'', start + 1) : -1;
     return end > start ? text.substring(start + 1, end) : null;
+  }
+
+  /// The content of the parenthetical the text ends with ("... (wrong password)"
+  /// yields "wrong password"), or null when the text does not end with one.
+  private static String extractTrailingParenthetical(String text) {
+    if (!text.endsWith(")")) return null;
+    int open = text.lastIndexOf('(');
+    return open >= 0 ? text.substring(open + 1, text.length() - 1) : null;
   }
 
 
@@ -243,10 +266,12 @@ final class Dialogs {
     if (exists) {
       Optional<ButtonType> result = MessageDialog.create(Alert.AlertType.WARNING, "Overwrite Bitferry volume")
         .owner(context)
-        .paragraph("An existing Bitferry volume storage file was found at this location.")
+        .paragraph("This folder already holds a Bitferry volume. Overwriting it replaces its storage file: the tasks stored in it are lost together with the passwords kept in its vault.")
+        .paragraph(s -> s.muted("The other contents of the folder are kept."))
         .detail(d -> d.row("Location", s -> s.path(path)))
         .prompt("Overwrite existing Bitferry volume?")
         .buttons(ButtonType.YES, ButtonType.NO)
+        .defaultButton(ButtonType.NO)
         .showAndWait(dialogPrompter);
       if (result.isEmpty() || result.get() != ButtonType.YES) return;
     }
@@ -262,9 +287,9 @@ final class Dialogs {
       ButtonType createWithout = new ButtonType("Create without adding", ButtonBar.ButtonData.NO);
       Optional<ButtonType> choice = MessageDialog.create(Alert.AlertType.CONFIRMATION, "Bitferry volume discovery")
         .owner(context)
-        .paragraph("Bitferry does not scan this location automatically, so the new Bitferry volume will not be discovered.")
+        .paragraph("Bitferry does not scan this location automatically, so it will not discover the new volume on its next start.")
         .detail(d -> d.row("Location", s -> s.path(path)))
-        .prompt("Add this location to scanned locations?")
+        .prompt("Add this location to the volume search paths?")
         .buttons(createAndAdd, createWithout, ButtonType.CANCEL)
         .showAndWait(discoveryPrompter);
       if (choice.isEmpty() || choice.get() == ButtonType.CANCEL) return;
@@ -301,7 +326,7 @@ final class Dialogs {
         Volume volume = Volume.create(manager, path);
         manager.commit();
         if (manager.simulate) {
-          logs.log("Simulated Bitferry volume " + AnsiFormat.tag(volume.tag()) + " creation at " + AnsiFormat.path(volume.root()));
+          logs.log("Simulated Bitferry volume " + AnsiFormat.tag(volume.tag()) + " creation (nothing was written) at " + AnsiFormat.path(volume.root()));
         } else {
           logs.log("Bitferry volume " + AnsiFormat.tag(volume.tag()) + " created at " + AnsiFormat.path(volume.root()));
         }
@@ -311,8 +336,14 @@ final class Dialogs {
           List<String> roots = new ArrayList<>(org.bitferry.Paths.load());
           if (!roots.contains(canonical.toString())) {
             roots.add(canonical.toString());
-            org.bitferry.Paths.save(roots);
-            logs.log("The location " + AnsiFormat.path(canonical) + " added to the scanned locations");
+            try {
+              org.bitferry.Paths.save(roots);
+              logs.log("The location " + AnsiFormat.path(canonical) + " was added to the volume search paths");
+            } catch (BitferryError e) {
+              // The volume is created already: the location that stayed unpersisted
+              // is a warning, not a creation failure
+              logs.log(AnsiFormat.warning("The location " + AnsiFormat.path(canonical) + " was not added to the volume search paths: " + e.getMessage()));
+            }
           }
         }
         context.fireModelChanged();
@@ -332,7 +363,7 @@ final class Dialogs {
       alert(context, Alert.AlertType.WARNING, "Busy", "A run is in progress; wait for it to finish.");
       return;
     }
-    showTaskDialog(context, logs, "New task", "Create a new file processing task", "Create",
+    showTaskDialog(context, logs, "New task", "Create a new task", "Create",
       TaskFormController.load(context, null), null);
   }
 
@@ -356,7 +387,7 @@ final class Dialogs {
       alert(context, Alert.AlertType.WARNING, "Busy", "A run is in progress; wait for it to finish.");
       return;
     }
-    showTaskDialog(context, logs, "Modify task " + task.tag(), "Modify existing file processing task " + task.tag() + " parameters", "Save",
+    showTaskDialog(context, logs, "Modify task " + task.tag(), "Modify the settings of task " + task.tag(), "Save",
       TaskFormController.load(context, task), task);
   }
 
@@ -392,6 +423,12 @@ final class Dialogs {
         form.validate();
         if (task == null) {
           Task candidate = buildCandidateTask(context, form, null);
+          // The wipe of an existing repository is confirmed before the backends are
+          // probed and the dialog closes: a refusal keeps everything that was typed
+          if (!confirmRepositoryWipe(context, candidate)) {
+            event.consume();
+            return;
+          }
           candidate.conform();
         }
       } catch (RuntimeException e) {
@@ -405,6 +442,31 @@ final class Dialogs {
       if (task == null) createTask(context, logs, form);
       else applyTaskModification(context, logs, task, form);
     });
+  }
+
+  /// Hook for tests to intercept the existing-repository wipe confirmation instead of
+  /// blocking on user interaction.
+  static java.util.function.Function<Alert, Optional<ButtonType>> wipePrompter = Dialog::showAndWait;
+
+  /// Whether the creation may go on. A new backup task carrying the Format flag erases
+  /// the repository found at its destination with all its snapshots - the one
+  /// destructive step of a task creation (the wizard carries no Format flag), so it is
+  /// confirmed on its own. False when the user declined or dismissed the confirmation.
+  static boolean confirmRepositoryWipe(AppContext context, Task candidate) {
+    if (!(candidate instanceof Backup backup) || !Boolean.TRUE.equals(backup.formatMode())) return true;
+    Endpoint repository = backup.repoEndpoint();
+    if (!Restic.isRepository(repository)) return true;
+    ButtonType erase = new ButtonType("Erase and create", ButtonBar.ButtonData.OK_DONE);
+    Optional<ButtonType> result = MessageDialog.create(Alert.AlertType.WARNING, "Erase existing repository")
+      .owner(context)
+      .paragraph("The destination folder already holds a Restic repository.")
+      .detail(d -> d.row("Repository", s -> s.path(repository.processOpts())))
+      .paragraph(s -> s.warning("Creating the task erases this repository with all its snapshots before a new one is made in its place."))
+      .prompt("Erase it and create a new repository?")
+      .buttons(erase, ButtonType.CANCEL)
+      .defaultButton(ButtonType.CANCEL)
+      .showAndWait(wipePrompter);
+    return result.isPresent() && result.get() == erase;
   }
 
   // Build a candidate task instance from the draft entries (pre-commit validation and
@@ -497,15 +559,17 @@ final class Dialogs {
         // of claiming a plain creation - the pending initialization materializes upon
         // the first real run/commit once the simulation mode is off
         logs.log(manager.simulate
-          ? "Task " + AnsiFormat.tag(candidate.tag()) + " creation simulated (nothing was written, repository not initialized; run with the simulation mode off to create the task for real): " + AnsiFormat.task(candidate)
+          ? "Simulated task " + AnsiFormat.tag(candidate.tag()) + " creation (nothing was written"
+            + (candidate instanceof Backup ? ", repository not initialized" : "")
+            + "); run with the simulation mode off to create the task for real: " + AnsiFormat.task(candidate)
           : "Task " + AnsiFormat.tag(candidate.tag()) + " created: " + AnsiFormat.task(candidate));
         if (form.keyring() && candidate.usesVault()) {
           if (!KeyringVault.INSTANCE.available()) {
-            logs.log("Password kept in the volume vault (no usable OS keyring on the host)");
+            logs.log("Password kept in the Bitferry volume (this computer has no usable keyring)");
           } else {
             try {
               if (!candidate.vaultVolume().isFixed()) {
-                logs.log("Password stored in the OS keyring (the vault volume resides on removable media - the token will not travel with it)");
+                logs.log("Password stored in the keyring (the task's volume resides on removable media, so the password will not travel with it)");
               }
             } catch (BitferryError ignored) {
               // No volume-resident end: the persistence check reports it separately
@@ -514,8 +578,8 @@ final class Dialogs {
         }
         context.fireModelChanged();
       } catch (RuntimeException e) {
-        logs.log(AnsiFormat.error("Task creation failed: " + e.getMessage()));
-        Platform.runLater(() -> errorAlert(context, "Task creation failed", e.getMessage()));
+        logs.log(AnsiFormat.error("Task creation failed: " + describe(e)));
+        Platform.runLater(() -> errorAlert(context, "Task creation failed", e));
       }
     });
   }
@@ -623,10 +687,10 @@ final class Dialogs {
           // difference is not a user decision, so the migration is skipped instead of
           // attempting the doomed retrieval
           if (heldKeyring && !org.bitferry.vault.KeyringVault.INSTANCE.available() && !wantKeyring) {
-            logs.log("Password stays in the OS keyring (no usable keyring on this host to migrate it from)");
+            logs.log("The password storage was not changed (this computer has no usable keyring, so the password cannot be moved out of it)");
           } else if (wantKeyring != heldKeyring) {
             current.migrateVault(wantKeyring);
-            logs.log("Password storage moved to the " + (wantKeyring ? "OS keyring" : "volume vault") + " for task " + AnsiFormat.tag(current.tag()));
+            logs.log("Password storage moved to " + (wantKeyring ? "the keyring" : "the Bitferry volume") + " for task " + AnsiFormat.tag(current.tag()));
           }
         }
 
@@ -639,9 +703,9 @@ final class Dialogs {
           List<String> stale = manager.passwd((Restic) current, form.password());
           logs.log("Password updated for task " + AnsiFormat.tag(current.tag()));
           if (!stale.isEmpty()) {
-            logs.log(AnsiFormat.error("Warning: the co-repository task(s) " + String.join(", ", stale)
-              + " were not reachable - their stored passwords were not updated (their hosting volumes are not restored)."
-              + " The unreachable tasks' runs will fail the authentication until the token is re-synced (by the auto-heal upon their next run, or by re-entering the password)"));
+            logs.log(AnsiFormat.warning("The co-repository " + AnsiFormat.count(stale.size(), "task") + " " + String.join(", ", stale)
+              + " could not be reached, so their stored passwords were not updated (the volumes holding them are not attached at the moment)."
+              + " Their next runs re-sync the stored password from a sibling task automatically, or the password can be re-entered"));
           }
         }
 
@@ -649,8 +713,8 @@ final class Dialogs {
         logs.log("Task " + AnsiFormat.tag(current.tag()) + " modified: " + AnsiFormat.task(current));
         context.fireModelChanged();
       } catch (RuntimeException e) {
-        logs.log(AnsiFormat.error("Task modification failed: " + e.getMessage()));
-        Platform.runLater(() -> errorAlert(context, "Task modification failed", e.getMessage()));
+        logs.log(AnsiFormat.error("Task modification failed: " + describe(e)));
+        Platform.runLater(() -> errorAlert(context, "Task modification failed", e));
       }
     });
   }
@@ -676,8 +740,8 @@ final class Dialogs {
         // The whole unchecked family surfaces (the BitferryError along with the
         // invalid-path/security-style failures): neither the log nor the alert
         // may be silently skipped
-        logs.log(AnsiFormat.error(title + " failed: " + e.getMessage()));
-        Platform.runLater(() -> errorAlert(context, title + " failed", e.getMessage()));
+        logs.log(AnsiFormat.error(title + " failed: " + describe(e)));
+        Platform.runLater(() -> errorAlert(context, title + " failed", e));
       }
     });
   }
@@ -709,8 +773,8 @@ final class Dialogs {
   }
 
   /// The error alert dialog (the failures also travel into the general log).
-  static void errorAlert(AppContext context, String title, String text) {
-    showStructuredError(context, title, text);
+  static void errorAlert(AppContext context, String title, Throwable e) {
+    showError(context, title, e);
   }
 
   static void alert(AppContext context, Alert.AlertType type, String title, String text) {
@@ -735,18 +799,19 @@ final class Dialogs {
     if (result.isEmpty()) return;
     List<String> updated = result.get();
     if (updated.equals(current)) {
-      logs.log("Bitferry volume search path unchanged");
+      logs.log("Bitferry volume search paths unchanged");
       return;
     }
     try {
       org.bitferry.Paths.save(updated);
     } catch (BitferryError e) {
-      // The separator characters cannot be persisted unambiguously: refuse the entry
-      // instead of silently splitting it into two on the following load
-      alert(context, javafx.scene.control.Alert.AlertType.ERROR, "Invalid search path", e.getMessage());
+      // A separator-bearing entry cannot be persisted unambiguously (it would split
+      // into two on the following load), and a failed flush keeps the new list in
+      // the memory only: report the refusal instead of a change
+      alert(context, javafx.scene.control.Alert.AlertType.ERROR, "Search paths not saved", e.getMessage());
       return;
     }
-    logs.log("Bitferry volume search path updated: " + updated.size() + " directory(ies)");
+    logs.log("Bitferry volume search paths updated: " + AnsiFormat.count(updated.size(), "directory"));
     context.reload();
   }
 
@@ -759,7 +824,7 @@ final class Dialogs {
     List<Repair.Operation> operations = Repair.operationsFor(task);
     if (operations.isEmpty()) {
       alert(context, javafx.scene.control.Alert.AlertType.INFORMATION, "Repair",
-        "No repair operations are available for " + task.backend() + " tasks (yet).");
+        "No repair operations are available for " + task.backend() + " tasks.");
       return;
     }
     ChoiceDialog<Repair.Operation> operationPicker = new ChoiceDialog<>(operations.getFirst(), operations);
@@ -780,7 +845,7 @@ final class Dialogs {
       Platform.runLater(() -> {
         if (!ok) {
           alert(context, Alert.AlertType.ERROR, "Repair preview failed", b -> {
-            b.paragraph(s -> s.text("Repair preview failed for task ").bold(task.tag()).text(" (").text(operation.label()).text(")."));
+            b.paragraph(s -> s.text("The dry run of the repair did not succeed for task ").bold(task.tag()).text(" (").text(operation.label()).text(")."));
             if (!preview.isEmpty()) b.preview("Output", preview, "(no output)");
           });
           return;
@@ -808,8 +873,9 @@ final class Dialogs {
       builder.paragraph(s -> s.warning(operation.description()));
     }
     builder
-      .preview("Preview (simulated)", preview, "(no output; nothing to remove)")
+      .preview("Preview (simulated)", preview, operation.destructive() ? "(no output; nothing to remove)" : "(no output)")
       .buttons(proceed, ButtonType.CANCEL)
+      .defaultButton(ButtonType.CANCEL)
       .showAndWait(dialogPrompter)
       .filter(proceed::equals).ifPresent(x ->
         runAsync(context, "Repair", () -> {
@@ -882,7 +948,7 @@ final class Dialogs {
       Window window = owner != null && owner.getScene() != null ? owner.getScene().getWindow() : context.ownerWindow;
       if (window != null) dialog.initOwner(window);
       dialog.setTitle("Chain endpoint from task");
-      dialog.setHeaderText("Pick an existing task's intact endpoint");
+      dialog.setHeaderText(intactOnly ? "Pick an intact endpoint of an existing task" : "Pick an endpoint of an existing task");
       dialog.setResizable(true);
       dialog.getDialogPane().getButtonTypes().setAll(ButtonType.OK, ButtonType.CANCEL);
       Button selectBtn = (Button) dialog.getDialogPane().lookupButton(ButtonType.OK);

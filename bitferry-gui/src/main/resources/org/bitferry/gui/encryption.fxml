@@ -34,7 +34,7 @@
   </fx:define>
   <children>
     <Label fx:id="hintLabel" text="Encryption:"/>
-    <Label fx:id="noCryptHint" text="(none) — pick a crypt mode via the task form radios"/>
+    <Label fx:id="noCryptHint" text="(none): pick the encryption mode in the task form"/>
 
     <Label fx:id="profileLabel" text="Encryption options:"/>
     <HBox fx:id="profileControl" spacing="6">
@@ -53,7 +53,7 @@
     <Label fx:id="passwordLabel" text="Password:"/>
     <PasswordField fx:id="password"/>
 
-    <Label fx:id="passwordConfirmLabel" text="Confirm:"/>
+    <Label fx:id="passwordConfirmLabel" text="Repeat:"/>
     <PasswordField fx:id="passwordConfirm"/>
 
     <Label fx:id="saltLabel" text="Salt:"/>
@@ -63,13 +63,13 @@
       </tooltip>
     </PasswordField>
 
-    <Label fx:id="saltConfirmLabel" text="Confirm:"/>
+    <Label fx:id="saltConfirmLabel" text="Repeat:"/>
     <PasswordField fx:id="saltConfirm" disable="true"/>
 
     <Label fx:id="keyringLabel" text="Password storage:"/>
     <HBox fx:id="keyring" spacing="12" alignment="CENTER_LEFT">
-      <RadioButton fx:id="keyringChoice" text="user keyring (stays on this host)" toggleGroup="$passwordStorage"/>
-      <RadioButton fx:id="vaultChoice" text="volume vault (travels with the volume)" toggleGroup="$passwordStorage" selected="true"/>
+      <RadioButton fx:id="keyringChoice" text="On this computer (keyring)" toggleGroup="$passwordStorage"/>
+      <RadioButton fx:id="vaultChoice" text="In the Bitferry volume (travels with it)" toggleGroup="$passwordStorage" selected="true"/>
     </HBox>
   </children>
 </GridPane>

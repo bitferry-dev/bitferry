@@ -156,25 +156,42 @@ public final class SnapshotTagController {
 
   private void startScan() {
     if (repository == null) {
-      setScanning(false, "Repository endpoint is missing — showing local entries only.");
+      setScanning(false, "The repository is not specified: the entries of the local backup tasks are shown.");
+      scanBtn.setDisable(true);
+      activeScan = CompletableFuture.completedFuture(null);
+      return;
+    }
+    // The repository folder may be absent (its Bitferry volume is not attached): say
+    // so instead of running restic into a failure
+    if (!Restic.isRepository(repository)) {
+      String location;
+      try {
+        location = repository.processOpts();
+      } catch (BitferryError e) {
+        location = null;
+      }
+      setScanning(false, location == null
+        ? "The repository is not available now (its Bitferry volume is not attached): the entries of the local backup tasks are shown."
+        : "No Restic repository was found at " + location + " (the Bitferry volume holding it may not be attached): the entries of the local backup tasks are shown.");
       scanBtn.setDisable(true);
       activeScan = CompletableFuture.completedFuture(null);
       return;
     }
     if (password == null || password.isEmpty()) {
-      setScanning(false, "No repository password set — enter password in Security to scan repository tags.");
+      setScanning(false, "The repository password is not set: enter it under Security to read the snapshots of the repository.");
       scanBtn.setDisable(true);
       activeScan = CompletableFuture.completedFuture(null);
       return;
     }
     if (context == null) {
-      setScanning(false, "No application context available.");
+      setScanning(false, "The repository cannot be read here: the entries of the local backup tasks are shown.");
+      scanBtn.setDisable(true);
       activeScan = CompletableFuture.completedFuture(null);
       return;
     }
 
     long seq = scanSeq.incrementAndGet();
-    setScanning(true, "Extracting snapshot tags from repository...");
+    setScanning(true, "Reading the snapshots of the repository...");
 
     Manager mgr = context.manager();
     activeScan = CompletableFuture.runAsync(() -> {
@@ -188,12 +205,13 @@ public final class SnapshotTagController {
             .filter(t -> !Tags.MARKER.equals(t))
             .distinct()
             .count();
-          setScanning(false, "Found " + snapshots.size() + " snapshot(s), " + tagCount + " tag(s).");
+          setScanning(false, "Found " + snapshots.size() + (snapshots.size() == 1 ? " snapshot, " : " snapshots, ")
+            + tagCount + (tagCount == 1 ? " tag." : " tags."));
         });
       } catch (RuntimeException e) {
         Platform.runLater(() -> {
           if (scanSeq.get() != seq) return;
-          setScanning(false, "Repository scan failed: " + e.getMessage());
+          setScanning(false, "The repository could not be read: " + Dialogs.describe(e));
         });
       }
     }, context.operations());

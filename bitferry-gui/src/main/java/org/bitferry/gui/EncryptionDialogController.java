@@ -32,9 +32,9 @@ public final class EncryptionDialogController {
   private static final double LABEL_COLUMN_FLOOR = 130;
 
   /// The password-storage tooltips shared with the task creation wizard.
-  static final String KEYRING_HINT = "The OS keyring (Windows Credential Manager, macOS Keychain, GNOME Keyring): machine- and user-bound, recommended for the fixed volumes — the tokens do not travel with the removable media";
-  static final String KEYRING_UNAVAILABLE_HINT = "No usable OS keyring on this host — the volume vault keeps serving";
-  static final String VAULT_HINT = "The vault section of the storage of the volume hosting the unencrypted end: the token travels with the volume (recommended for the removable media)";
+  static final String KEYRING_HINT = "The keyring of this computer (Windows Credential Manager, macOS Keychain, GNOME Keyring): the password stays on this computer and does not travel with the disk. Recommended for fixed volumes";
+  static final String KEYRING_UNAVAILABLE_HINT = "This computer has no usable keyring, so the password can only be kept in the Bitferry volume";
+  static final String VAULT_HINT = "The password is kept in the Bitferry volume holding the unencrypted side of the task, so it travels with the disk (disguised, not encrypted). Recommended for removable media";
 
   @FXML
   private GridPane grid;
@@ -293,7 +293,7 @@ public final class EncryptionDialogController {
       }
     }
     javafx.stage.Window window = profile.getScene() != null ? profile.getScene().getWindow() : null;
-    ItemListDialog.show(window, "Encryption Options",
+    ItemListDialog.show(window, "Encryption options",
       "Edit encryption options (the crypt filename encoding profiles or the raw comma-separated options)", current, Rclone.PROFILE)
       .ifPresent(list -> profile.setText(String.join(", ", list)));
   }

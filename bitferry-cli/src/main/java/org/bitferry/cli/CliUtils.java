@@ -120,12 +120,12 @@ public final class CliUtils {
     if (!keyring) return;
     PrintWriter err = spec != null ? spec.commandLine().getErr() : new PrintWriter(System.err, true);
     if (!KeyringVault.INSTANCE.available()) {
-      err.println(Ansi.AUTO.string("@|faint the OS keyring is not usable on this host - sensitive data is kept in the volume vault|@"));
+      err.println(Ansi.AUTO.string("@|faint The OS keyring is not usable on this host - sensitive data is kept in the volume vault|@"));
       return;
     }
     try {
       if (!task.vaultVolume().isFixed()) {
-        err.println(Ansi.AUTO.string("@|faint the vault volume resides on removable media - the keyring-stored sensitive data will not travel with it|@"));
+        err.println(Ansi.AUTO.string("@|faint The vault volume resides on removable media - the keyring-stored sensitive data will not travel with it|@"));
       }
     } catch (BitferryError ignored) {
       // No volume-resident end: the task persistence check reports it separately
@@ -249,8 +249,7 @@ public final class CliUtils {
         // Skip invalid path entries
       }
     }
-    roots.add(Path.of(System.getProperty("user.home")));
-    roots.addAll(Manager.mountPoints());
+    roots.addAll(org.bitferry.Paths.implicitRoots());
     return m.restore(roots);
   }
 

@@ -83,16 +83,16 @@ class TaskWizardControllerTest {
     @Test
     void stepsFollowTheOperation() throws Exception {
         TaskWizardController wizard = load();
-        assertEquals(List.of("Operation", "Source", "Destination", "Mass run", "Finish"), wizard.steps());
+        assertEquals(List.of("Operation", "Source", "Destination", "Execute", "Finish"), wizard.steps());
         runFx(() -> wizard.selectOperation("backup"));
-        assertEquals(List.of("Operation", "Source", "Repository", "Password", "Mass run", "Finish"), wizard.steps());
+        assertEquals(List.of("Operation", "Source", "Repository", "Password", "Execute", "Finish"), wizard.steps());
         runFx(() -> wizard.selectOperation("restore"));
-        assertEquals(List.of("Operation", "Repository", "Destination", "Password", "Mass run", "Finish"), wizard.steps());
+        assertEquals(List.of("Operation", "Repository", "Destination", "Password", "Execute", "Finish"), wizard.steps());
         // The two-way sync has no source and destination: its steps name the two directories
         runFx(() -> wizard.selectOperation("equalize"));
-        assertEquals(List.of("Operation", "Encryption", "One directory", "Another directory", "Mass run", "Finish"), wizard.steps());
+        assertEquals(List.of("Operation", "Encryption", "One directory", "Another directory", "Execute", "Finish"), wizard.steps());
         runFx(() -> wizard.selectOperation("replicate"));
-        assertEquals(List.of("Operation", "Encryption", "Source", "Destination", "Mass run", "Finish"), wizard.steps());
+        assertEquals(List.of("Operation", "Encryption", "Source", "Destination", "Execute", "Finish"), wizard.steps());
         assertEquals(0, wizard.stepIndex());
     }
 
@@ -686,17 +686,17 @@ class TaskWizardControllerTest {
         assertTrue(wizard.encryptionHint().contains("so the source must be a Bitferry volume"), wizard.encryptionHint());
         runFx(() -> none.setSelected(true));
         // Encrypt/decrypt add the password step; none drops it
-        assertEquals(List.of("Operation", "Encryption", "Source", "Destination", "Mass run", "Finish"), wizard.steps());
+        assertEquals(List.of("Operation", "Encryption", "Source", "Destination", "Execute", "Finish"), wizard.steps());
         runFx(() -> encrypt.setSelected(true));
-        assertEquals(List.of("Operation", "Encryption", "Source", "Destination", "Password", "Mass run", "Finish"), wizard.steps());
+        assertEquals(List.of("Operation", "Encryption", "Source", "Destination", "Password", "Execute", "Finish"), wizard.steps());
         assertEquals("encrypt", wizard.encryption());
         assertEquals("@default", wizard.profile());
         runFx(() -> decrypt.setSelected(true));
-        assertEquals(List.of("Operation", "Encryption", "Source", "Destination", "Password", "Mass run", "Finish"), wizard.steps());
+        assertEquals(List.of("Operation", "Encryption", "Source", "Destination", "Password", "Execute", "Finish"), wizard.steps());
         assertEquals("decrypt", wizard.encryption());
         assertEquals("@default", wizard.profile());
         runFx(() -> none.setSelected(true));
-        assertEquals(List.of("Operation", "Encryption", "Source", "Destination", "Mass run", "Finish"), wizard.steps());
+        assertEquals(List.of("Operation", "Encryption", "Source", "Destination", "Execute", "Finish"), wizard.steps());
         assertNull(wizard.encryption());
         // The choice survives the switch between the sync goals, not to a restic one
         runFx(() -> encrypt.setSelected(true));
@@ -786,7 +786,7 @@ class TaskWizardControllerTest {
         runFx(() -> wizard.selectOperation("equalize"));
         runFx(wizard::next);
         runFx(() -> encrypt.setSelected(true));
-        assertEquals(List.of("Operation", "Encryption", "One directory", "Another directory", "Password", "Mass run", "Finish"), wizard.steps());
+        assertEquals(List.of("Operation", "Encryption", "One directory", "Another directory", "Password", "Execute", "Finish"), wizard.steps());
         runFx(wizard::next);
         assertEquals("Where is one of the directories?", wizard.locationTitle());
         assertTrue(wizard.locationIntro().contains("The other one holds its files encrypted"), wizard.locationIntro());
@@ -1156,7 +1156,7 @@ class TaskWizardControllerTest {
         assertEquals("decrypt", wizard.encryption());
         assertEquals("wiz-pass", wizard.password());
         assertEquals("wiz-salt", wizard.salt());
-        assertEquals(List.of("Operation", "Encryption", "Source", "Destination", "Password", "Mass run", "Finish"), wizard.steps());
+        assertEquals(List.of("Operation", "Encryption", "Source", "Destination", "Password", "Execute", "Finish"), wizard.steps());
     }
 
     @Test

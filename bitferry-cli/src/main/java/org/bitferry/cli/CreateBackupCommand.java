@@ -134,7 +134,7 @@ public class CreateBackupCommand implements Callable<Integer>, HasCommonOptions 
     // The simulated creation writes nothing (the storages hold no such task) and skips
     // the backend initialization: surface it - the silent exit would read as a success
     if (m.simulate()) {
-      spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint the task creation simulated (nothing was written, repository not initialized); re-run without --dry-run to create the task for real|@"));
+      spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint Task creation simulated (nothing was written, repository not initialized); re-run without --dry-run to create the task for real|@"));
     }
     return incomplete ? 1 : 0;
   }

@@ -472,6 +472,33 @@ class TaskTest {
   }
 
   @Test
+  void equalizeSessionNameDropsTheBraceSpanTheWayRcloneDoes() throws IOException {
+    // rclone 1.76.1 names the listings of the pair plain <-> b{c}d "..._plain....._bd.path1.lst":
+    // bilib.SessionName strips the first brace span of either side (the first "{" to
+    // the first "}" after it); the rest of the canonicalization is identical
+    assertEquals("plain..bd", Equalize.rcloneSessionName("/plain/", "/b{c}d"));
+    // Only the first closing brace ends the span; the rest of the path stays
+    assertEquals("bd..y}c", Equalize.rcloneSessionName("/b{c}d", "/{x}y}c"));
+    // No closed span: the path stays whole
+    assertEquals("a{b..c}d", Equalize.rcloneSessionName("/a{b", "/c}d"));
+    // The encrypted end (":crypt:") names its side "_crypt_" - as observed from rclone
+    assertEquals("plain.._crypt_", Equalize.rcloneSessionName("/plain", ":crypt:"));
+
+    // The listings rclone wrote for a brace-bearing path stay under the name rclone
+    // looks for (the rename pass used to move them under the brace-keeping name)
+    Equalize task = new Equalize(manager, source(), destination(), null, List.of(), List.of());
+    Path workdir = task.workdir();
+    Files.createDirectories(workdir);
+    Files.createFile(workdir.resolve("src..bd.path1.lst"));
+    Files.createFile(workdir.resolve("src..bd.path2.lst"));
+    task.prepareWorkdir("/src", "/b{c}d");
+    assertEquals(2, Files.list(workdir).count());
+    assertTrue(Files.exists(workdir.resolve("src..bd.path1.lst")));
+    assertTrue(Files.exists(workdir.resolve("src..bd.path2.lst")));
+    assertTrue(task.resynced());
+  }
+
+  @Test
   void equalizeProcessProfilesResolveCorrectly() {
     Equalize def = new Equalize(manager, source(), destination(), null, List.of(), List.of());
     assertEquals(List.of("--metadata", "--modify-window", "1s", "--recover", "--resilient", "--force"), def.processOptions());

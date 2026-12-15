@@ -25,8 +25,22 @@ dependencies {
     testRuntimeOnly libs.junit.platform.launcher
 }
 
+// The test JVM must not see the developer's real configuration: the preferences
+// store (the one under the home directory is shared with the installed application)
+// goes to a per-run directory, the implicit scan roots (the home directory and the
+// mount points) stay off, and BITFERRY_PATH is cleared - no test may restore, let
+// alone commit into, a live Bitferry volume.
+def isolateTestJvm = { Test task ->
+    def testPrefs = layout.buildDirectory.dir('test-prefs')
+    task.systemProperty 'java.util.prefs.userRoot', testPrefs.get().toString()
+    task.systemProperty 'bitferry.implicitScan', 'false'
+    task.environment 'BITFERRY_PATH', ''
+    task.doFirst { delete testPrefs.get().asFile }
+}
+
 tasks.named('test') {
     useJUnitPlatform()
+    isolateTestJvm(delegate)
 }
 
 // The single source of truth for the version is the Gradle project version (root

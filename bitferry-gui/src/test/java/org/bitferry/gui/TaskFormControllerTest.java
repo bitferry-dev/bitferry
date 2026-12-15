@@ -97,7 +97,7 @@ class TaskFormControllerTest {
         assertFalse(present.contains("Encryption options:"), present.toString());
         assertFalse(present.contains("Password storage:"), present.toString());
         assertFalse(present.contains("Retention:"), present.toString());
-        assertFalse(present.contains("Serve:"), present.toString());
+        assertFalse(present.contains("Service:"), present.toString());
         assertFalse(present.contains("Snapshot ID:"), present.toString());
         assertFalse(present.contains("Snapshot scope:"), present.toString());
 
@@ -116,7 +116,7 @@ class TaskFormControllerTest {
         assertTrue(present.contains("Security:"), present.toString());
         assertFalse(present.contains("Retention:"), present.toString());
         assertFalse(present.contains("Check:"), present.toString());
-        assertTrue(present.contains("Serve:"), present.toString());
+        assertTrue(present.contains("Service:"), present.toString());
         assertFalse(present.contains("Snapshot ID:"), present.toString());
         assertFalse(present.contains("Snapshot scope:"), present.toString());
 
@@ -125,7 +125,7 @@ class TaskFormControllerTest {
         present = rowLabels(form);
         assertTrue(present.contains("Snapshot ID:"), present.toString());
         assertTrue(present.contains("Snapshot scope:"), present.toString());
-        assertTrue(present.contains("Serve:"), present.toString());
+        assertTrue(present.contains("Service:"), present.toString());
     }
 
     @Test
@@ -812,7 +812,7 @@ class TaskFormControllerTest {
         settingsField.setAccessible(true);
         settingsField.set(form, new EncryptionSettings(null, "", "secret", "secret", "", "", false));
 
-        assertTrue(rowLabels(form).contains("Serve:"));
+        assertTrue(rowLabels(form).contains("Service:"));
         assertFalse(editServe.isDisable());
         assertEquals(List.of(editServe), serveControl.getChildren());
         assertEquals(ServiceSettings.DEFAULTS, form.serviceSettings());
