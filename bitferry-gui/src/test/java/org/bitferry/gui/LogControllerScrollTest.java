@@ -126,13 +126,26 @@ class LogControllerScrollTest {
               }
               Thread.sleep(80);
             }
-            Thread.sleep(200);
+            for (int attempt = 0; attempt < 40; attempt++) {
+              Thread.sleep(50);
+              CountDownLatch sample = new CountDownLatch(1);
+              Platform.runLater(() -> {
+                try {
+                  Tab runTab = root.getTabs().get(root.getTabs().size() - 1);
+                  ScrollBar vbar = verticalScrollBar(runTab);
+                  vvalueVal.set(vbar != null ? vbar.getValue() : 1.0);
+                } catch (Exception e) {
+                  err.set(e);
+                } finally {
+                  sample.countDown();
+                }
+              });
+              sample.await(5, TimeUnit.SECONDS);
+              if (err.get() != null || vvalueVal.get() >= 0.95) break;
+            }
 
             Platform.runLater(() -> {
               try {
-                Tab runTab = root.getTabs().get(root.getTabs().size() - 1);
-                ScrollBar vbar = verticalScrollBar(runTab);
-                vvalueVal.set(vbar != null ? vbar.getValue() : 1.0);
                 stage.close();
               } catch (Exception e) {
                 err.set(e);

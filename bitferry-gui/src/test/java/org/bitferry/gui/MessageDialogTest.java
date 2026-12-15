@@ -94,7 +94,8 @@ class MessageDialogTest {
         Text okText = texts.stream().filter(t -> "intact".equals(t.getText())).findFirst().orElseThrow();
         assertEquals(Color.web("#2e7d32"), okText.getFill());
 
-        Text pathText = texts.stream().filter(t -> "/tmp/example".equals(t.getText())).findFirst().orElseThrow();
+        String expectedPath = java.nio.file.Path.of("/tmp/example").toString();
+        Text pathText = texts.stream().filter(t -> expectedPath.equals(t.getText())).findFirst().orElseThrow();
         assertEquals(Color.web("#222222"), pathText.getFill());
         assertEquals(
           javafx.scene.text.Font.font("Monospace", javafx.scene.text.FontWeight.NORMAL,

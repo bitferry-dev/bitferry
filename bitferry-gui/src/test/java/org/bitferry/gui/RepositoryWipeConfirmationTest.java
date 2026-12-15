@@ -82,7 +82,7 @@ class RepositoryWipeConfirmationTest {
         assertEquals(1, shown.size());
         Alert alert = shown.getFirst();
         String text = alert.getContentText();
-        assertTrue(text.contains(repository.toString()), text);
+        assertTrue(text.contains(Bitferry.canonicalize(repository).toString()), text);
         assertTrue(text.toLowerCase(Locale.ROOT).contains("erase"), text);
         assertTrue(text.toLowerCase(Locale.ROOT).contains("snapshots"), text);
         // Enter and Escape both land on keeping the repository

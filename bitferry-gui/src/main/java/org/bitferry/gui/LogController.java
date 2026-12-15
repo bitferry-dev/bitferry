@@ -290,6 +290,8 @@ public final class LogController {
             tailScrollPending = false;
             try {
               if (list != null && follow && !items.isEmpty()) {
+                tabs.applyCss();
+                tabs.layout();
                 attachScrollBarListener();
                 list.scrollTo(items.size() - 1);
                 list.layout();
@@ -299,7 +301,6 @@ public final class LogController {
               }
             } finally {
               updating--;
-              if (list != null) follow = atTail();
             }
           });
         }
