@@ -560,10 +560,9 @@ public final class TaskFormController implements TaskDraft {
     });
   }
 
-  // The smart filesystem browse: the engine picks the specifier form — the bare
-  // path when the picked directory is encompassed by a registered volume (it
-  // parses back into the volume endpoint), the explicit local: form outside the
-  // volumes (the bare form would be rejected by the parser)
+  // The smart filesystem browse: resolves the picked directory right away to the
+  // concrete endpoint specifier (:tag:path when encompassed by a registered volume,
+  // or local:<path> outside volumes).
   private void browseSmart(TextField field) {
     if (field.isDisable()) return;
     File chosen = browseDirectory(field, new File(System.getProperty("user.home")), "Select the local directory");
@@ -591,12 +590,12 @@ public final class TaskFormController implements TaskDraft {
       ? volume.root().toFile() : new File(System.getProperty("user.home"));
     File chosen = browseDirectory(field, start, "Select the directory within volume " + volume.tag());
     if (chosen == null) return;
-    String specifier = volumeSpecifier(context.manager(), volume, chosen.toPath());
+    String specifier = volumeSpecifier(volume, chosen.toPath());
     if (specifier != null) {
       field.setText(specifier);
     } else {
-      Dialogs.alert(context, javafx.scene.control.Alert.AlertType.WARNING, "Outside volumes",
-        "The selected directory is outside any registered Bitferry volume. Please select a directory inside a volume, or use the 'Local' button to select an unmanaged directory.");
+      Dialogs.alert(context, javafx.scene.control.Alert.AlertType.WARNING, "Outside volume",
+        "The selected directory is outside volume " + volume.tag() + " (" + volume.root() + "). Please select a directory inside the chosen volume, or use the 'Smart' or 'Local' button to select another location.");
     }
   }
 
@@ -630,42 +629,28 @@ public final class TaskFormController implements TaskDraft {
     return patterns;
   }
 
-  /// The endpoint specifier for the browsed directory: the bare path when the directory
-  /// is encompassed by a registered volume (it parses back into the same volume endpoint),
-  /// the explicit local: form outside the volumes (the bare form would be rejected by the
-  /// parser - the local: is the only way to reference the paths outside them).
+  /// The endpoint specifier for the browsed directory: resolves the path right away
+  /// to the concrete endpoint specifier — `:tag:path` when encompassed by a registered
+  /// volume, or `local:<path>` outside all volumes.
   static String endpointSpecifier(Manager manager, Path chosen) {
     Path canonical = Bitferry.canonicalize(chosen);
     try {
-      manager.endpoint(canonical);
-      return canonical.toString();
+      return EndpointChain.specifier(manager.endpoint(canonical));
     } catch (BitferryError e) {
       return "local:" + canonical;
     }
   }
 
-  /// The volume endpoint specifier for the browsed directory: the volume-relative
-  /// ':tag:path' specifier when the directory is encompassed by the selected volume,
-  /// or by any other registered volume when navigated outside it. Returns null when
-  /// the directory resides outside all registered volumes.
-  static String volumeSpecifier(Manager manager, Volume volume, Path chosen) {
-    Path canonical = Bitferry.canonicalize(chosen);
-    Path root = Bitferry.canonicalize(volume.root());
-    if (canonical.startsWith(root)) {
-      Path rel = root.relativize(canonical);
-      String relStr = rel.toString().replace('\\', '/');
-      return ":" + volume.tag() + ":" + (".".equals(relStr) ? "" : relStr);
-    }
+  /// The volume endpoint specifier for the browsed directory: resolves strictly
+  /// against the selected volume (`:tag:path` or `:tag:` at its root). Returns null
+  /// when the directory resides outside the selected volume so navigation into
+  /// another volume or unmanaged directory cannot leak through.
+  static String volumeSpecifier(Volume volume, Path chosen) {
     try {
-      Endpoint ep = manager.endpoint(canonical);
-      if (ep instanceof VolumeEndpoint ve) {
-        String p = ve.path();
-        return ":" + ve.vtag() + ":" + (".".equals(p) ? "" : p);
-      }
+      return EndpointChain.specifier(volume.endpoint(chosen));
     } catch (BitferryError ignored) {
-      // Outside any registered volume
+      return null;
     }
-    return null;
   }
 
   private Map<String, List<String>> executeProfiles() {

@@ -9,6 +9,7 @@
 - Islands theme
 - Performance tweaks
 - Volume picker dialog
+- Volume-relative directory selector enforcement
 
 ### Distributions
 

@@ -1187,7 +1187,7 @@ class TaskWizardControllerTest {
         // position independence the volume gives
         runFx(() -> setLocation(wizard, "local:" + data));
         assertEquals("Inside volume " + volume.tag() + " (" + volume.root() + "), folder: data", wizard.locationNote());
-        assertEquals(data.toString(), wizard.source());
+        assertEquals(":" + volume.tag() + ":data", wizard.source());
     }
 
     @Test
@@ -1208,7 +1208,8 @@ class TaskWizardControllerTest {
             // The folder is a volume now: the offer is gone and the location follows it
             assertFalse(wizard.offersVolume());
             assertTrue(wizard.locationNote().startsWith("Inside volume "), wizard.locationNote());
-            assertEquals(Bitferry.canonicalize(plain).toString(), wizard.source());
+            assertEquals(TaskFormController.endpointSpecifier(owner.manager(), plain), wizard.source());
+            assertTrue(wizard.source().startsWith(":") && wizard.source().endsWith(":"), wizard.source());
             runFx(wizard::next);
             assertEquals(2, wizard.stepIndex());
         } finally {
