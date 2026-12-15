@@ -413,12 +413,9 @@ final class Dialogs {
     // the dialog open with the typed input intact (the post-close validation would
     // discard everything the user typed). The pre-flight check validates the candidate
     // task and runs backend conformance (probes password / salt against existing repositories
-    // or encrypted remotes) before the dialog can dismiss.
+    // or encrypted remotes) off the FX thread before the dialog can dismiss.
     Button ok = (Button) dialog.getDialogPane().lookupButton(ButtonType.OK);
     ok.addEventFilter(javafx.event.ActionEvent.ACTION, event -> {
-      Scene scene = dialog.getDialogPane().getScene();
-      Cursor prevCursor = scene != null ? scene.getCursor() : null;
-      if (scene != null) scene.setCursor(Cursor.WAIT);
       try {
         form.validate();
         if (task == null) {
@@ -429,19 +426,72 @@ final class Dialogs {
             event.consume();
             return;
           }
-          candidate.conform();
+          conformBeforeDismiss(context, dialog, ButtonType.OK, candidate, event);
         }
       } catch (RuntimeException e) {
         showValidationError(context, e);
         event.consume();
-      } finally {
-        if (scene != null) scene.setCursor(prevCursor);
       }
     });
     taskDialogPrompter.apply(dialog).filter(ButtonType.OK::equals).ifPresent(x -> {
       if (task == null) createTask(context, logs, form);
       else applyTaskModification(context, logs, task, form);
     });
+  }
+
+  private static final Object PROBING_KEY = new Object();
+
+  /// Run [Task#conform] before allowing a task-creation dialog to dismiss. When the
+  /// dialog is actually showing, the blocking backend probe runs on the operations
+  /// thread with the dialog disabled and the wait cursor shown so the FX thread stays
+  /// responsive; a passing probe closes the dialog with [okType], while a failure
+  /// shows the validation alert and keeps the dialog open. Non-showing dialogs (the
+  /// synchronous test prompter) probe inline.
+  static void conformBeforeDismiss(AppContext context, Dialog<ButtonType> dialog, ButtonType okType,
+                                   Task candidate, javafx.event.ActionEvent event) {
+    if (!dialog.isShowing()) {
+      candidate.conform();
+      return;
+    }
+    event.consume();
+    DialogPane pane = dialog.getDialogPane();
+    if (Boolean.TRUE.equals(pane.getProperties().get(PROBING_KEY))) return;
+    pane.getProperties().put(PROBING_KEY, Boolean.TRUE);
+    boolean wasDisabled = pane.isDisable();
+    pane.setDisable(true);
+    Scene scene = pane.getScene();
+    Cursor prevCursor = scene != null ? scene.getCursor() : null;
+    if (scene != null) scene.setCursor(Cursor.WAIT);
+    Runnable restore = () -> {
+      pane.getProperties().remove(PROBING_KEY);
+      pane.setDisable(wasDisabled);
+      if (scene != null) scene.setCursor(prevCursor);
+    };
+    try {
+      context.operations().execute(() -> {
+        Throwable failure = null;
+        try {
+          candidate.conform();
+        } catch (RuntimeException | Error t) {
+          failure = t;
+        }
+        Throwable error = failure;
+        Platform.runLater(() -> {
+          restore.run();
+          if (!dialog.isShowing()) return;
+          if (error != null) {
+            showValidationError(context, error instanceof RuntimeException re
+              ? re : new BitferryError("Validation failed", error));
+            return;
+          }
+          dialog.setResult(okType);
+          dialog.close();
+        });
+      });
+    } catch (RuntimeException e) {
+      restore.run();
+      throw e;
+    }
   }
 
   /// Hook for tests to intercept the existing-repository wipe confirmation instead of

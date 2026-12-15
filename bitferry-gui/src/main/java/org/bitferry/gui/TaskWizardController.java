@@ -491,13 +491,19 @@ public final class TaskWizardController implements TaskDraft {
     showPage();
   }
 
+  /// Validate every step's entries and build the candidate task without running backend
+  /// conformance yet (the wizard shell runs [Task#conform] off the FX thread).
+  Task prepareCandidate() {
+    for (Step step : steps) validate(step);
+    return Dialogs.buildCandidateTask(context, this, null);
+  }
+
   /// The pre-commit check of the Finish button: every step's entries, then the
   /// candidate task built and conformed the way the advanced form does it - the
   /// backend probes (a wrong repository password, an unusable location) surface
   /// here, before anything is written. Returns the conformed candidate.
   Task finish() {
-    for (Step step : steps) validate(step);
-    Task candidate = Dialogs.buildCandidateTask(context, this, null);
+    Task candidate = prepareCandidate();
     candidate.conform();
     return candidate;
   }

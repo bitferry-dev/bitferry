@@ -1,9 +1,8 @@
 package org.bitferry.gui;
 
 import javafx.event.*;
-import javafx.scene.Cursor;
-import javafx.scene.Scene;
 import javafx.scene.control.*;
+import org.bitferry.task.Task;
 
 import java.util.*;
 import java.util.function.Function;
@@ -63,19 +62,15 @@ final class TaskWizard {
         Dialogs.showValidationError(context, e);
       }
     });
-    // The pre-commit check runs before the dialog can dismiss (the same guard as the
-    // task form's OK filter: the backend probes may take a moment - the wait cursor)
+    // The pre-commit check runs off the FX thread before the dialog can dismiss (the
+    // same guard as the task form's OK filter: the backend probes may take a moment)
     finish.addEventFilter(ActionEvent.ACTION, event -> {
-      Scene scene = dialog.getDialogPane().getScene();
-      Cursor prevCursor = scene != null ? scene.getCursor() : null;
-      if (scene != null) scene.setCursor(Cursor.WAIT);
       try {
-        wizard.finish();
+        Task candidate = wizard.prepareCandidate();
+        Dialogs.conformBeforeDismiss(context, dialog, FINISH, candidate, event);
       } catch (RuntimeException e) {
         Dialogs.showValidationError(context, e);
         event.consume();
-      } finally {
-        if (scene != null) scene.setCursor(prevCursor);
       }
     });
     wizard.onStepChanged(() -> followStep(wizard, back, next, finish));
