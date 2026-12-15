@@ -1,5 +1,6 @@
 package org.bitferry.gui;
 
+import org.bitferry.BitferryError;
 import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.control.*;
@@ -180,6 +181,49 @@ class MessageDialogTest {
           double phUnconstrained = alert.getDialogPane().prefHeight(-1);
           assertTrue(ph < 280, "dialog prefHeight(pw) should be compact, was pw=" + pw + " ph=" + ph);
           assertTrue(phUnconstrained < 280, "dialog prefHeight(-1) should be compact, was pw=" + pw + " ph(-1)=" + phUnconstrained);
+        } catch (Throwable t) {
+          failure.set(t);
+        } finally {
+          done.countDown();
+        }
+      });
+      assertTrue(done.await(10, TimeUnit.SECONDS));
+      if (failure.get() != null) throw new AssertionError(failure.get());
+    } finally {
+      Dialogs.alertSink = origSink;
+    }
+  }
+
+  @Test
+  void rcloneProbeValidationErrorRendersStructuredMessageDialog() throws Exception {
+    CountDownLatch done = new CountDownLatch(1);
+    AtomicReference<Throwable> failure = new AtomicReference<>();
+    var origSink = Dialogs.alertSink;
+    List<Alert> captured = new ArrayList<>();
+    Dialogs.alertSink = captured::add;
+    try {
+      Platform.runLater(() -> {
+        try {
+          BitferryError err = new BitferryError(
+            "the existing encrypted content in '/data/a2' is not compatible with the provided encryption options "
+              + "(wrong password or filename encryption mode) [probe exit code 0, rclone reported: "
+              + "[ | 2026/12/15 17:24:08 NOTICE: ph92: Skipping undecryptable dir name: bad PKCS#7 padding | ]]");
+          Dialogs.showValidationError(new AppContext(), err);
+          assertEquals(1, captured.size());
+          Alert alert = captured.getFirst();
+          assertEquals("Validation failed", alert.getTitle());
+          assertTrue(alert.getContentText().contains("Location: /data/a2"), alert.getContentText());
+          assertTrue(alert.getContentText().contains("Wrong password/salt or filename encryption mode"), alert.getContentText());
+          assertTrue(alert.getContentText().contains("Probe exit: 0"), alert.getContentText());
+          assertTrue(alert.getContentText().contains("Skipping undecryptable dir name"), alert.getContentText());
+          assertFalse(alert.getContentText().contains("[ | "), alert.getContentText());
+
+          captured.clear();
+          Dialogs.showValidationError(new AppContext(),
+            new BitferryError("Restic repository at /tmp/repo does not accept the provided password (key rotation is only permitted through backup tasks)"));
+          assertTrue(captured.getFirst().getContentText().contains("does not accept the provided password"));
+          assertTrue(captured.getFirst().getContentText().contains("Repository: /tmp/repo"));
+          assertTrue(captured.getFirst().getContentText().contains("Incorrect repository password"));
         } catch (Throwable t) {
           failure.set(t);
         } finally {

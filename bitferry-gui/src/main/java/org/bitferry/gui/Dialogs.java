@@ -59,7 +59,7 @@ final class Dialogs {
   }
 
   /// Show a validation error from the task form or wizard, rendering structured
-  /// [MessageDialog] guidance for [UnstorableTaskError].
+  /// [MessageDialog] guidance for [UnstorableTaskError] and backend probe failures.
   static void showValidationError(AppContext context, RuntimeException e) {
     if (e instanceof UnstorableTaskError ute) {
       String sourceLabel = Restore.OPERATION.equals(ute.operation) ? "Repository" : "Source";
@@ -78,8 +78,95 @@ final class Dialogs {
           .muted(" to select a volume folder, or create a volume in one of these directories first.")));
       return;
     }
-    alert(context, Alert.AlertType.ERROR, "Validation failed",
-      e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+    showStructuredError(context, "Validation failed", e);
+  }
+
+  /// Show an exception as a structured [MessageDialog] error alert.
+  static void showError(AppContext context, String title, Throwable e) {
+    String raw = e != null && e.getMessage() != null && !e.getMessage().isBlank()
+      ? e.getMessage().trim()
+      : (e != null ? e.getClass().getSimpleName() : "Unknown error");
+    showStructuredError(context, title, raw);
+  }
+
+  private static void showStructuredError(AppContext context, String title, RuntimeException e) {
+    showError(context, title, e);
+  }
+
+  private static void showStructuredError(AppContext context, String title, String rawMessage) {
+    String raw = rawMessage != null && !rawMessage.isBlank() ? rawMessage.trim() : "Unknown error";
+    int probeIdx = raw.indexOf(" [probe exit code ");
+    if (probeIdx > 0 && raw.endsWith("]")) {
+      String summary = capitalize(raw.substring(0, probeIdx).trim());
+      String probeBody = raw.substring(probeIdx + 2, raw.length() - 1);
+      String reportedMarker = ", rclone reported: ";
+      int reportedIdx = probeBody.indexOf(reportedMarker);
+      String exitPart = reportedIdx >= 0 ? probeBody.substring(0, reportedIdx) : probeBody;
+      String exitCode = exitPart.replace("probe exit code ", "").trim();
+      List<String> lines = new ArrayList<>();
+      if (reportedIdx >= 0) {
+        for (String part : probeBody.substring(reportedIdx + reportedMarker.length()).split(" \\| ")) {
+          String trimmed = part.trim();
+          if (!trimmed.isEmpty() && !"[".equals(trimmed) && !"]".equals(trimmed)) {
+            lines.add(trimmed);
+          }
+        }
+      }
+      String location = extractQuotedPath(summary);
+      alert(context, Alert.AlertType.ERROR, title, b -> {
+        b.paragraph(summary.replaceAll(" \\([^)]*\\)$", "") + ".");
+        b.detail(d -> {
+          if (location != null) d.row("Location", s -> s.path(location));
+          d.row("Cause", s -> s.danger("Wrong password/salt or filename encryption mode"));
+          d.row("Probe exit", s -> s.mono(exitCode));
+        });
+        if (!lines.isEmpty()) {
+          b.preview("Rclone output", lines, "(no output)");
+        }
+      });
+      return;
+    }
+    String resticPrefix = "Restic repository at ";
+    String resticMarker = " does not accept the provided password";
+    if (raw.startsWith(resticPrefix) && raw.contains(resticMarker)) {
+      int markerIdx = raw.indexOf(resticMarker);
+      String repo = raw.substring(resticPrefix.length(), markerIdx).trim();
+      String suffix = raw.substring(markerIdx + resticMarker.length()).trim();
+      alert(context, Alert.AlertType.ERROR, title, b -> {
+        b.paragraph("The Restic repository does not accept the provided password.");
+        b.detail(d -> {
+          d.row("Repository", s -> s.path(repo));
+          d.row("Cause", s -> s.danger("Incorrect repository password"));
+        });
+        if (!suffix.isEmpty()) {
+          String note = suffix.startsWith("(") && suffix.endsWith(")")
+            ? suffix.substring(1, suffix.length() - 1) : suffix;
+          b.paragraph(s -> s.muted(capitalize(note) + "."));
+        }
+      });
+      return;
+    }
+    List<String> lines = Arrays.stream(raw.split("\\R"))
+      .map(String::trim)
+      .filter(s -> !s.isEmpty())
+      .toList();
+    alert(context, Alert.AlertType.ERROR, title, b -> {
+      b.paragraph(capitalize(lines.isEmpty() ? raw : lines.getFirst()));
+      if (lines.size() > 1) {
+        b.preview("Details", lines.subList(1, lines.size()), "(no details)");
+      }
+    });
+  }
+
+  private static String capitalize(String text) {
+    if (text == null || text.isEmpty()) return text;
+    return Character.toUpperCase(text.charAt(0)) + text.substring(1);
+  }
+
+  private static String extractQuotedPath(String text) {
+    int start = text.indexOf('\'');
+    int end = start >= 0 ? text.indexOf('\'', start + 1) : -1;
+    return end > start ? text.substring(start + 1, end) : null;
   }
 
 
@@ -623,12 +710,7 @@ final class Dialogs {
 
   /// The error alert dialog (the failures also travel into the general log).
   static void errorAlert(AppContext context, String title, String text) {
-    Alert alert = new Alert(Alert.AlertType.ERROR, text, ButtonType.OK);
-    alert.setTitle(title);
-    alert.setHeaderText(null);
-    if (context.ownerWindow != null) alert.initOwner(context.ownerWindow);
-    centerOnScreen(alert, context.ownerWindow);
-    alertSink.accept(alert);
+    showStructuredError(context, title, text);
   }
 
   static void alert(AppContext context, Alert.AlertType type, String title, String text) {

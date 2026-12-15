@@ -33,7 +33,7 @@ final class ServiceDialog {
       try {
         form.validate();
       } catch (BitferryError e) {
-        Dialogs.alert(context, javafx.scene.control.Alert.AlertType.ERROR, "Invalid service settings", e.getMessage());
+        Dialogs.showError(context, "Invalid service settings", e);
         event.consume();
       }
     });

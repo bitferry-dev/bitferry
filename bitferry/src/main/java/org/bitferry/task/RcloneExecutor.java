@@ -169,7 +169,7 @@ final class RcloneExecutor {
   }
 
   private static String refusalMessage(String encryptedSide) {
-    return "the existing encrypted content in '" + encryptedSide + "' is not compatible with the provided encryption options (wrong password or filename encryption mode)";
+    return "the existing encrypted content is not compatible with the provided encryption options (wrong password or filename encryption mode)";
   }
 
   private static boolean isStoragePath(Path rel) {

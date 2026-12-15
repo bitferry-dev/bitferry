@@ -338,11 +338,10 @@ public final class ServiceDialogController {
       current = resolvePhaseTokens(field.getText(), profiles);
     } catch (BitferryError e) {
       Window window = field.getScene() != null ? field.getScene().getWindow() : null;
-      javafx.scene.control.Alert alert = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.ERROR, e.getMessage());
-      if (window != null) alert.initOwner(window);
-      alert.setTitle("Invalid options");
-      alert.setHeaderText(null);
-      alert.showAndWait();
+      MessageDialog.create(javafx.scene.control.Alert.AlertType.ERROR, "Invalid options")
+        .owner(window)
+        .paragraph(e.getMessage())
+        .showAndWait(Dialogs.dialogPrompter);
       return;
     }
     Window window = field.getScene() != null ? field.getScene().getWindow() : null;

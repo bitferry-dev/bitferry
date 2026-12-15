@@ -1,4 +1,4 @@
-- streamline error dialogs' messages
+- task repairs include password validation/restoration if missing
 
 - online tutorial for the gui part (screen cast? video?)
 

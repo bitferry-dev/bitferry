@@ -58,7 +58,7 @@ final class TaskWizard {
       try {
         wizard.next();
       } catch (RuntimeException e) {
-        Dialogs.alert(context, Alert.AlertType.ERROR, "Cannot continue", message(e));
+        Dialogs.showError(context, "Cannot continue", e);
       }
     });
     // The pre-commit check runs before the dialog can dismiss (the same guard as the

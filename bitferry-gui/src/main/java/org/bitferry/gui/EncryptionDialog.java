@@ -36,7 +36,7 @@ final class EncryptionDialog {
       try {
         form.validate();
       } catch (BitferryError e) {
-        Dialogs.alert(context, javafx.scene.control.Alert.AlertType.ERROR, "Invalid form", e.getMessage());
+        Dialogs.showError(context, "Invalid form", e);
         event.consume();
       }
     });
