@@ -7,4 +7,4 @@ Icon=bitferry
 Categories=Utility;Archiving;
 Keywords=backup;rclone;restic;
 Terminal=false
-StartupWMClass=bitferry-gui
+StartupWMClass=org.bitferry.gui.Main
