@@ -164,8 +164,12 @@ public final class VolumesController {
     if (row == null) return;
     Volume volume = row.volume;
     String title = "Delete Bitferry volume";
-    String text = "Delete volume " + volume.tag() + " at " + volume.root() + " ?";
-    Dialogs.confirmAndRun(context, title, text, () -> {
+    Dialogs.confirmAndRun(context, title, b -> b
+      .detail(d -> d
+        .row("Volume", s -> s.volumeTag(volume.tag()))
+        .row("Root", s -> s.path(volume.root())))
+      .paragraph(s -> s.muted("The volume storage file is removed while directory contents are kept."))
+      .prompt("Delete this volume?"), () -> {
       // Re-resolve the volume on the current manager: the captured row's volume may
       // belong to a manager swapped out by a concurrent reload
       Manager manager = context.manager();

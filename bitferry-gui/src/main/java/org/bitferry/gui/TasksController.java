@@ -470,9 +470,12 @@ public final class TasksController {
     Row row = selected();
     if (row == null || locked) return;
     Task task = row.task;
-    Dialogs.confirmAndRun(context, "Delete task",
-      "Delete task " + task.tag() + ":\n  " + task.describe() + "?\n\n"
-        + "The deletion tombstone propagates to all the referring storages; the task repository is not removed.",
+    Dialogs.confirmAndRun(context, "Delete task", b -> b
+      .detail(d -> d
+        .row("Task", s -> s.bold(task.tag()))
+        .row("Summary", s -> s.mono(task.describe())))
+      .paragraph(s -> s.muted("The deletion tombstone propagates to all referring storages; the task repository is not removed."))
+      .prompt("Delete this task?"),
       () -> {
         // Re-resolve the task on the current manager: the captured row's task may
         // belong to a manager swapped out by a concurrent reload

@@ -110,14 +110,13 @@ final class Dialogs {
     boolean exists = Files.exists(storage) || Files.exists(path.resolve(Bitferry.STORAGE)) || occupied != null;
 
     if (exists) {
-      Alert alert = new Alert(Alert.AlertType.WARNING,
-        "Overwrite existing Bitferry volume storage file at " + path + " ?",
-        ButtonType.YES, ButtonType.NO);
-      alert.setTitle("Overwrite Bitferry volume");
-      alert.setHeaderText(null);
-      if (context.ownerWindow != null) alert.initOwner(context.ownerWindow);
-      centerOnScreen(alert, context.ownerWindow);
-      Optional<ButtonType> result = dialogPrompter.apply(alert);
+      Optional<ButtonType> result = MessageDialog.create(Alert.AlertType.WARNING, "Overwrite Bitferry volume")
+        .owner(context)
+        .paragraph("An existing Bitferry volume storage file was found at this location.")
+        .detail(d -> d.row("Location", s -> s.path(path)))
+        .prompt("Overwrite existing Bitferry volume storage file?")
+        .buttons(ButtonType.YES, ButtonType.NO)
+        .showAndWait(dialogPrompter);
       if (result.isEmpty() || result.get() != ButtonType.YES) return;
     }
 
@@ -130,15 +129,13 @@ final class Dialogs {
     if (!org.bitferry.Paths.covers(canonical)) {
       ButtonType createAndAdd = new ButtonType("Create and add", ButtonBar.ButtonData.OK_DONE);
       ButtonType createWithout = new ButtonType("Create without adding", ButtonBar.ButtonData.NO);
-      Alert alert = new Alert(Alert.AlertType.CONFIRMATION,
-        "The location " + path + " is not scanned for volumes on the start - the volume will not be discovered automatically.\n\n"
-          + "Add the location to the scanned locations?",
-        createAndAdd, createWithout, ButtonType.CANCEL);
-      alert.setTitle("Volume discovery");
-      alert.setHeaderText(null);
-      if (context.ownerWindow != null) alert.initOwner(context.ownerWindow);
-      centerOnScreen(alert, context.ownerWindow);
-      Optional<ButtonType> choice = discoveryPrompter.apply(alert);
+      Optional<ButtonType> choice = MessageDialog.create(Alert.AlertType.CONFIRMATION, "Volume discovery")
+        .owner(context)
+        .paragraph("This location is not scanned for volumes on start — the volume will not be discovered automatically.")
+        .detail(d -> d.row("Location", s -> s.path(path)))
+        .prompt("Add the location to the scanned locations?")
+        .buttons(createAndAdd, createWithout, ButtonType.CANCEL)
+        .showAndWait(discoveryPrompter);
       if (choice.isEmpty() || choice.get() == ButtonType.CANCEL) return;
       addToSearchRoots = createAndAdd.equals(choice.get());
     }
@@ -569,6 +566,17 @@ final class Dialogs {
       runAsync(context, title, action, logs));
   }
 
+  /// Confirm a richly formatted [MessageDialog] and run the action on the operations thread.
+  static void confirmAndRun(AppContext context, String title, Consumer<MessageDialog.Builder> configure, Runnable action, LogController logs) {
+    MessageDialog.Builder builder = MessageDialog.create(Alert.AlertType.CONFIRMATION, title)
+      .owner(context)
+      .buttons(ButtonType.OK, ButtonType.CANCEL)
+      .defaultButton(ButtonType.CANCEL);
+    configure.accept(builder);
+    builder.showAndWait(dialogPrompter).filter(ButtonType.OK::equals).ifPresent(x ->
+      runAsync(context, title, action, logs));
+  }
+
   /// The error alert dialog (the failures also travel into the general log).
   static void errorAlert(AppContext context, String title, String text) {
     Alert alert = new Alert(Alert.AlertType.ERROR, text, ButtonType.OK);
@@ -586,6 +594,12 @@ final class Dialogs {
     if (context.ownerWindow != null) alert.initOwner(context.ownerWindow);
     centerOnScreen(alert, context.ownerWindow);
     alertSink.accept(alert);
+  }
+
+  static void alert(AppContext context, Alert.AlertType type, String title, Consumer<MessageDialog.Builder> configure) {
+    MessageDialog.Builder builder = MessageDialog.create(type, title).owner(context);
+    configure.accept(builder);
+    builder.show(alertSink);
   }
 
   /// Show the volume search roots dialog (ItemListDialog) and persist changes if accepted.
@@ -639,9 +653,10 @@ final class Dialogs {
       boolean ok = context.manager().repair(task, operation, true, preview::add);
       Platform.runLater(() -> {
         if (!ok) {
-          alert(context, Alert.AlertType.ERROR, "Repair preview failed",
-            "Repair preview failed for task " + task.tag() + ": " + operation.label() + "."
-              + (preview.isEmpty() ? "" : "\n\n" + String.join("\n", preview)));
+          alert(context, Alert.AlertType.ERROR, "Repair preview failed", b -> {
+            b.paragraph(s -> s.text("Repair preview failed for task ").bold(task.tag()).text(" (").text(operation.label()).text(")."));
+            if (!preview.isEmpty()) b.preview("Output", preview, "(no output)");
+          });
           return;
         }
         offerRepairExecution(context, logs, task, operation, preview);
@@ -653,26 +668,25 @@ final class Dialogs {
   // rides the prompter seam (the tests intercept it); the real run streams into a
   // dedicated run tab mirroring the runner UX.
   private static void offerRepairExecution(AppContext context, LogController logs, Task task, Repair.Operation operation, List<String> preview) {
-    StringBuilder text = new StringBuilder();
-    if (operation.destructive()) {
-      text.append(operation.description()).append("\n\n");
-    }
-    text.append("Preview (dry run):");
-    if (preview.isEmpty()) {
-      text.append("\n  (no output - nothing to remove)");
-    } else {
-      for (String line : preview) {
-        text.append("\n  ").append(line);
-      }
-    }
     ButtonType proceed = new ButtonType("Proceed", ButtonBar.ButtonData.OK_DONE);
-    Alert confirm = new Alert(javafx.scene.control.Alert.AlertType.CONFIRMATION, text.toString(), proceed, ButtonType.CANCEL);
-    confirm.setTitle("Confirm repair");
-    confirm.setHeaderText("Repair task " + task.tag() + ": " + operation.label());
-    if (context.ownerWindow != null) confirm.initOwner(context.ownerWindow);
-    centerOnScreen(confirm, context.ownerWindow);
-    dialogPrompter.apply(confirm).filter(proceed::equals).ifPresent(x ->
-      runAsync(context, "Repair", () -> {
+    MessageDialog.Builder builder = MessageDialog.create(Alert.AlertType.CONFIRMATION, "Confirm repair")
+      .header("Repair task " + task.tag() + ": " + operation.label())
+      .owner(context)
+      .detail(d -> d
+        .row("Task", s -> s.bold(task.tag()))
+        .row("Operation", s -> {
+          if (operation.destructive()) s.danger(operation.label());
+          else s.text(operation.label());
+        }));
+    if (operation.destructive()) {
+      builder.paragraph(s -> s.warning(operation.description()));
+    }
+    builder
+      .preview("Preview (dry run)", preview, "(no output - nothing to remove)")
+      .buttons(proceed, ButtonType.CANCEL)
+      .showAndWait(dialogPrompter)
+      .filter(proceed::equals).ifPresent(x ->
+        runAsync(context, "Repair", () -> {
         Consumer<String> sink = logs.openRun("repair " + task.tag());
         boolean ok = context.manager().repair(task, operation, false, sink);
         sink.accept(ok

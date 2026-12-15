@@ -594,8 +594,13 @@ public final class TaskFormController implements TaskDraft {
     if (specifier != null) {
       field.setText(specifier);
     } else {
-      Dialogs.alert(context, javafx.scene.control.Alert.AlertType.WARNING, "Outside volume",
-        "The selected directory is outside volume " + volume.tag() + " (" + volume.root() + "). Please select a directory inside the chosen volume, or use the 'Smart' or 'Local' button to select another location.");
+      Dialogs.alert(context, javafx.scene.control.Alert.AlertType.WARNING, "Outside volume", b -> b
+        .paragraph("The selected directory is outside the chosen volume.")
+        .detail(d -> d
+          .row("Volume", s -> s.volumeTag(volume.tag()))
+          .row("Root", s -> s.path(volume.root()))
+          .row("Selected", s -> s.path(chosen.toPath())))
+        .paragraph(s -> s.muted("Select a directory inside the chosen volume, or use Smart / Local to select another location.")));
     }
   }
 
