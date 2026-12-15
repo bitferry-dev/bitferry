@@ -1,0 +1,322 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bitferry.org/schemas/volume-v0.schema.json",
+  "title": "Bitferry Volume Storage Descriptor",
+  "description": "Formal JSON Schema for the Bitferry volume storage file (.bitferry), format version 0.",
+  "type": "object",
+  "required": ["bitferry", "volume", "modified"],
+  "properties": {
+    "bitferry": {
+      "type": "string",
+      "const": "0",
+      "description": "Volume storage schema version (Bitferry.STORAGE_VERSION)."
+    },
+    "volume": {
+      "$ref": "#/$defs/tag",
+      "description": "Unique volume identifier tag (generated as 8 lowercase hexadecimal characters)."
+    },
+    "modified": {
+      "$ref": "#/$defs/timestamp",
+      "description": "ISO-8601 timestamp with offset of the last volume modification or commit."
+    },
+    "tasks": {
+      "type": "array",
+      "description": "Live tasks (including pending deletion tombstones) referring this volume. Omitted when empty.",
+      "items": {
+        "$ref": "#/$defs/task"
+      }
+    },
+    "preserved": {
+      "type": "array",
+      "description": "Task descriptors that failed to restore on load, preserved verbatim across commits. Omitted when empty.",
+      "items": {
+        "$ref": "#/$defs/preservedTask"
+      }
+    },
+    "vault": {
+      "type": "object",
+      "description": "Per-volume password vault entries keyed by task tag. Omitted when empty.",
+      "propertyNames": {
+        "$ref": "#/$defs/tag"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/vaultEntry"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "tag": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Entity identifier tag. Runtime generation (Tags.newTag) produces 8 lowercase hex characters (^[0-9a-f]{8}$)."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO-8601 date-time with UTC offset (java.time.OffsetDateTime, truncated to microseconds on write)."
+    },
+    "vaultEntry": {
+      "type": "object",
+      "required": ["password"],
+      "properties": {
+        "password": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Primary password token obscured with Bitferry AES-GCM + unpadded base64url."
+        },
+        "salt": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional secondary password token (rclone crypt password2), obscured with Bitferry AES-GCM + unpadded base64url. Omitted when absent."
+        }
+      },
+      "additionalProperties": false
+    },
+    "endpoint": {
+      "oneOf": [
+        { "$ref": "#/$defs/localEndpoint" },
+        { "$ref": "#/$defs/volumeEndpoint" }
+      ]
+    },
+    "localEndpoint": {
+      "type": "object",
+      "required": ["endpoint", "root"],
+      "properties": {
+        "endpoint": {
+          "type": "string",
+          "const": "local"
+        },
+        "root": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Canonicalized local filesystem path."
+        }
+      },
+      "additionalProperties": false
+    },
+    "volumeEndpoint": {
+      "type": "object",
+      "required": ["endpoint", "volume"],
+      "properties": {
+        "endpoint": {
+          "type": "string",
+          "const": "bitferry"
+        },
+        "volume": {
+          "$ref": "#/$defs/tag",
+          "description": "Tag of the target Bitferry volume."
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?![A-Za-z]:)(?![\\\\/])(?!(?:.*[\\\\/])?\\.\\.(?:[\\\\/]|$)).*$",
+          "default": ".",
+          "description": "Universal slash-separated path relative to the volume root (\".\" for the root itself). Must not be rooted, carry a drive prefix, or contain \"..\" segments."
+        }
+      },
+      "additionalProperties": false
+    },
+    "rcloneBackend": {
+      "type": "object",
+      "description": "Rclone backend configuration. At most one of encrypt or decrypt may be present.",
+      "properties": {
+        "execute": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "CLI options passed to rclone execution and check commands. Explicit [] disables defaults."
+        },
+        "encrypt": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Rclone crypt options when encrypting the destination."
+        },
+        "decrypt": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Rclone crypt options when decrypting the source."
+        }
+      },
+      "not": {
+        "required": ["encrypt", "decrypt"]
+      },
+      "additionalProperties": false
+    },
+    "cadence": {
+      "type": "object",
+      "description": "Service cadence dual-threshold policy. At least one of duration or backups must be present.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "duration": {
+          "type": "string",
+          "format": "duration",
+          "description": "Strictly positive ISO-8601 duration (java.time.Duration, e.g. \"PT168H\")."
+        },
+        "backups": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Strictly positive backup count threshold."
+        }
+      },
+      "anyOf": [
+        { "required": ["duration"] },
+        { "required": ["backups"] }
+      ],
+      "additionalProperties": false
+    },
+    "resticBackupBackend": {
+      "type": "object",
+      "description": "Restic backend configuration for backup tasks. Omitted when all fields are null/empty.",
+      "properties": {
+        "execute": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "forget": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "check": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "prune": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "cadence": {
+          "$ref": "#/$defs/cadence"
+        }
+      },
+      "additionalProperties": false
+    },
+    "resticRestoreBackend": {
+      "type": "object",
+      "description": "Restic backend configuration for restore tasks.",
+      "properties": {
+        "execute": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "check": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "preservedTask": {
+      "type": "object",
+      "properties": {
+        "task": {
+          "$ref": "#/$defs/tag"
+        }
+      },
+      "additionalProperties": true
+    },
+    "task": {
+      "type": "object",
+      "required": ["task", "operation", "source", "destination", "modified"],
+      "properties": {
+        "task": {
+          "$ref": "#/$defs/tag"
+        },
+        "operation": {
+          "type": "string",
+          "enum": ["copy", "update", "replicate", "equalize", "backup", "restore"]
+        },
+        "backend": {
+          "type": "string",
+          "enum": ["rclone", "restic"],
+          "description": "Always emitted on serialization; optional on deserialization (validated against operation if present)."
+        },
+        "source": {
+          "$ref": "#/$defs/endpoint"
+        },
+        "destination": {
+          "$ref": "#/$defs/endpoint"
+        },
+        "modified": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "exclude": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Exclusion filter patterns. Omitted when empty."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Deletion tombstone marker (emitted as true when tombstoned; omitted otherwise)."
+        },
+        "manual": {
+          "type": "boolean",
+          "description": "Manual-only flag excluding the task from mass runs (emitted as true when set; omitted otherwise)."
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "operation": {
+              "enum": ["copy", "update", "replicate", "equalize"]
+            },
+            "backend": {
+              "const": "rclone"
+            },
+            "include": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "Inclusion filter patterns. Omitted when empty."
+            },
+            "rclone": {
+              "$ref": "#/$defs/rcloneBackend"
+            }
+          }
+        },
+        {
+          "properties": {
+            "operation": {
+              "const": "backup"
+            },
+            "backend": {
+              "const": "restic"
+            },
+            "restic": {
+              "$ref": "#/$defs/resticBackupBackend"
+            }
+          }
+        },
+        {
+          "properties": {
+            "operation": {
+              "const": "restore"
+            },
+            "backend": {
+              "const": "restic"
+            },
+            "include": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "Inclusion filter patterns. Omitted when empty."
+            },
+            "snapshotTag": {
+              "type": "string",
+              "description": "Source backup task tag or snapshot tag/ID scoping the restore. Omitted when null."
+            },
+            "snapshotId": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Target snapshot ID (or snapshotId:subpath / latest:subpath). Omitted when \"latest\"."
+            },
+            "restic": {
+              "$ref": "#/$defs/resticRestoreBackend"
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    }
+  }
+}
