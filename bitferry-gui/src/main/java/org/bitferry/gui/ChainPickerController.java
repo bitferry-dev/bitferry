@@ -48,8 +48,8 @@ public final class ChainPickerController {
 
       String sideName = (donor instanceof Restore && donorSide == EndpointChain.Side.SOURCE)
         || (donor instanceof Backup && donorSide == EndpointChain.Side.DESTINATION)
-        ? "Repository"
-        : donorSide == EndpointChain.Side.SOURCE ? "Source" : "Destination";
+        ? "repository"
+        : donorSide == EndpointChain.Side.SOURCE ? "source" : "destination";
       this.side = new SimpleStringProperty(sideName);
 
       Endpoint ep = donorSide == EndpointChain.Side.SOURCE ? donor.source() : donor.destination();

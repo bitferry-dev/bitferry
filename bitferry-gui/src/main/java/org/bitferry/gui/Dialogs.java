@@ -42,6 +42,9 @@ final class Dialogs {
   /// Hook for tests to intercept the endpoint chaining picker instead of showing ChoiceDialog.
   static Function<List<ChainedEndpointChoice>, Optional<ChainedEndpointChoice>> chainPrompter;
 
+  /// Hook for tests to intercept the volume picker dialog instead of showing it.
+  static Function<List<Volume>, Optional<Volume>> volumePrompter;
+
   /// Hook for tests to intercept the volume discovery tri-choice (the location
   /// outside the scanning policy) instead of blocking on user interaction.
   static java.util.function.Function<Alert, Optional<ButtonType>> discoveryPrompter = Dialog::showAndWait;
@@ -740,5 +743,33 @@ final class Dialogs {
       context.manager(),
       "@" + choice.donor().tag() + ":" + (choice.donorSide() == EndpointChain.Side.SOURCE ? "src" : "dst"),
       targetSide));
+  }
+
+  /// Show the table-based volume selection dialog and return the chosen volume.
+  static Optional<Volume> pickVolume(AppContext context, Node owner, List<Volume> volumes) {
+    if (volumes == null || volumes.isEmpty()) return Optional.empty();
+    if (volumePrompter != null) {
+      return volumePrompter.apply(volumes);
+    }
+    VolumePickerController picker = VolumePickerController.load(volumes);
+    Dialog<ButtonType> dialog = new Dialog<>();
+    Window window = owner != null && owner.getScene() != null
+      ? owner.getScene().getWindow()
+      : (context != null ? context.ownerWindow : null);
+    if (window != null) dialog.initOwner(window);
+    dialog.setTitle("Select the volume");
+    dialog.setHeaderText("Browse within a registered volume");
+    dialog.setResizable(true);
+    dialog.getDialogPane().getButtonTypes().setAll(ButtonType.OK, ButtonType.CANCEL);
+    Button selectBtn = (Button) dialog.getDialogPane().lookupButton(ButtonType.OK);
+    selectBtn.setText("Select");
+    Icons.equip(selectBtn, Icons.Symbol.APPLY);
+    selectBtn.disableProperty().bind(picker.selectedRowProperty().isNull());
+    picker.setOnConfirm(() -> {
+      if (!selectBtn.isDisable()) selectBtn.fire();
+    });
+    dialog.getDialogPane().setContent(picker.pane());
+    centerOnScreen(dialog, window);
+    return dialog.showAndWait().filter(ButtonType.OK::equals).flatMap(x -> picker.selectedVolume());
   }
 }

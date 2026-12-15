@@ -8,12 +8,13 @@
 
 - Islands theme
 - Performance tweaks
+- Volume picker dialog
 
 ### Distributions
 
 - Update bundled Rclone to 1.76.1
 
-### Wallets
+### Support
 
 - USDT (TRC-20): TLnrtUE9WaJYiWwKvGw1txe5mfBAaPmMJv
 - USDT (TON): UQALTn3SqhobZ_6J4xsQVQUcQ5-vdA31rJsqfOxXCJO4wtXB

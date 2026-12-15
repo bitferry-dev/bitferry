@@ -58,14 +58,6 @@ public final class TaskFormController implements TaskDraft {
     Restore.OPERATION, "latest snapshot repository → destination restore"
   );
 
-  /// The volume selector entry carrying the display form.
-  private record VolumeChoice(Volume volume) {
-    @Override
-    public String toString() {
-      return volume.tag() + "  —  " + volume.root();
-    }
-  }
-
   // One labeled grid row; the visibility is toggled per row as a whole
   private record Row(Label label, Node control, BooleanSupplier visible) {}
 
@@ -593,7 +585,7 @@ public final class TaskFormController implements TaskDraft {
       Dialogs.alert(context, javafx.scene.control.Alert.AlertType.WARNING, "No volumes", "No volumes are registered — reload the manager or create one first.");
       return;
     }
-    Volume volume = chooseVolume(volumes);
+    Volume volume = chooseVolume(field, volumes);
     if (volume == null) return;
     File start = Files.isDirectory(volume.root())
       ? volume.root().toFile() : new File(System.getProperty("user.home"));
@@ -722,15 +714,8 @@ public final class TaskFormController implements TaskDraft {
     return chooser.showDialog(owner.getScene() == null ? null : owner.getScene().getWindow());
   }
 
-  private Volume chooseVolume(List<Volume> volumes) {
-    List<VolumeChoice> choices = volumes.stream().map(VolumeChoice::new).toList();
-    ChoiceDialog<VolumeChoice> dialog = new ChoiceDialog<>(choices.getFirst(), choices);
-    if (context != null && context.ownerWindow != null) dialog.initOwner(context.ownerWindow);
-    dialog.setTitle("Select the volume");
-    dialog.setHeaderText("Browse within a registered volume");
-    dialog.setContentText("Volume:");
-    Dialogs.centerOnScreen(dialog, context.ownerWindow);
-    return dialog.showAndWait().map(VolumeChoice::volume).orElse(null);
+  private Volume chooseVolume(Node owner, List<Volume> volumes) {
+    return Dialogs.pickVolume(context, owner, volumes).orElse(null);
   }
 
   @FXML
