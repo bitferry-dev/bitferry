@@ -83,7 +83,62 @@ final class Dialogs {
 
   /// Show an exception as a structured [MessageDialog] error alert.
   static void showError(AppContext context, String title, Throwable e) {
+    if (e instanceof BitferryError error && error.isStructured()) {
+      showStructuredBitferryError(context, title, error);
+      return;
+    }
     showStructuredError(context, title, describe(e));
+  }
+
+  private static void showStructuredBitferryError(AppContext context, String title, BitferryError error) {
+    String rawSummary = error.summary() != null && !error.summary().isBlank()
+      ? error.summary().trim() : "Operation failed";
+    String headline = capitalize(rawSummary);
+    if (!headline.endsWith(".") && !headline.endsWith("!") && !headline.endsWith("?")) {
+      headline += ".";
+    }
+    List<String> causeLines = collectCauseLines(error.getCause());
+    boolean inlineCause = causeLines.size() == 1 && causeLines.getFirst().length() <= 140;
+    String paragraph = headline;
+    alert(context, Alert.AlertType.ERROR, title, b -> {
+      b.paragraph(paragraph);
+      if (!error.details().isEmpty() || inlineCause) {
+        b.detail(d -> {
+          for (BitferryError.Detail detail : error.details()) {
+            switch (detail.kind()) {
+              case TEXT -> d.row(detail.label(), s -> s.text(detail.value()));
+              case PATH -> d.row(detail.label(), s -> s.path(detail.value()));
+              case VOLUME_TAG -> d.row(detail.label(), s -> s.volumeTag(detail.value()));
+              case TASK_TAG -> d.row(detail.label(), s -> s.bold(detail.value()));
+              case MONO -> d.row(detail.label(), s -> s.mono(detail.value()));
+              case DANGER -> d.row(detail.label(), s -> s.danger(detail.value()));
+            }
+          }
+          if (inlineCause) {
+            d.row("Cause", s -> s.danger(causeLines.getFirst()));
+          }
+        });
+      }
+      if (causeLines.size() > 1 || (causeLines.size() == 1 && !inlineCause)) {
+        b.preview("Details", causeLines, "(no details)");
+      }
+    });
+  }
+
+  private static List<String> collectCauseLines(Throwable cause) {
+    List<String> lines = new ArrayList<>();
+    String prev = null;
+    for (Throwable t = cause; t != null; t = t.getCause()) {
+      String msg = t.getMessage();
+      String text = msg != null && !msg.isBlank() ? msg.trim() : t.getClass().getSimpleName();
+      if (text.equals(prev)) continue;
+      prev = text;
+      for (String line : text.split("\\R")) {
+        String trimmed = line.trim();
+        if (!trimmed.isEmpty()) lines.add(trimmed);
+      }
+    }
+    return lines;
   }
 
   /// The user-facing text of a failure: its message, or the exception type when it

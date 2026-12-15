@@ -139,7 +139,9 @@ public final class Paths {
     } catch (BackingStoreException e) {
       // The node holds the new list in memory while the disk keeps the old one:
       // report the failure - the callers must not claim a persisted change
-      throw new BitferryError("The Bitferry volume search paths were not saved and apply to this run only: " + e.getMessage(), e);
+      throw BitferryError.structured("The Bitferry volume search paths were not saved and apply to this run only", e)
+        .message("The Bitferry volume search paths were not saved and apply to this run only: " + e.getMessage())
+        .build();
     }
   }
 

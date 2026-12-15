@@ -217,7 +217,10 @@ public class Restore extends Restic implements IncludeFilters {
       } catch (BitferryError e) {
         throw e;
       } catch (RuntimeException e) {
-        throw new BitferryError("Snapshot scope " + tag + " could not be checked against the repository: " + e.getMessage(), e);
+        throw BitferryError.structured("Snapshot scope could not be checked against the repository", e)
+          .mono("Scope", tag)
+          .message("Snapshot scope " + tag + " could not be checked against the repository: " + e.getMessage())
+          .build();
       }
       if (!inRepo) {
         throw new BitferryError("Snapshot scope " + tag + " does not name a live backup task, and the repository holds no snapshot with that tag");

@@ -143,7 +143,9 @@ public final class Storage {
     try {
       return WRITER.writeValueAsString(value);
     } catch (JacksonException e) {
-      throw new BitferryError("Serialization failure: " + e.getMessage(), e);
+      throw BitferryError.structured("Serialization failed", e)
+        .message("Serialization failure: " + e.getMessage())
+        .build();
     }
   }
 

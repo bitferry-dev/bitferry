@@ -101,7 +101,10 @@ final class ResticExecutor {
         try {
           empty = isEmptyDirectory(repoDir);
         } catch (IOException e) {
-          throw new BitferryError("Cannot inspect the Restic repository directory " + repo + ": " + e.getMessage(), e);
+          throw BitferryError.structured("Cannot inspect the Restic repository directory", e)
+            .path("Repository", repo)
+            .message("Cannot inspect the Restic repository directory " + repo + ": " + e.getMessage())
+            .build();
         }
         if (!hasRepository(repo) && !empty) {
           throw new BitferryError("Refusing to wipe " + repo + ": it is not a Restic repository (no config file) but is not empty; re-point the task or empty the directory explicitly");
@@ -132,7 +135,11 @@ final class ResticExecutor {
       }
     } catch (IOException | InterruptedException e) {
       if (e instanceof InterruptedException) Thread.currentThread().interrupt();
-      throw new BitferryError("Restic repository initialization failure for task " + backup.tag() + ": " + e.getMessage(), e);
+      throw BitferryError.structured("Restic repository initialization failed", e)
+        .taskTag("Task", backup.tag())
+        .path("Repository", repo)
+        .message("Restic repository initialization failure for task " + backup.tag() + ": " + e.getMessage())
+        .build();
     }
   }
 
@@ -164,7 +171,11 @@ final class ResticExecutor {
       restic.markConformed();
     } catch (IOException | InterruptedException e) {
       if (e instanceof InterruptedException) Thread.currentThread().interrupt();
-      throw new BitferryError("Restic repository probe failure for task " + restic.tag() + ": " + e.getMessage(), e);
+      throw BitferryError.structured("Restic repository probe failed", e)
+        .taskTag("Task", restic.tag())
+        .path("Repository", repo)
+        .message("Restic repository probe failure for task " + restic.tag() + ": " + e.getMessage())
+        .build();
     }
   }
 
@@ -259,7 +270,10 @@ final class ResticExecutor {
       return result;
     } catch (IOException | InterruptedException | tools.jackson.core.JacksonException e) {
       if (e instanceof InterruptedException) Thread.currentThread().interrupt();
-      throw new BitferryError("Failed to read snapshots from the Restic repository at " + repo + ": " + e.getMessage(), e);
+      throw BitferryError.structured("Failed to read snapshots from the Restic repository", e)
+        .path("Repository", repo)
+        .message("Failed to read snapshots from the Restic repository at " + repo + ": " + e.getMessage())
+        .build();
     }
   }
 
@@ -438,7 +452,9 @@ final class ResticExecutor {
       }
     } catch (IOException | InterruptedException e) {
       if (e instanceof InterruptedException) Thread.currentThread().interrupt();
-      throw new BitferryError("Failed to change the Restic repository password: " + e.getMessage(), e);
+      throw BitferryError.structured("Failed to change the Restic repository password", e)
+        .message("Failed to change the Restic repository password: " + e.getMessage())
+        .build();
     } finally {
       if (tempFile != null) {
         final Path leaked = tempFile;
@@ -493,7 +509,10 @@ final class ResticExecutor {
         .build();
       view.setAcl(List.of(ownerEntry));
     } catch (IOException e) {
-      throw new BitferryError("Failed to restrict the temporary password file permissions: " + e.getMessage(), e);
+      throw BitferryError.structured("Failed to restrict the temporary password file permissions", e)
+        .path("File", file)
+        .message("Failed to restrict the temporary password file permissions: " + e.getMessage())
+        .build();
     }
   }
 

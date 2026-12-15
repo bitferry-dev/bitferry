@@ -53,7 +53,10 @@ final class RcloneExecutor {
         rawPaths.add(rel.toString().replace('\\', '/'));
       }
     } catch (IOException e) {
-      throw new BitferryError("Failed to inspect " + encryptedSide + ": " + e.getMessage(), e);
+      throw BitferryError.structured("Failed to inspect the encrypted directory", e)
+        .path("Location", encryptedSide)
+        .message("Failed to inspect " + encryptedSide + ": " + e.getMessage())
+        .build();
     }
 
     if (rawPaths.isEmpty()) {
@@ -471,7 +474,10 @@ final class RcloneExecutor {
         try {
           tempWorkdir = Files.createTempDirectory("bitferry-" + equalize.tag() + "-bisync-repair-dry-run-");
         } catch (IOException e) {
-          throw new BitferryError("Failed to create simulated bisync workdir for task " + equalize.tag() + ": " + e.getMessage(), e);
+          throw BitferryError.structured("Failed to create simulated bisync workdir", e)
+            .taskTag("Task", equalize.tag())
+            .message("Failed to create simulated bisync workdir for task " + equalize.tag() + ": " + e.getMessage())
+            .build();
         }
         workdir = tempWorkdir;
       } else {

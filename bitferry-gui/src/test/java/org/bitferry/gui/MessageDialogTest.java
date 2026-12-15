@@ -269,6 +269,44 @@ class MessageDialogTest {
     }
   }
 
+  @Test
+  void structuredBitferryErrorRendersDetailCardAndCause() throws Exception {
+    CountDownLatch done = new CountDownLatch(1);
+    AtomicReference<Throwable> failure = new AtomicReference<>();
+    var origSink = Dialogs.alertSink;
+    List<Alert> captured = new ArrayList<>();
+    Dialogs.alertSink = captured::add;
+    try {
+      Platform.runLater(() -> {
+        try {
+          BitferryError error = BitferryError.structured("Bitferry volume storage could not be saved",
+              new java.io.IOException("Read-only file system"))
+            .volumeTag("Volume", "media")
+            .path("Storage", "/mnt/media/.bitferry")
+            .message("Bitferry volume media storage saving failure: Read-only file system")
+            .build();
+          Dialogs.showError(new AppContext(), "Save failed", error);
+          assertEquals(1, captured.size());
+          Alert alert = captured.getFirst();
+          String text = alert.getContentText();
+          assertTrue(text.contains("Bitferry volume storage could not be saved."), text);
+          assertTrue(text.contains("Volume: media"), text);
+          assertTrue(text.contains("Storage: /mnt/media/.bitferry"), text);
+          assertTrue(text.contains("Cause: Read-only file system"), text);
+          assertFalse(text.contains("storage saving failure:"), text);
+        } catch (Throwable t) {
+          failure.set(t);
+        } finally {
+          done.countDown();
+        }
+      });
+      assertTrue(done.await(10, TimeUnit.SECONDS));
+      if (failure.get() != null) throw new AssertionError(failure.get());
+    } finally {
+      Dialogs.alertSink = origSink;
+    }
+  }
+
   private static List<Text> collectTexts(Node root) {
     List<Text> out = new ArrayList<>();
     if (root instanceof Text t) {

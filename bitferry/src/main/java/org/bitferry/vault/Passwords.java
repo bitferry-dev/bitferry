@@ -65,7 +65,9 @@ public final class Passwords {
       System.arraycopy(ciphertext, 0, result, BITFERRY_IV_LENGTH, ciphertext.length);
       return Base64.getUrlEncoder().withoutPadding().encodeToString(result);
     } catch (GeneralSecurityException e) {
-      throw new BitferryError("Bitferry password obscuring failure: " + e.getMessage(), e);
+      throw BitferryError.structured("Bitferry password could not be obscured", e)
+        .message("Bitferry password obscuring failure: " + e.getMessage())
+        .build();
     }
   }
 
@@ -84,7 +86,9 @@ public final class Passwords {
     } catch (AEADBadTagException e) {
       throw new BitferryError("Invalid Bitferry obscured password - bad format", e);
     } catch (GeneralSecurityException e) {
-      throw new BitferryError("Bitferry password revealing failure: " + e.getMessage(), e);
+      throw BitferryError.structured("Bitferry password could not be revealed", e)
+        .message("Bitferry password revealing failure: " + e.getMessage())
+        .build();
     }
   }
 
@@ -140,7 +144,9 @@ public final class Passwords {
       System.arraycopy(ciphertext, 0, payload, RCLONE_IV_LENGTH, ciphertext.length);
       return Base64.getUrlEncoder().withoutPadding().encodeToString(payload);
     } catch (GeneralSecurityException e) {
-      throw new BitferryError("Rclone password obscuring failure: " + e.getMessage(), e);
+      throw BitferryError.structured("Rclone password could not be obscured", e)
+        .message("Rclone password obscuring failure: " + e.getMessage())
+        .build();
     }
   }
 
@@ -160,7 +166,9 @@ public final class Passwords {
       byte[] plaintext = cipher.doFinal(payload, RCLONE_IV_LENGTH, payload.length - RCLONE_IV_LENGTH);
       return new String(plaintext, StandardCharsets.UTF_8);
     } catch (GeneralSecurityException e) {
-      throw new BitferryError("Rclone password revealing failure: " + e.getMessage(), e);
+      throw BitferryError.structured("Rclone password could not be revealed", e)
+        .message("Rclone password revealing failure: " + e.getMessage())
+        .build();
     }
   }
 }

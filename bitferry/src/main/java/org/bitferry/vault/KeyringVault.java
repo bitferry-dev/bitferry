@@ -87,7 +87,10 @@ public final class KeyringVault implements Vault {
       }
     } catch (RuntimeException e) {
       if (e instanceof BitferryError error) throw error;
-      throw new BitferryError("Keyring storage failure for task " + task.tag() + ": " + e.getMessage(), e);
+      throw BitferryError.structured("Keyring password could not be stored", e)
+        .taskTag("Task", task.tag())
+        .message("Keyring storage failure for task " + task.tag() + ": " + e.getMessage())
+        .build();
     }
 
     // The partial-failure window (the password stored, the salt add failing) leaves
@@ -104,7 +107,10 @@ public final class KeyringVault implements Vault {
         }
       } catch (RuntimeException e) {
         if (e instanceof BitferryError error) throw error;
-        throw new BitferryError("Keyring storage failure for salt of task " + task.tag() + ": " + e.getMessage(), e);
+        throw BitferryError.structured("Keyring salt could not be stored", e)
+          .taskTag("Task", task.tag())
+          .message("Keyring storage failure for salt of task " + task.tag() + ": " + e.getMessage())
+          .build();
       }
     } else {
       try {

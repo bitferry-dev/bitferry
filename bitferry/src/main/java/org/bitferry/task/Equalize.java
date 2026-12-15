@@ -113,7 +113,10 @@ public class Equalize extends Rclone {
       }
     } catch (IOException e) {
       cleanupSimulatedWorkdir();
-      throw new BitferryError("Failed to isolate the simulated bisync workdir for task " + tag() + ": " + e.getMessage(), e);
+      throw BitferryError.structured("Failed to isolate the simulated bisync workdir", e)
+        .taskTag("Task", tag())
+        .message("Failed to isolate the simulated bisync workdir for task " + tag() + ": " + e.getMessage())
+        .build();
     }
   }
 

@@ -233,7 +233,9 @@ public final class Volume {
     } catch (BitferryError e) {
       throw e;
     } catch (RuntimeException e) {
-      throw BitferryError.resolve(e, "Bitferry volume reading failure from " + storage + ": " + e.getMessage());
+      throw BitferryError.resolve(e, BitferryError.structured("Bitferry volume storage could not be read", e)
+        .path("Storage", storage)
+        .message("Bitferry volume reading failure from " + storage + ": " + e.getMessage()));
     }
   }
 
@@ -484,7 +486,11 @@ public final class Volume {
                 LOG.log(Level.INFO, () -> "Bitferry volume " + tag + " written to " + storage);
               }
             } catch (IOException e) {
-              throw new BitferryError("Bitferry volume " + tag + " storage saving failure: " + e.getMessage(), e);
+              throw BitferryError.structured("Bitferry volume storage could not be saved", e)
+                .volumeTag("Volume", tag)
+                .path("Storage", storage)
+                .message("Bitferry volume " + tag + " storage saving failure: " + e.getMessage())
+                .build();
             }
           } else {
             LOG.log(Level.DEBUG, () -> "Bitferry volume " + tag + " is up-to-date and no forced save requested; skipped");
@@ -513,7 +519,11 @@ public final class Volume {
               Files.deleteIfExists(storage);
               Files.deleteIfExists(root.resolve(Bitferry.STORAGE_IMAGE));
             } catch (IOException e) {
-              throw new BitferryError("Bitferry volume " + tag + " storage removal failure: " + e.getMessage(), e);
+              throw BitferryError.structured("Bitferry volume storage could not be removed", e)
+                .volumeTag("Volume", tag)
+                .path("Storage", storage)
+                .message("Bitferry volume " + tag + " storage removal failure: " + e.getMessage())
+                .build();
             }
             LOG.log(Level.INFO, () -> "Bitferry volume " + tag + " storage " + storage + " deleted");
           }
