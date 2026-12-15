@@ -62,8 +62,8 @@
     </HBox>
     <HBox spacing="8" alignment="CENTER_LEFT">
       <Label text="Entry:"/>
-      <TextField fx:id="inputField" promptText="Enter argument or pattern (press Enter to add/apply)…" HBox.hgrow="ALWAYS" onAction="#onInputEnter"/>
-      <Button fx:id="browseBtn" text="Browse…" onAction="#onBrowse">
+      <TextField fx:id="inputField" promptText="Enter argument or pattern (press Enter to add/apply)" HBox.hgrow="ALWAYS" onAction="#onInputEnter"/>
+      <Button fx:id="browseBtn" text="Browse" onAction="#onBrowse">
         <tooltip>
           <Tooltip text="Pick a directory from the filesystem"/>
         </tooltip>

@@ -39,6 +39,50 @@ final class Dialogs {
     }
   }
 
+  /// Raised when neither endpoint of a candidate task belongs to a registered
+  /// Bitferry volume, leaving no volume storage file where the task can be saved.
+  static final class UnstorableTaskError extends BitferryError {
+    final String operation;
+    final Endpoint source;
+    final Endpoint destination;
+
+    UnstorableTaskError(Endpoint source, Endpoint destination) {
+      this(null, source, destination);
+    }
+
+    UnstorableTaskError(String operation, Endpoint source, Endpoint destination) {
+      super("Task cannot be saved because neither endpoint belongs to a registered Bitferry volume.");
+      this.operation = operation;
+      this.source = source;
+      this.destination = destination;
+    }
+  }
+
+  /// Show a validation error from the task form or wizard, rendering structured
+  /// [MessageDialog] guidance for [UnstorableTaskError].
+  static void showValidationError(AppContext context, RuntimeException e) {
+    if (e instanceof UnstorableTaskError ute) {
+      String sourceLabel = Restore.OPERATION.equals(ute.operation) ? "Repository" : "Source";
+      String destLabel = Backup.OPERATION.equals(ute.operation) ? "Repository" : "Destination";
+      alert(context, Alert.AlertType.ERROR, "Cannot store task", b -> b
+        .paragraph("Tasks are stored inside a Bitferry volume.")
+        .detail(d -> d
+          .row(sourceLabel, s -> s.mono(EndpointChain.specifier(ute.source)))
+          .row(destLabel, s -> s.mono(EndpointChain.specifier(ute.destination))))
+        .paragraph(s -> s.muted("At least one endpoint ("
+            + sourceLabel.toLowerCase(Locale.ROOT) + " or " + destLabel.toLowerCase(Locale.ROOT)
+            + ") must be inside a registered Bitferry volume. Use ")
+          .button("Smart", Icons.Symbol.WAND)
+          .muted(" or ")
+          .button("Volume", Icons.Symbol.DRIVE)
+          .muted(" to select a volume folder, or create a volume in one of these directories first.")));
+      return;
+    }
+    alert(context, Alert.AlertType.ERROR, "Validation failed",
+      e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+  }
+
+
   /// Hook for tests to intercept the endpoint chaining picker instead of showing ChoiceDialog.
   static Function<List<ChainedEndpointChoice>, Optional<ChainedEndpointChoice>> chainPrompter;
 
@@ -114,7 +158,7 @@ final class Dialogs {
         .owner(context)
         .paragraph("An existing Bitferry volume storage file was found at this location.")
         .detail(d -> d.row("Location", s -> s.path(path)))
-        .prompt("Overwrite existing Bitferry volume storage file?")
+        .prompt("Overwrite existing Bitferry volume?")
         .buttons(ButtonType.YES, ButtonType.NO)
         .showAndWait(dialogPrompter);
       if (result.isEmpty() || result.get() != ButtonType.YES) return;
@@ -129,11 +173,11 @@ final class Dialogs {
     if (!org.bitferry.Paths.covers(canonical)) {
       ButtonType createAndAdd = new ButtonType("Create and add", ButtonBar.ButtonData.OK_DONE);
       ButtonType createWithout = new ButtonType("Create without adding", ButtonBar.ButtonData.NO);
-      Optional<ButtonType> choice = MessageDialog.create(Alert.AlertType.CONFIRMATION, "Volume discovery")
+      Optional<ButtonType> choice = MessageDialog.create(Alert.AlertType.CONFIRMATION, "Bitferry volume discovery")
         .owner(context)
-        .paragraph("This location is not scanned for volumes on start — the volume will not be discovered automatically.")
+        .paragraph("Bitferry does not scan this location automatically, so the new Bitferry volume will not be discovered.")
         .detail(d -> d.row("Location", s -> s.path(path)))
-        .prompt("Add the location to the scanned locations?")
+        .prompt("Add this location to scanned locations?")
         .buttons(createAndAdd, createWithout, ButtonType.CANCEL)
         .showAndWait(discoveryPrompter);
       if (choice.isEmpty() || choice.get() == ButtonType.CANCEL) return;
@@ -198,10 +242,10 @@ final class Dialogs {
   /// itself is asynchronous.
   static void newTask(AppContext context, LogController logs, BooleanSupplier busy) {
     if (busy.getAsBoolean()) {
-      alert(context, Alert.AlertType.WARNING, "Busy", "A run is in progress — wait for it to finish.");
+      alert(context, Alert.AlertType.WARNING, "Busy", "A run is in progress; wait for it to finish.");
       return;
     }
-    showTaskDialog(context, logs, "New Bitferry task", "Create a new data processing task", "Create",
+    showTaskDialog(context, logs, "New task", "Create a new file processing task", "Create",
       TaskFormController.load(context, null), null);
   }
 
@@ -211,7 +255,7 @@ final class Dialogs {
   /// everything else (the advanced form above stays for the rest).
   static void newTaskWizard(AppContext context, LogController logs, BooleanSupplier busy) {
     if (busy.getAsBoolean()) {
-      alert(context, Alert.AlertType.WARNING, "Busy", "A run is in progress — wait for it to finish.");
+      alert(context, Alert.AlertType.WARNING, "Busy", "A run is in progress; wait for it to finish.");
       return;
     }
     TaskWizard.show(context, TaskWizardController.load(context, logs))
@@ -222,10 +266,10 @@ final class Dialogs {
   /// itself is executed asynchronously on the operations thread.
   static void modifyTask(AppContext context, LogController logs, Task task, BooleanSupplier busy) {
     if (busy.getAsBoolean()) {
-      alert(context, Alert.AlertType.WARNING, "Busy", "A run is in progress — wait for it to finish.");
+      alert(context, Alert.AlertType.WARNING, "Busy", "A run is in progress; wait for it to finish.");
       return;
     }
-    showTaskDialog(context, logs, "Modify Bitferry task " + task.tag(), "Modify existing data processing task " + task.tag() + " parameters", "Save",
+    showTaskDialog(context, logs, "Modify task " + task.tag(), "Modify existing file processing task " + task.tag() + " parameters", "Save",
       TaskFormController.load(context, task), task);
   }
 
@@ -264,7 +308,7 @@ final class Dialogs {
           candidate.conform();
         }
       } catch (RuntimeException e) {
-        alert(context, Alert.AlertType.ERROR, "Validation failed", e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+        showValidationError(context, e);
         event.consume();
       } finally {
         if (scene != null) scene.setCursor(prevCursor);
@@ -318,7 +362,7 @@ final class Dialogs {
           : null;
         if (logs != null) {
           if (!isLatest) {
-            logs.log("Restore snapshot ID: " + snapId);
+            logs.log("Restore snapshot ID " + snapId);
           } else {
             logs.log(scope == null
               ? "No backup task bound to the repository found; the restore will select the newest bitferry-tagged snapshot repo-wide"
@@ -336,7 +380,7 @@ final class Dialogs {
     }
     task.setManual(form.manual());
     if (manager.volumes().values().stream().noneMatch(v -> task.refersVolume(v.tag()))) {
-      throw new BitferryError("Task does not belong to any registered volume; it cannot be persisted");
+      throw new UnstorableTaskError(task.operation(), source, destination);
     }
     return task;
   }
@@ -605,11 +649,11 @@ final class Dialogs {
   /// Show the volume search roots dialog (ItemListDialog) and persist changes if accepted.
   static void manageSearchPaths(AppContext context, LogController logs) {
     List<String> current = org.bitferry.Paths.load();
-    Optional<List<String>> result = ItemListDialog.show(context.ownerWindow, "Volume search paths", null, current, null, "Select volume search path");
+    Optional<List<String>> result = ItemListDialog.show(context.ownerWindow, "Bitferry volume search paths", null, current, null, "Select Bitferry volume search path");
     if (result.isEmpty()) return;
     List<String> updated = result.get();
     if (updated.equals(current)) {
-      logs.log("Volume search path unchanged");
+      logs.log("Bitferry volume search path unchanged");
       return;
     }
     try {
@@ -620,7 +664,7 @@ final class Dialogs {
       alert(context, javafx.scene.control.Alert.AlertType.ERROR, "Invalid search path", e.getMessage());
       return;
     }
-    logs.log("Volume search path updated: " + updated.size() + " directory(ies)");
+    logs.log("Bitferry volume search path updated: " + updated.size() + " directory(ies)");
     context.reload();
   }
 
@@ -682,7 +726,7 @@ final class Dialogs {
       builder.paragraph(s -> s.warning(operation.description()));
     }
     builder
-      .preview("Preview (dry run)", preview, "(no output - nothing to remove)")
+      .preview("Preview (simulated)", preview, "(no output; nothing to remove)")
       .buttons(proceed, ButtonType.CANCEL)
       .showAndWait(dialogPrompter)
       .filter(proceed::equals).ifPresent(x ->
@@ -699,18 +743,28 @@ final class Dialogs {
   /// Build the list of selectable endpoints from all live tasks (both intact and stale),
   /// excluding `exclude` (e.g. the task currently being modified).
   static List<ChainedEndpointChoice> chainedEndpointChoices(Manager manager, Task exclude) {
+    return chainedEndpointChoices(manager, exclude, false);
+  }
+
+  /// Build the list of selectable endpoints from live tasks, optionally restricting
+  /// to intact endpoints only (e.g. for the guided wizard).
+  static List<ChainedEndpointChoice> chainedEndpointChoices(Manager manager, Task exclude, boolean intactOnly) {
     if (manager == null) return List.of();
     List<ChainedEndpointChoice> choices = new ArrayList<>();
     for (Task task : manager.liveTasks().values()) {
       if (task == exclude) continue;
       String status = task.isIntact() ? "" : ", stale";
       String prefix = task.tag() + " (" + task.operation() + status + ")";
-      choices.add(new ChainedEndpointChoice(task, EndpointChain.Side.SOURCE,
-        prefix + " — " + (task instanceof Restore ? "Repository" : "Source") + ": " + task.source().describe()
-          + endpointTag(task, EndpointChain.Side.SOURCE)));
-      choices.add(new ChainedEndpointChoice(task, EndpointChain.Side.DESTINATION,
-        prefix + " — " + (task instanceof Backup ? "Repository" : "Destination") + ": " + task.destination().describe()
-          + endpointTag(task, EndpointChain.Side.DESTINATION)));
+      if (!intactOnly || task.source().isIntact()) {
+        choices.add(new ChainedEndpointChoice(task, EndpointChain.Side.SOURCE,
+          prefix + " — " + (task instanceof Restore ? "Repository" : "Source") + ": " + task.source().describe()
+            + endpointTag(task, EndpointChain.Side.SOURCE)));
+      }
+      if (!intactOnly || task.destination().isIntact()) {
+        choices.add(new ChainedEndpointChoice(task, EndpointChain.Side.DESTINATION,
+          prefix + " — " + (task instanceof Backup ? "Repository" : "Destination") + ": " + task.destination().describe()
+            + endpointTag(task, EndpointChain.Side.DESTINATION)));
+      }
     }
     return choices;
   }
@@ -724,10 +778,17 @@ final class Dialogs {
   /// Prompt the user to pick an endpoint from an existing task and resolve it (along
   /// with any borrowable encryption/repository/scope settings) for `targetSide`.
   static Optional<EndpointChain.Resolved> pickChainedEndpoint(AppContext context, Node owner, Task exclude, EndpointChain.Side targetSide) {
+    return pickChainedEndpoint(context, owner, exclude, targetSide, false);
+  }
+
+  /// Prompt the user to pick an endpoint from an existing task, optionally
+  /// restricting the list to intact endpoints only.
+  static Optional<EndpointChain.Resolved> pickChainedEndpoint(AppContext context, Node owner, Task exclude, EndpointChain.Side targetSide, boolean intactOnly) {
     if (context == null) return Optional.empty();
-    List<ChainedEndpointChoice> choices = chainedEndpointChoices(context.manager(), exclude);
+    List<ChainedEndpointChoice> choices = chainedEndpointChoices(context.manager(), exclude, intactOnly);
     if (choices.isEmpty()) {
-      alert(context, Alert.AlertType.INFORMATION, "Chain endpoint", "No existing tasks are available to chain from.");
+      alert(context, Alert.AlertType.INFORMATION, "Chain endpoint",
+        intactOnly ? "No intact task endpoints are available to chain from." : "No existing tasks are available to chain from.");
       return Optional.empty();
     }
     Optional<ChainedEndpointChoice> picked;
@@ -739,7 +800,7 @@ final class Dialogs {
       Window window = owner != null && owner.getScene() != null ? owner.getScene().getWindow() : context.ownerWindow;
       if (window != null) dialog.initOwner(window);
       dialog.setTitle("Chain endpoint from task");
-      dialog.setHeaderText("Pick an existing task's endpoint");
+      dialog.setHeaderText("Pick an existing task's intact endpoint");
       dialog.setResizable(true);
       dialog.getDialogPane().getButtonTypes().setAll(ButtonType.OK, ButtonType.CANCEL);
       Button selectBtn = (Button) dialog.getDialogPane().lookupButton(ButtonType.OK);
@@ -771,8 +832,8 @@ final class Dialogs {
       ? owner.getScene().getWindow()
       : (context != null ? context.ownerWindow : null);
     if (window != null) dialog.initOwner(window);
-    dialog.setTitle("Select the volume");
-    dialog.setHeaderText("Browse within a registered volume");
+    dialog.setTitle("Select Bitferry volume");
+    dialog.setHeaderText("Browse registered Bitferry volumes");
     dialog.setResizable(true);
     dialog.getDialogPane().getButtonTypes().setAll(ButtonType.OK, ButtonType.CANCEL);
     Button selectBtn = (Button) dialog.getDialogPane().lookupButton(ButtonType.OK);

@@ -1000,7 +1000,7 @@ public final class TaskWizardController implements TaskDraft {
   @FXML
   private void onChainLocation() {
     EndpointChain.Side targetSide = locationRole == Step.SOURCE ? EndpointChain.Side.SOURCE : EndpointChain.Side.DESTINATION;
-    Dialogs.pickChainedEndpoint(context, locationEntry, null, targetSide).ifPresent(this::applyChainedEndpoint);
+    Dialogs.pickChainedEndpoint(context, locationEntry, null, targetSide, true).ifPresent(this::applyChainedEndpoint);
   }
 
   private void applyChainedEndpoint(EndpointChain.Resolved resolved) {

@@ -35,7 +35,7 @@ final class TaskWizard {
   static Optional<TaskWizardController> show(AppContext context, TaskWizardController wizard) {
     Dialog<ButtonType> dialog = new Dialog<>();
     if (context.ownerWindow != null) dialog.initOwner(context.ownerWindow);
-    dialog.setTitle("New Bitferry task");
+    dialog.setTitle("New task");
     dialog.setResizable(true);
     dialog.getDialogPane().setContent(wizard.pane());
     dialog.getDialogPane().getButtonTypes().setAll(BACK, NEXT, FINISH, ButtonType.CANCEL);
@@ -70,7 +70,7 @@ final class TaskWizard {
       try {
         wizard.finish();
       } catch (RuntimeException e) {
-        Dialogs.alert(context, Alert.AlertType.ERROR, "Validation failed", message(e));
+        Dialogs.showValidationError(context, e);
         event.consume();
       } finally {
         if (scene != null) scene.setCursor(prevCursor);

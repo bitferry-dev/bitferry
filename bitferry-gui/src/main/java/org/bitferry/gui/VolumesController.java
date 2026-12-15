@@ -168,8 +168,9 @@ public final class VolumesController {
       .detail(d -> d
         .row("Volume", s -> s.volumeTag(volume.tag()))
         .row("Root", s -> s.path(volume.root())))
-      .paragraph(s -> s.muted("The volume storage file is removed while directory contents are kept."))
-      .prompt("Delete this volume?"), () -> {
+      .paragraph("The Bitferry volume storage file is about to be deleted.")
+      .paragraph(s -> s.muted("The directory contents is preserved."))
+      .prompt("Delete this Bitferry volume?"), () -> {
       // Re-resolve the volume on the current manager: the captured row's volume may
       // belong to a manager swapped out by a concurrent reload
       Manager manager = context.manager();

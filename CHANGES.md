@@ -7,14 +7,15 @@
 ### GUI
 
 - Islands theme
-- Performance tweaks
 - Volume picker dialog
 - Custom uniform message dialog
 - Volume-relative directory selector enforcement
+- General UI improvements
+- Performance tweaks
 
 ### Distributions
 
-- Update bundled Rclone to 1.76.1
+- Bundled Rclone update to 1.76.1
 
 ### Support
 

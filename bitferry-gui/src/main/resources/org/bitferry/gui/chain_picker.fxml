@@ -15,7 +15,7 @@
   <padding>
     <Insets top="4" right="4" bottom="4" left="4"/>
   </padding>
-  <TextField fx:id="filter" promptText="Filter by task tag, operation, path, security, or status…"/>
+  <TextField fx:id="filter" promptText="Filter by task tag, operation, path, security, or status"/>
   <TableView fx:id="table" styleClass="dense" VBox.vgrow="ALWAYS">
     <columns>
       <TableColumn fx:id="tagColumn" text="Task" prefWidth="105" minWidth="95"/>

@@ -70,8 +70,8 @@
              text="A Bitferry volume is a disk or folder that Bitferry has marked with a small .bitferry file. The task is stored inside that file, so it is found again whenever the disk is plugged in, whatever drive letter or mount point it gets."/>
       <HBox spacing="6" alignment="CENTER_LEFT">
         <TextField fx:id="locationEntry" HBox.hgrow="ALWAYS" promptText="folder"/>
-        <Button fx:id="browseLocation" text="Browse…" onAction="#onBrowseLocation"/>
-        <Button fx:id="chainLocation" text="From task…" onAction="#onChainLocation"/>
+        <Button fx:id="browseLocation" text="Browse" onAction="#onBrowseLocation"/>
+        <Button fx:id="chainLocation" text="From task" onAction="#onChainLocation"/>
       </HBox>
       <Label fx:id="locationNote" wrapText="true" maxWidth="Infinity"/>
       <VBox fx:id="volumeOffer" spacing="6">

@@ -3,10 +3,12 @@ package org.bitferry.gui;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.geometry.VPos;
+import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
+import javafx.scene.shape.SVGPath;
 import javafx.scene.text.*;
 import javafx.stage.Window;
 
@@ -39,8 +41,9 @@ final class MessageDialog {
   }
 
   static final class SpanBuilder {
-    private final List<Text> nodes = new ArrayList<>();
+    private final List<Node> nodes = new ArrayList<>();
     private final StringBuilder plain = new StringBuilder();
+    private boolean hasBadge;
 
     SpanBuilder text(String value) {
       return append(value, TasksController.EndpointTableCell.pathColor(false), FontWeight.NORMAL, false);
@@ -86,6 +89,40 @@ final class MessageDialog {
       return append(value, warningColor(), FontWeight.SEMI_BOLD, false);
     }
 
+    SpanBuilder button(String label, Icons.Symbol symbol) {
+      if (label == null || label.isEmpty()) return this;
+      Label lbl = new Label(label);
+      Color fg = TasksController.EndpointTableCell.pathColor(false);
+      lbl.setTextFill(fg);
+      // Report the label's baseline so TextFlow aligns the badge text baseline
+      // with surrounding prose across any OS, DPI, or font size.
+      HBox badge = new HBox(4) {
+        @Override
+        public double getBaselineOffset() {
+          double b = lbl.getBaselineOffset();
+          return b == BASELINE_OFFSET_SAME_AS_HEIGHT
+            ? super.getBaselineOffset()
+            : lbl.getLayoutY() + b;
+        }
+      };
+      badge.getStyleClass().add("dialog-button-ref");
+      badge.setAlignment(Pos.CENTER);
+      badge.setMinHeight(Region.USE_PREF_SIZE);
+      badge.setMaxHeight(Region.USE_PREF_SIZE);
+      if (symbol != null) {
+        SVGPath svg = Icons.icon(symbol);
+        svg.setFill(fg);
+        svg.setScaleX(0.80);
+        svg.setScaleY(0.80);
+        badge.getChildren().add(new Group(svg));
+      }
+      badge.getChildren().add(lbl);
+      hasBadge = true;
+      nodes.add(badge);
+      plain.append(label);
+      return this;
+    }
+
     private SpanBuilder append(String value, Color color, FontWeight weight, boolean monospace) {
       if (value == null || value.isEmpty()) return this;
       Text t = new Text(value);
@@ -105,6 +142,7 @@ final class MessageDialog {
       TextFlow flow = new TextFlow();
       flow.getChildren().setAll(nodes);
       flow.setMaxWidth(Double.MAX_VALUE);
+      if (hasBadge) flow.setLineSpacing(3);
       return flow;
     }
 
@@ -172,6 +210,7 @@ final class MessageDialog {
     private ButtonType defaultButton;
     private final VBox content = new VBox(10);
     private final StringBuilder plain = new StringBuilder();
+    private Node detailNode;
     private boolean hasPreview;
 
     Builder(Alert.AlertType type, String title) {
@@ -224,7 +263,8 @@ final class MessageDialog {
       DetailBuilder details = new DetailBuilder();
       detailBuilder.accept(details);
       if (details.rowIndex > 0) {
-        content.getChildren().add(details.node());
+        detailNode = details.node();
+        content.getChildren().add(detailNode);
         appendPlain(details.plainText());
       }
       return this;
@@ -302,13 +342,45 @@ final class MessageDialog {
         if (graphic != null) {
           alert.getDialogPane().setGraphic(null);
           alert.getDialogPane().setStyle("-fx-graphic: null;");
-          HBox outer = new HBox(16, graphic, content);
-          outer.setAlignment(Pos.CENTER_LEFT);
-          outer.setPadding(new Insets(14, 18, 10, 18));
-          outer.setMaxWidth(Double.MAX_VALUE);
-          outer.setMaxHeight(Double.MAX_VALUE);
-          HBox.setHgrow(content, Priority.ALWAYS);
-          alert.getDialogPane().setContent(outer);
+          if (detailNode != null) {
+            GridPane grid = new GridPane();
+            grid.setHgap(16);
+            grid.setVgap(10);
+            grid.setPadding(new Insets(14, 18, 10, 18));
+            grid.setMinWidth(260);
+            grid.setPrefWidth(CONTENT_PREF_WIDTH + 64);
+            grid.setMaxWidth(Double.MAX_VALUE);
+            grid.setMaxHeight(hasPreview ? Double.MAX_VALUE : Region.USE_PREF_SIZE);
+            ColumnConstraints iconCol = new ColumnConstraints();
+            iconCol.setMinWidth(Region.USE_PREF_SIZE);
+            ColumnConstraints bodyCol = new ColumnConstraints();
+            bodyCol.setHgrow(Priority.ALWAYS);
+            grid.getColumnConstraints().addAll(iconCol, bodyCol);
+            List<Node> items = new ArrayList<>(content.getChildren());
+            for (int r = 0; r < items.size(); r++) {
+              Node item = items.get(r);
+              GridPane.setHgrow(item, Priority.ALWAYS);
+              grid.add(item, 1, r);
+              if (item == detailNode) {
+                grid.add(graphic, 0, r);
+                GridPane.setValignment(graphic, VPos.CENTER);
+              }
+            }
+            VBox wrapper = new VBox(grid);
+            wrapper.setAlignment(Pos.CENTER_LEFT);
+            wrapper.setMaxWidth(Double.MAX_VALUE);
+            wrapper.setMaxHeight(Double.MAX_VALUE);
+            VBox.setVgrow(grid, hasPreview ? Priority.ALWAYS : Priority.NEVER);
+            alert.getDialogPane().setContent(wrapper);
+          } else {
+            HBox outer = new HBox(16, graphic, content);
+            outer.setAlignment(Pos.CENTER_LEFT);
+            outer.setPadding(new Insets(14, 18, 10, 18));
+            outer.setMaxWidth(Double.MAX_VALUE);
+            outer.setMaxHeight(Double.MAX_VALUE);
+            HBox.setHgrow(content, Priority.ALWAYS);
+            alert.getDialogPane().setContent(outer);
+          }
         } else {
           content.setPadding(new Insets(14, 18, 10, 18));
           alert.getDialogPane().setContent(content);

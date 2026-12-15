@@ -220,6 +220,26 @@ class ChainPickerControllerTest {
     if (failure.get() != null) throw new AssertionError(failure.get());
   }
 
+  @Test
+  void intactOnlyFilterExcludesStaleEndpoints() throws Exception {
+    Task partial = new Replicate(manager,
+      new VolumeEndpoint(manager, "missingvol", "backup"),
+      new VolumeEndpoint(manager, volume.tag(), "intact-dst"),
+      null, List.of(), List.of());
+    manager.registerTask(partial);
+    try {
+      List<Dialogs.ChainedEndpointChoice> all = Dialogs.chainedEndpointChoices(manager, null, false);
+      assertTrue(all.stream().anyMatch(c -> c.donor() == partial && c.donorSide() == EndpointChain.Side.SOURCE));
+      List<Dialogs.ChainedEndpointChoice> intactOnly = Dialogs.chainedEndpointChoices(manager, null, true);
+      assertTrue(intactOnly.stream().noneMatch(c -> c.donor() == partial && c.donorSide() == EndpointChain.Side.SOURCE),
+        "intactOnly should exclude stale source endpoint");
+      assertTrue(intactOnly.stream().anyMatch(c -> c.donor() == partial && c.donorSide() == EndpointChain.Side.DESTINATION),
+        "intactOnly should keep intact destination endpoint");
+    } finally {
+      partial.delete();
+    }
+  }
+
   @SuppressWarnings("unchecked")
   private static <T> T field(ChainPickerController controller, String name) throws Exception {
     var f = ChainPickerController.class.getDeclaredField(name);

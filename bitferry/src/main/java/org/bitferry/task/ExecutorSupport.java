@@ -195,7 +195,7 @@ public final class ExecutorSupport {
       if (l.contains("already locked") || l.contains("unable to create lock")) {
         return "the repository is locked by another client, or the lock is stale "
           + "(e.g. left behind by a terminated run) - remove it via the repair action "
-          + "('Repair task…' in the GUI menu, or 'bitferry repair' in the CLI)";
+          + "('Repair task' in the GUI menu, or 'bitferry repair' in the CLI)";
       }
     }
     return null;

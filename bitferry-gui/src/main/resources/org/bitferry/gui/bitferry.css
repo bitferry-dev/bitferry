@@ -84,3 +84,16 @@
 .dialog-preview > .viewport {
   -fx-background-color: transparent;
 }
+
+.dialog-button-ref {
+  -fx-background-color: -color-bg-subtle;
+  -fx-border-color: -color-border-default;
+  -fx-border-radius: 4px;
+  -fx-background-radius: 4px;
+  -fx-padding: 0 5px 0 4px;
+}
+
+.dialog-button-ref > .label {
+  -fx-font-weight: bold;
+  -fx-font-size: 0.88em;
+}

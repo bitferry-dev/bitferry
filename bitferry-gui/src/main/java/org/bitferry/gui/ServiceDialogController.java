@@ -319,17 +319,17 @@ public final class ServiceDialogController {
 
   @FXML
   private void onEditCheck() {
-    editPhaseList(checkFlags, "Integrity Check", "Edit repository integrity check options", Backup.CHECK);
+    editPhaseList(checkFlags, "Integrity check", "Edit repository integrity check options", Backup.CHECK);
   }
 
   @FXML
   private void onEditForget() {
-    editPhaseList(forgetFlags, "Retention Policy", "Edit snapshot retention policy options", Backup.FORGET);
+    editPhaseList(forgetFlags, "Retention policy", "Edit snapshot retention policy options", Backup.FORGET);
   }
 
   @FXML
   private void onEditPrune() {
-    editPhaseList(pruneFlags, "Repository Prune", "Edit repository prune options", Backup.PRUNE);
+    editPhaseList(pruneFlags, "Repository prune", "Edit repository prune options", Backup.PRUNE);
   }
 
   private void editPhaseList(TextField field, String title, String header, Map<String, List<String>> profiles) {

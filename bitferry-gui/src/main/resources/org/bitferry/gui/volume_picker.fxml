@@ -15,7 +15,7 @@
   <padding>
     <Insets top="4" right="4" bottom="4" left="4"/>
   </padding>
-  <TextField fx:id="filter" promptText="Filter by volume tag, root, tasks, or storage…"/>
+  <TextField fx:id="filter" promptText="Filter by volume tag, root, tasks, or storage"/>
   <TableView fx:id="table" styleClass="dense" VBox.vgrow="ALWAYS">
     <columns>
       <TableColumn fx:id="tagColumn" text="Tag" prefWidth="110" minWidth="80"/>

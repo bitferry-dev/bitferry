@@ -43,7 +43,7 @@ class MessageDialogTest {
             .row("Stale", s -> s.staleTag("oldvol"))
             .row("Status", s -> s.ok("intact").text(" / ").danger("stale"))
             .row("Location", s -> s.path(Path.of("/tmp/example"))))
-          .preview("Preview (dry run)", List.of("line 1", "line 2"), "(empty)")
+          .preview("Preview (simulated)", List.of("line 1", "line 2"), "(empty)")
           .prompt("Add the location to the scanned locations?")
           .buttons(ButtonType.OK, ButtonType.CANCEL)
           .defaultButton(ButtonType.CANCEL)
@@ -53,13 +53,11 @@ class MessageDialogTest {
         assertTrue(alert.getContentText().contains("not scanned for volumes"));
         assertTrue(alert.getContentText().contains("Volume: myvol"));
         assertTrue(alert.getContentText().contains("line 1\nline 2"));
-        assertTrue(alert.getDialogPane().getContent() instanceof javafx.scene.layout.HBox);
-        javafx.scene.layout.HBox outer = (javafx.scene.layout.HBox) alert.getDialogPane().getContent();
-        assertEquals(javafx.geometry.Pos.CENTER_LEFT, outer.getAlignment());
-        assertEquals(new javafx.geometry.Insets(14, 18, 10, 18), outer.getPadding());
-        assertEquals(2, outer.getChildren().size());
-        assertEquals(Double.MAX_VALUE, outer.getMaxWidth());
-        assertEquals(Double.MAX_VALUE, outer.getMaxHeight());
+        assertTrue(alert.getDialogPane().getContent() instanceof VBox);
+        VBox wrapper = (VBox) alert.getDialogPane().getContent();
+        assertEquals(javafx.geometry.Pos.CENTER_LEFT, wrapper.getAlignment());
+        javafx.scene.layout.GridPane grid = (javafx.scene.layout.GridPane) wrapper.getChildren().getFirst();
+        assertEquals(new javafx.geometry.Insets(14, 18, 10, 18), grid.getPadding());
         assertNull(alert.getDialogPane().getGraphic());
         alert.getDialogPane().applyCss();
         assertNull(alert.getDialogPane().getGraphic(), "subsequent CSS pass must not recreate DialogPane graphic");
@@ -74,9 +72,16 @@ class MessageDialogTest {
         // Resizing the dialog pane wider expands the interior content dynamically
         alert.getDialogPane().resizeRelocate(0, 0, 820, 480);
         alert.getDialogPane().layout();
-        assertTrue(outer.getWidth() > 750, "outer container should expand with dialog width, was " + outer.getWidth());
-        VBox inner = (VBox) outer.getChildren().get(1);
-        assertTrue(inner.getWidth() > 650, "inner content should expand with dialog width, was " + inner.getWidth());
+        assertTrue(grid.getWidth() > 750, "grid container should expand with dialog width, was " + grid.getWidth());
+        javafx.scene.Node detailCard = grid.lookup(".dialog-detail-card");
+        assertNotNull(detailCard);
+        javafx.scene.Node g = grid.getChildren().stream()
+          .filter(n -> javafx.scene.layout.GridPane.getColumnIndex(n) == 0)
+          .findFirst().orElseThrow();
+        double gCenterY = g.getBoundsInParent().getMinY() + g.getBoundsInParent().getHeight() / 2.0;
+        double cardCenterY = detailCard.getBoundsInParent().getMinY() + detailCard.getBoundsInParent().getHeight() / 2.0;
+        assertEquals(cardCenterY, gCenterY, 1.0,
+          "icon center Y (" + gCenterY + ") must match detail card center Y (" + cardCenterY + ")");
 
         List<Text> texts = collectTexts(alert.getDialogPane().getContent());
         Text volText = texts.stream().filter(t -> "myvol".equals(t.getText())).findFirst().orElseThrow();
@@ -133,6 +138,59 @@ class MessageDialogTest {
     });
     assertTrue(done.await(10, TimeUnit.SECONDS));
     if (failure.get() != null) throw new AssertionError(failure.get());
+  }
+
+  @Test
+  void unstorableTaskErrorRendersStructuredMessageDialog() throws Exception {
+    CountDownLatch done = new CountDownLatch(1);
+    AtomicReference<Throwable> failure = new AtomicReference<>();
+    var origSink = Dialogs.alertSink;
+    List<Alert> captured = new ArrayList<>();
+    Dialogs.alertSink = captured::add;
+    try {
+      Platform.runLater(() -> {
+        try {
+          var src = new org.bitferry.endpoint.LocalEndpoint(Path.of("/tmp/src-plain"));
+          var dst = new org.bitferry.endpoint.LocalEndpoint(Path.of("/tmp/dst-plain"));
+          Dialogs.showValidationError(new AppContext(), new Dialogs.UnstorableTaskError(src, dst));
+          assertEquals(1, captured.size());
+          Alert alert = captured.getFirst();
+          assertEquals("Cannot store task", alert.getTitle());
+          assertTrue(alert.getContentText().contains("stored inside a Bitferry volume"), alert.getContentText());
+          assertTrue(alert.getContentText().contains("local:" + src.root()), alert.getContentText());
+          assertTrue(alert.getContentText().contains("local:" + dst.root()), alert.getContentText());
+          assertTrue(alert.getContentText().contains("Use Smart or Volume"), alert.getContentText());
+          alert.getDialogPane().getScene().getRoot().applyCss();
+          alert.getDialogPane().getScene().getRoot().layout();
+          var badges = alert.getDialogPane().getContent().lookupAll(".dialog-button-ref");
+          assertEquals(2, badges.size(), "Smart and Volume should render as inline button badges");
+          assertTrue(badges.stream().allMatch(b -> b.lookup(".label") != null));
+          assertTrue(badges.stream().allMatch(b -> b.getBaselineOffset() < ((javafx.scene.layout.Region) b).getHeight()),
+            "badge should align by its label baseline rather than its bottom edge");
+          captured.clear();
+          Dialogs.showValidationError(new AppContext(), new Dialogs.UnstorableTaskError(org.bitferry.task.Backup.OPERATION, src, dst));
+          assertTrue(captured.getFirst().getContentText().contains("Repository: local:" + dst.root()));
+          assertTrue(captured.getFirst().getContentText().contains("(source or repository)"));
+          captured.clear();
+          Dialogs.showValidationError(new AppContext(), new Dialogs.UnstorableTaskError(org.bitferry.task.Restore.OPERATION, src, dst));
+          assertTrue(captured.getFirst().getContentText().contains("Repository: local:" + src.root()));
+          assertTrue(captured.getFirst().getContentText().contains("(repository or destination)"));
+          double pw = alert.getDialogPane().prefWidth(-1);
+          double ph = alert.getDialogPane().prefHeight(pw);
+          double phUnconstrained = alert.getDialogPane().prefHeight(-1);
+          assertTrue(ph < 280, "dialog prefHeight(pw) should be compact, was pw=" + pw + " ph=" + ph);
+          assertTrue(phUnconstrained < 280, "dialog prefHeight(-1) should be compact, was pw=" + pw + " ph(-1)=" + phUnconstrained);
+        } catch (Throwable t) {
+          failure.set(t);
+        } finally {
+          done.countDown();
+        }
+      });
+      assertTrue(done.await(10, TimeUnit.SECONDS));
+      if (failure.get() != null) throw new AssertionError(failure.get());
+    } finally {
+      Dialogs.alertSink = origSink;
+    }
   }
 
   private static List<Text> collectTexts(Node root) {

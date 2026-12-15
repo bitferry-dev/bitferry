@@ -474,7 +474,8 @@ public final class TasksController {
       .detail(d -> d
         .row("Task", s -> s.bold(task.tag()))
         .row("Summary", s -> s.mono(task.describe())))
-      .paragraph(s -> s.muted("The deletion tombstone propagates to all referring storages; the task repository is not removed."))
+      .paragraph("The deletion tombstone propagates to all referring storages; the task repository is not removed.")
+      .paragraph(s -> s.muted("The task repository is not removed."))
       .prompt("Delete this task?"),
       () -> {
         // Re-resolve the task on the current manager: the captured row's task may

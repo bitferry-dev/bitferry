@@ -81,7 +81,7 @@ public class RepairCommand implements Callable<Integer>, HasCommonOptions {
         out.println("  " + line);
       }
       if (preview.isEmpty() && !m.quiet) {
-        out.println(Ansi.AUTO.string("  @|faint (no output - nothing to remove)|@"));
+        out.println(Ansi.AUTO.string("  @|faint (no output; nothing to remove)|@"));
       }
       if (!previewOk) {
         outcome = false;

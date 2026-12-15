@@ -446,12 +446,12 @@ class TasksControllerTest {
                     .filter(r -> r.task == task).findFirst().orElseThrow();
                 table.getSelectionModel().select(row);
                 Event.fireEvent(table, key(KeyCode.ENTER));
-                assertEquals(List.of("Modify Bitferry task " + task.tag()), taskDialogs);
+                assertEquals(List.of("Modify task " + task.tag()), taskDialogs);
                 assertEquals(1, defaultFired.get(), "the editing Enter must not fire the default button");
 
                 // Insert starts the new task wizard
                 Event.fireEvent(table, key(KeyCode.INSERT));
-                assertEquals(List.of("New Bitferry task"), wizardDialogs);
+                assertEquals(List.of("New task"), wizardDialogs);
 
                 // A run in progress: neither key acts (like the disabled buttons), while
                 // the selected row still keeps Enter from the default button

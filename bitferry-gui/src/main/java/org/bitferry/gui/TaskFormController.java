@@ -594,13 +594,17 @@ public final class TaskFormController implements TaskDraft {
     if (specifier != null) {
       field.setText(specifier);
     } else {
-      Dialogs.alert(context, javafx.scene.control.Alert.AlertType.WARNING, "Outside volume", b -> b
-        .paragraph("The selected directory is outside the chosen volume.")
+      Dialogs.alert(context, javafx.scene.control.Alert.AlertType.WARNING, "Outside Bitferry volume", b -> b
+        .paragraph("The selected directory does not belog to the chosen Bitferry volume.")
         .detail(d -> d
           .row("Volume", s -> s.volumeTag(volume.tag()))
           .row("Root", s -> s.path(volume.root()))
           .row("Selected", s -> s.path(chosen.toPath())))
-        .paragraph(s -> s.muted("Select a directory inside the chosen volume, or use Smart / Local to select another location.")));
+        .paragraph(s -> s.muted("Select a directory inside the chosen volume, or use ")
+          .button("Smart", Icons.Symbol.WAND)
+          .muted(" / ")
+          .button("Local", Icons.Symbol.BROWSE)
+          .muted(" buttons to select another location.")));
     }
   }
 
@@ -790,8 +794,8 @@ public final class TaskFormController implements TaskDraft {
     EncryptionDialogController dialog = EncryptionDialogController.load(resticMode(), existing == null, settings);
     EncryptionDialog.show(context, "Encryption",
       existing == null
-        ? "Configure the encryption and the password storage of the new task"
-        : "Manage the encryption and the password storage of task " + existing.tag(),
+        ? "Configure encryption and password storage"
+        : "Manage encryption and password storage for task " + existing.tag(),
       dialog).ifPresent(s -> {
         if (!Objects.equals(settings.password(), s.password())) {
           discoveredRepoTags.clear();
@@ -804,15 +808,17 @@ public final class TaskFormController implements TaskDraft {
   private void onEditServe() {
     boolean checkOnly = Restore.OPERATION.equals(type());
     ServiceDialogController dialog = ServiceDialogController.load(serviceSettings, Backup.CADENCE, checkOnly);
+    String title = checkOnly ? "Integrity Check" : "Repository Service";
     String header = checkOnly
       ? (existing == null
         ? "Configure repository integrity check options"
         : "Manage repository integrity check options for task " + existing.tag())
       : (existing == null
-        ? "Configure repository service cadence and maintenance phases"
-        : "Manage repository service cadence and maintenance phases for task " + existing.tag());
-    ServiceDialog.show(context, "Repository Service", header, dialog).ifPresent(s -> serviceSettings = s);
+        ? "Configure repository service cadence and maintenance"
+        : "Manage repository service cadence and maintenance for task " + existing.tag());
+    ServiceDialog.show(context, title, header, dialog).ifPresent(s -> serviceSettings = s);
   }
+
 
   @Override
   public String type() {
@@ -1071,8 +1077,10 @@ public final class TaskFormController implements TaskDraft {
   }
 
   void validate() {
-    if (source().isEmpty()) throw new BitferryError("Source endpoint must be specified");
-    if (destination().isEmpty()) throw new BitferryError("Destination endpoint must be specified");
+    String sourceLabel = Restore.OPERATION.equals(type()) ? "Repository" : "Source";
+    String destLabel = Backup.OPERATION.equals(type()) ? "Repository" : "Destination";
+    if (source().isEmpty()) throw new BitferryError(sourceLabel + " endpoint must be specified");
+    if (destination().isEmpty()) throw new BitferryError(destLabel + " endpoint must be specified");
     // The backend execution options are value-checked here, against the effective (the
     // post-morph) profile route, so the mistyped profile keeps the dialog open with the
     // typed input intact instead of failing the modification after it closed
@@ -1094,10 +1102,10 @@ public final class TaskFormController implements TaskDraft {
       // The repository password rides the security dialog: the form only guards the
       // skipped-dialog path (the dialog itself enforces the pair and the match)
       if (resticMode() && settings.password().isEmpty()) {
-        throw new BitferryError("Repository password must be specified — set it via the security dialog");
+        throw new BitferryError("Repository password must be specified; set it via the security dialog");
       }
       if (!resticMode() && settings.mode() != null && settings.password().isEmpty()) {
-        throw new BitferryError("Encryption password must be specified — set it via the encryption dialog");
+        throw new BitferryError("Encryption password must be specified; set it via the encryption dialog");
       }
     } else if (context != null && (isSourceEditable() || isDestinationEditable())) {
       Endpoint parsedSource = isSourceEditable() ? Endpoints.parse(context.manager(), source()) : existing.source();

@@ -93,7 +93,7 @@ public final class Runner {
       // (TerminateProcess is immediate - no signal, no graceful exit): point at
       // the repair action so the following 'already locked' failure is not a mystery
       logs.log("\u001B[33mThe terminated backend may leave a stale repository lock - "
-        + "use 'Repair task…' if a subsequent run reports the repository locked\u001B[0m");
+        + "use 'Repair task' if a subsequent run reports the repository locked\u001B[0m");
     }
   }
 
@@ -119,7 +119,7 @@ public final class Runner {
         String runTitle = (manager.simulate ? "simulated " : "") + (serve ? "service" : "run") + ": " + tasks.size() + " task(s)";
         Consumer<String> output = logs.openRun(runTitle);
         if (manager.simulate) {
-          output.accept("\u001B[33mSimulation mode (dry run) — no on-disk changes will be made\u001B[0m");
+          output.accept("\u001B[33mSimulation mode; no on-disk changes will be made\u001B[0m");
         }
         int index = 0;
         for (Task task : tasks) {

@@ -277,8 +277,8 @@ class NewVolumeDialogTest {
       waitOperations(context);
 
       assertNotNull(captured.get());
-      assertEquals("Volume discovery", captured.get().getTitle());
-      assertTrue(captured.get().getContentText().contains("not scanned for volumes"), () -> captured.get().getContentText());
+      assertEquals("Bitferry volume discovery", captured.get().getTitle());
+      assertTrue(captured.get().getContentText().contains("does not scan this location automatically"), () -> captured.get().getContentText());
       assertEquals(3, captured.get().getButtonTypes().size());
 
       Path canonical = Bitferry.canonicalize(tempDir);

@@ -267,7 +267,7 @@ class ThemesTest {
         ChainPickerController picker = ChainPickerController.load(List.of(), org.bitferry.endpoint.EndpointChain.Side.SOURCE);
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.setTitle("Chain endpoint from task");
-        dialog.setHeaderText("Pick an existing task's endpoint");
+        dialog.setHeaderText("Pick an existing task's intact endpoint");
         dialog.setResizable(true);
         dialog.getDialogPane().getButtonTypes().setAll(ButtonType.OK, ButtonType.CANCEL);
         dialog.getDialogPane().setContent(picker.pane());

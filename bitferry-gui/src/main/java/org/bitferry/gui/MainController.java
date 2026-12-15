@@ -180,7 +180,7 @@ public final class MainController {
     // upon the launch - the silently restored dry-run would mask the task creations
     // (nothing written, no backend initialization) as the plain ones
     if (settings.simulate()) {
-      logPaneController.log("Simulation mode: enabled (dry run) - restored from the previous session");
+      logPaneController.log("Simulation mode: enabled; restored from the previous session");
     }
     // The tasks pane is the working surface: open on it rather than the volumes tab
     contentTabs.getTabs().stream()
@@ -230,7 +230,7 @@ public final class MainController {
   private void onSimulate() {
     context.simulate(simulate.isSelected());
     if (settings != null) settings.setSimulate(simulate.isSelected());
-    logPaneController.log("Simulation mode: " + (simulate.isSelected() ? "enabled (dry run)" : "disabled"));
+    logPaneController.log("Simulation mode: " + (simulate.isSelected() ? "enabled" : "disabled"));
   }
 
   @FXML
