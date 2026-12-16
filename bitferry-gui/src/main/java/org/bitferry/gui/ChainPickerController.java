@@ -27,7 +27,8 @@ public final class ChainPickerController {
     final SimpleStringProperty side;
     final SimpleStringProperty endpoint;
     final SimpleStringProperty directory;
-    final SimpleStringProperty security;
+    final SimpleStringProperty type;
+    final SimpleStringProperty encrypted;
     final SimpleStringProperty status;
     final boolean intact;
     final EndpointChain.BorrowedSettings borrowed;
@@ -58,10 +59,10 @@ public final class ChainPickerController {
       this.directory = new SimpleStringProperty(ep instanceof VolumeEndpoint && ep.isIntact() ? ep.processOpts() : "");
       this.borrowed = EndpointChain.borrow(donor, donorSide, targetSide);
 
-      // The plain endpoints show a dash so the borrowable security stands out
-      String sec = borrowed == null ? "\u2014"
-        : "restic".equals(borrowed.backend()) ? "repository" : "encrypted";
-      this.security = new SimpleStringProperty(sec);
+      boolean repository = (donor instanceof Backup && donorSide == EndpointChain.Side.DESTINATION)
+        || (donor instanceof Restore && donorSide == EndpointChain.Side.SOURCE);
+      this.type = new SimpleStringProperty(repository ? "repository" : "directory");
+      this.encrypted = new SimpleStringProperty(repository || borrowed != null ? "encrypted" : "");
 
       this.intact = donor.isIntact();
       this.status = new SimpleStringProperty(intact ? "\u2713 intact" : "\u2717 stale");
@@ -93,7 +94,10 @@ public final class ChainPickerController {
   private TableColumn<Row, String> directoryColumn;
 
   @FXML
-  private TableColumn<Row, String> securityColumn;
+  private TableColumn<Row, String> typeColumn;
+
+  @FXML
+  private TableColumn<Row, String> encryptedColumn;
 
   @FXML
   private TableColumn<Row, String> statusColumn;
@@ -114,7 +118,8 @@ public final class ChainPickerController {
     sideColumn.setCellValueFactory(d -> d.getValue().side);
     endpointColumn.setCellValueFactory(d -> d.getValue().endpoint);
     directoryColumn.setCellValueFactory(d -> d.getValue().directory);
-    securityColumn.setCellValueFactory(d -> d.getValue().security);
+    typeColumn.setCellValueFactory(d -> d.getValue().type);
+    encryptedColumn.setCellValueFactory(d -> d.getValue().encrypted);
     statusColumn.setCellValueFactory(d -> d.getValue().status);
 
     endpointColumn.setCellFactory(col -> new EndpointTableCell());
@@ -203,7 +208,8 @@ public final class ChainPickerController {
           || r.side.get().toLowerCase(Locale.ROOT).contains(q)
           || r.endpoint.get().toLowerCase(Locale.ROOT).contains(q)
           || r.directory.get().toLowerCase(Locale.ROOT).contains(q)
-          || r.security.get().toLowerCase(Locale.ROOT).contains(q)
+          || r.type.get().toLowerCase(Locale.ROOT).contains(q)
+          || r.encrypted.get().toLowerCase(Locale.ROOT).contains(q)
           || r.status.get().toLowerCase(Locale.ROOT).contains(q));
     }
   }

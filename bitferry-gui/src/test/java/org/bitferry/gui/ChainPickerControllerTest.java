@@ -68,7 +68,8 @@ class ChainPickerControllerTest {
           .filter(r -> r.choice.donor() == enc && r.choice.donorSide() == EndpointChain.Side.DESTINATION)
           .findFirst().orElseThrow();
         table.getSelectionModel().select(encDst);
-        assertEquals("encrypted", encDst.security.get());
+        assertEquals("directory", encDst.type.get());
+        assertEquals("encrypted", encDst.encrypted.get());
         assertEquals(volume.root().resolve("enc-photos").toString(), encDst.directory.get());
         assertEquals("\u2713 intact", encDst.status.get());
         assertTrue(borrowNote.getText().contains("decrypt mode"), borrowNote.getText());
@@ -78,14 +79,16 @@ class ChainPickerControllerTest {
         ChainPickerController.Row plain = table.getItems().stream()
           .filter(r -> r.choice.donor() == backup && r.choice.donorSide() == EndpointChain.Side.SOURCE)
           .findFirst().orElseThrow();
-        assertEquals("\u2014", plain.security.get());
+        assertEquals("directory", plain.type.get());
+        assertEquals("", plain.encrypted.get());
 
         // Select the backup repository row and verify borrow preview
         ChainPickerController.Row backupRepo = table.getItems().stream()
           .filter(r -> r.choice.donor() == backup && r.choice.donorSide() == EndpointChain.Side.DESTINATION)
           .findFirst().orElseThrow();
         table.getSelectionModel().select(backupRepo);
-        assertEquals("repository", backupRepo.security.get());
+        assertEquals("repository", backupRepo.type.get());
+        assertEquals("encrypted", backupRepo.encrypted.get());
         assertEquals("", backupRepo.directory.get());
         assertTrue(borrowNote.getText().contains("repository password"), borrowNote.getText());
         assertTrue(borrowNote.getText().contains(backup.tag()), borrowNote.getText());

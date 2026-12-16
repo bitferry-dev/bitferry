@@ -15,15 +15,16 @@
   <padding>
     <Insets top="4" right="4" bottom="4" left="4"/>
   </padding>
-  <TextField fx:id="filter" promptText="Filter by task tag, operation, path, security, or status"/>
+  <TextField fx:id="filter" promptText="Filter by task tag, operation, path, type, or status"/>
   <TableView fx:id="table" styleClass="dense" VBox.vgrow="ALWAYS">
     <columns>
       <TableColumn fx:id="tagColumn" text="Task" prefWidth="105" minWidth="95"/>
-      <TableColumn fx:id="operationColumn" text="Operation" prefWidth="145" minWidth="120"/>
-      <TableColumn fx:id="sideColumn" text="Side" prefWidth="115" minWidth="105"/>
-      <TableColumn fx:id="endpointColumn" text="Endpoint" prefWidth="240" minWidth="150"/>
-      <TableColumn fx:id="directoryColumn" text="Directory" prefWidth="220" minWidth="150"/>
-      <TableColumn fx:id="securityColumn" text="Security" prefWidth="115" minWidth="100"/>
+      <TableColumn fx:id="operationColumn" text="Operation" prefWidth="140" minWidth="115"/>
+      <TableColumn fx:id="sideColumn" text="Side" prefWidth="110" minWidth="95"/>
+      <TableColumn fx:id="endpointColumn" text="Endpoint" prefWidth="230" minWidth="150"/>
+      <TableColumn fx:id="directoryColumn" text="Location" prefWidth="210" minWidth="150"/>
+      <TableColumn fx:id="typeColumn" text="Type" prefWidth="115" minWidth="100"/>
+      <TableColumn fx:id="encryptedColumn" text="Encryption" prefWidth="95" minWidth="80"/>
       <TableColumn fx:id="statusColumn" text="Status" prefWidth="105" minWidth="95"/>
     </columns>
     <columnResizePolicy>

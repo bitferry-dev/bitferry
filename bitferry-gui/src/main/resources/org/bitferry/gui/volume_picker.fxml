@@ -19,7 +19,7 @@
   <TableView fx:id="table" styleClass="dense" VBox.vgrow="ALWAYS">
     <columns>
       <TableColumn fx:id="tagColumn" text="Tag" prefWidth="110" minWidth="80"/>
-      <TableColumn fx:id="rootColumn" text="Root" prefWidth="370" minWidth="180"/>
+      <TableColumn fx:id="rootColumn" text="Location" prefWidth="370" minWidth="180"/>
       <TableColumn fx:id="tasksColumn" text="Tasks" prefWidth="160" minWidth="120"/>
       <TableColumn fx:id="modifiedColumn" text="Storage" prefWidth="110" minWidth="90"/>
     </columns>

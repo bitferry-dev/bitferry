@@ -757,27 +757,33 @@ class TaskFormControllerTest {
             controller.activeScan().get(10, TimeUnit.SECONDS);
             runFx(() -> {}); // drain Platform.runLater callbacks
 
-            var listField = SnapshotTagController.class.getDeclaredField("tagList");
-            listField.setAccessible(true);
+            var tableField = SnapshotTagController.class.getDeclaredField("table");
+            tableField.setAccessible(true);
             @SuppressWarnings("unchecked")
-            ListView<SnapshotTagController.TagEntry> tagList = (ListView<SnapshotTagController.TagEntry>) listField.get(controller);
-            SnapshotTagController.TagEntry match = tagList.getItems().stream()
-                .filter(e -> "foreign-task-42".equals(e.tag()))
+            TableView<SnapshotTagController.Row> table = (TableView<SnapshotTagController.Row>) tableField.get(controller);
+            SnapshotTagController.Row match = table.getItems().stream()
+                .filter(e -> "foreign-task-42".equals(e.tag))
                 .findFirst()
-                .orElseThrow(() -> new AssertionError("Expected foreign-task-42 in " + tagList.getItems()));
+                .orElseThrow(() -> new AssertionError("Expected foreign-task-42 in " + table.getItems()));
             assertTrue(controller.discoveredTags().contains("foreign-task-42"));
 
             // 3. Selecting via SnapshotTagDialog sets the tag in TaskFormController and clears redundant probe in validate
             SnapshotTagDialog.dialogPrompter = dialog -> {
-                // Select via pre-seeded selection or look up list view directly from dialog content
-                ListView<?> lv = dialog.getDialogPane().getContent().lookupAll(".list-view").stream()
-                    .filter(ListView.class::isInstance)
-                    .map(ListView.class::cast)
+                // Select via table view directly from dialog content
+                TableView<?> tv = dialog.getDialogPane().getContent().lookupAll(".table-view").stream()
+                    .filter(TableView.class::isInstance)
+                    .map(TableView.class::cast)
                     .findFirst()
                     .orElseThrow();
                 @SuppressWarnings("unchecked")
-                ListView<SnapshotTagController.TagEntry> entries = (ListView<SnapshotTagController.TagEntry>) lv;
-                entries.getItems().add(match);
+                TableView<SnapshotTagController.Row> entries = (TableView<SnapshotTagController.Row>) tv;
+                @SuppressWarnings("unchecked")
+                var sorted = (javafx.collections.transformation.SortedList<SnapshotTagController.Row>) entries.getItems();
+                @SuppressWarnings("unchecked")
+                var filtered = (javafx.collections.transformation.FilteredList<SnapshotTagController.Row>) sorted.getSource();
+                @SuppressWarnings("unchecked")
+                var sourceList = (javafx.collections.ObservableList<SnapshotTagController.Row>) filtered.getSource();
+                sourceList.add(match);
                 entries.getSelectionModel().select(match);
                 return Optional.of(ButtonType.OK);
             };

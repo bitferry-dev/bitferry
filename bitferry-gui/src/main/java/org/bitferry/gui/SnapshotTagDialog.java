@@ -25,15 +25,18 @@ final class SnapshotTagDialog {
     Dialog<ButtonType> dialog = new Dialog<>();
     if (owner != null) dialog.initOwner(owner);
     Icons.applyAppIcon(dialog);
-    dialog.setTitle("Snapshot Tags");
-    dialog.setHeaderText("Select a snapshot tag for restore scoping");
+    dialog.setTitle("Select snapshot");
+    dialog.setHeaderText("Select a snapshot for restore scoping");
     dialog.setResizable(true);
     dialog.getDialogPane().setContent(controller.pane());
     dialog.getDialogPane().getButtonTypes().setAll(ButtonType.OK, ButtonType.CANCEL);
     Dialogs.centerOnScreen(dialog, owner);
 
     Button ok = (Button) dialog.getDialogPane().lookupButton(ButtonType.OK);
-    controller.setOnConfirm(ok::fire);
+    ok.disableProperty().bind(controller.selectedRowProperty().isNull());
+    controller.setOnConfirm(() -> {
+      if (!ok.isDisable()) ok.fire();
+    });
 
     return dialogPrompter.apply(dialog).filter(ButtonType.OK::equals).map(x -> controller.selectedTag());
   }
