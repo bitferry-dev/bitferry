@@ -11,9 +11,11 @@ import javafx.geometry.Pos;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
+import javafx.scene.text.*;
 
 import java.io.IOException;
 import java.util.*;
+import java.util.function.*;
 
 /// Controller for the chained endpoint picker dialog (`chain_picker.fxml`).
 /// Displays all existing tasks' endpoints (both intact and stale) in a sortable,
@@ -156,6 +158,9 @@ public final class ChainPickerController {
     table.setItems(sorted);
 
     filter.textProperty().addListener((obs, was, now) -> applyFilter(now));
+    table.widthProperty().addListener((obs, was, now) -> {
+      if (now.doubleValue() > 0) fitColumnsToContent();
+    });
     table.getSelectionModel().selectedItemProperty().addListener((obs, was, now) -> updateBorrowNote(now));
     table.setRowFactory(tv -> {
       TableRow<Row> row = new TableRow<>();
@@ -173,6 +178,7 @@ public final class ChainPickerController {
     for (Dialogs.ChainedEndpointChoice choice : choices) {
       masterRows.add(new Row(choice, targetSide));
     }
+    fitColumnsToContent();
     if (!masterRows.isEmpty()) {
       table.getSelectionModel().selectFirst();
     } else {
@@ -212,6 +218,44 @@ public final class ChainPickerController {
           || r.encrypted.get().toLowerCase(Locale.ROOT).contains(q)
           || r.status.get().toLowerCase(Locale.ROOT).contains(q));
     }
+  }
+
+  private void fitColumnsToContent() {
+    double fixed = fitColumn(tagColumn, r -> r.tag.get(), 20)
+      + fitColumn(operationColumn, r -> r.operation.get(), 20)
+      + fitColumn(sideColumn, r -> r.side.get(), 20)
+      + fitColumn(typeColumn, r -> r.type.get(), 20)
+      + fitColumn(encryptedColumn, r -> r.encrypted.get(), 20)
+      + fitColumn(statusColumn, r -> r.status.get(), 20);
+    double tableWidth = table.getWidth();
+    if (tableWidth > 0) {
+      double remaining = Math.max(endpointColumn.getMinWidth() + directoryColumn.getMinWidth(), tableWidth - fixed - 18);
+      double half = Math.floor(remaining / 2.0);
+      endpointColumn.setPrefWidth(Math.max(endpointColumn.getMinWidth(), half));
+      directoryColumn.setPrefWidth(Math.max(directoryColumn.getMinWidth(), remaining - half));
+    }
+  }
+
+  private double fitColumn(TableColumn<Row, String> column, Function<Row, String> extractor, double cellPadding) {
+    double max = measureText(column.getText()) + 30;
+    for (Row row : masterRows) {
+      String value = extractor.apply(row);
+      if (value != null && !value.isEmpty()) {
+        max = Math.max(max, measureText(value) + cellPadding);
+      }
+    }
+    double width = Math.ceil(max);
+    column.setMinWidth(width);
+    column.setPrefWidth(width);
+    column.setMaxWidth(width);
+    return width;
+  }
+
+  private static double measureText(String text) {
+    if (text == null || text.isEmpty()) return 0;
+    Text helper = new Text(text);
+    helper.setFont(Font.getDefault());
+    return helper.getLayoutBounds().getWidth();
   }
 
   private void updateBorrowNote(Row row) {

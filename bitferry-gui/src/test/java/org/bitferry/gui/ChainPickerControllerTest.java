@@ -100,6 +100,24 @@ class ChainPickerControllerTest {
 
         filter.setText("");
         assertEquals(4, table.getItems().size());
+
+        // Endpoint and Location auto-expand while other columns shrink to content
+        Scene scene = new Scene(picker.pane(), 1060, 440);
+        scene.getRoot().applyCss();
+        scene.getRoot().layout();
+        TableColumn<ChainPickerController.Row, String> tagCol = field(picker, "tagColumn");
+        TableColumn<ChainPickerController.Row, String> endpointCol = field(picker, "endpointColumn");
+        TableColumn<ChainPickerController.Row, String> directoryCol = field(picker, "directoryColumn");
+        TableColumn<ChainPickerController.Row, String> statusCol = field(picker, "statusColumn");
+        assertEquals(tagCol.getMinWidth(), tagCol.getMaxWidth());
+        assertEquals(statusCol.getMinWidth(), statusCol.getMaxWidth());
+        assertTrue(endpointCol.getWidth() > tagCol.getWidth() * 2,
+          "Endpoint column should auto-expand: endpoint=" + endpointCol.getWidth() + ", tag=" + tagCol.getWidth());
+        assertTrue(directoryCol.getWidth() > statusCol.getWidth() * 2,
+          "Location column should auto-expand: directory=" + directoryCol.getWidth() + ", status=" + statusCol.getWidth());
+        double totalWidth = table.getColumns().stream().mapToDouble(TableColumnBase::getWidth).sum();
+        assertTrue(totalWidth <= table.getWidth() + 1.0,
+          "All columns must fit within table width: total=" + totalWidth + ", table=" + table.getWidth());
       } catch (Throwable t) {
         failure.set(t);
       } finally {

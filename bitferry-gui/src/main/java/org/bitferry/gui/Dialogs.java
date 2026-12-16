@@ -1052,7 +1052,7 @@ final class Dialogs {
       Dialog<ButtonType> dialog = new Dialog<>();
       Window window = owner != null && owner.getScene() != null ? owner.getScene().getWindow() : context.ownerWindow;
       if (window != null) dialog.initOwner(window);
-      dialog.setTitle("Chain endpoint from task");
+      dialog.setTitle("Chain endpoint");
       dialog.setHeaderText(intactOnly ? "Select an intact endpoint of an existing task" : "Select an endpoint of an existing task");
       dialog.setResizable(true);
       dialog.getDialogPane().getButtonTypes().setAll(ButtonType.OK, ButtonType.CANCEL);

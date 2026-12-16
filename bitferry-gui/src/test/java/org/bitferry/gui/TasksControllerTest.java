@@ -901,6 +901,56 @@ class TasksControllerTest {
         });
     }
 
+    @Test
+    void volumesAndTasksTablesShowVerticalScrollBarWhenShrunkBelowSidebarHeight() throws Exception {
+        AppContext localContext = new AppContext();
+        Manager localManager = localContext.manager();
+        Path volDir = Files.createTempDirectory("bitferry-scroll-vol").resolve("volume");
+        Volume localVol = Volume.create(localManager, volDir);
+        List<Task> tasks = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            Task t = new Copy(localManager,
+                Endpoints.parse(localManager, ":" + localVol.tag() + ":src-" + i),
+                Endpoints.parse(localManager, "local:" + Files.createTempDirectory("bitferry-scroll-dst-" + i)),
+                null, List.of(), List.of());
+            localManager.registerTask(t);
+            tasks.add(t);
+        }
+
+        onFx(() -> {
+            FXMLLoader loader = new FXMLLoader(MainController.class.getResource("/org/bitferry/gui/main.fxml"));
+            Parent root = loader.load();
+            MainController main = loader.getController();
+            main.init(localContext, null);
+
+            Scene scene = new Scene(root, 1000, 600);
+            SplitPane split = (SplitPane) field(main, "split");
+            split.setDividerPositions(0.32);
+
+            TabPane tabs = (TabPane) field(main, "contentTabs");
+            TasksController tasksCtrl = (TasksController) field(main, "tasksPaneController");
+            tasksCtrl.refresh(localManager);
+            TableView<?> tasksTable = (TableView<?>) field(tasksCtrl, "table");
+
+            tabs.getSelectionModel().select(1);
+            root.applyCss();
+            root.layout();
+            root.applyCss();
+            root.layout();
+
+            assertTrue(tasksTable.getHeight() < 220,
+                "Tasks table must shrink with SplitPane instead of being pinned by sidebar minHeight: height=" + tasksTable.getHeight());
+            ScrollBar vbar = tasksTable.lookupAll(".scroll-bar").stream()
+                .filter(ScrollBar.class::isInstance)
+                .map(ScrollBar.class::cast)
+                .filter(sb -> sb.getOrientation() == javafx.geometry.Orientation.VERTICAL)
+                .findFirst().orElseThrow();
+            assertEquals(20, tasksTable.getItems().size());
+            assertTrue(vbar.isVisible(), "Vertical scrollbar must be visible when 20 tasks exceed table height: height="
+                + tasksTable.getHeight() + ", visibleAmount=" + vbar.getVisibleAmount() + ", vbarHeight=" + vbar.getHeight());
+        });
+    }
+
     private static KeyEvent shortcutKey(KeyCode code, boolean shift) {
         boolean mac = System.getProperty("os.name", "").toLowerCase().contains("mac");
         return new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, shift, !mac, false, mac);

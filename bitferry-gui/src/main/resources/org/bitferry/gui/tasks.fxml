@@ -3,6 +3,7 @@
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
 <?import javafx.scene.control.Separator?>
 <?import javafx.scene.control.TableColumn?>
 <?import javafx.scene.control.TableView?>
@@ -14,39 +15,41 @@
 <!-- The tasks tab: the framed vertical management panel (create, execute, serve,
      repair, delete) docked to the left of the tasks listing; the listing is padded to
      align with the panel's outer edges. -->
-<BorderPane stylesheets="@bitferry.css" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
+<BorderPane minHeight="0" stylesheets="@bitferry.css" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="org.bitferry.gui.TasksController">
   <left>
-    <VBox spacing="8" styleClass="sidebar-panel">
+    <ScrollPane fitToWidth="true" fitToHeight="true" hbarPolicy="NEVER" vbarPolicy="AS_NEEDED" minHeight="0" styleClass="task-form-scroll">
       <BorderPane.margin>
         <Insets top="8" right="8" bottom="8" left="8"/>
       </BorderPane.margin>
-      <Button fx:id="wizard" text="Wizard" onAction="#onCreateWizard" styleClass="success" maxWidth="Infinity">
-        <tooltip>
-          <Tooltip text="Create a task step by step, with every choice explained"/>
-        </tooltip>
-      </Button>
-      <Button fx:id="create" text="New" onAction="#onCreate" maxWidth="Infinity"/>
-      <Button fx:id="modify" text="Modify" onAction="#onModify" maxWidth="Infinity"/>
-      <Separator orientation="HORIZONTAL"/>
-      <Button fx:id="massAll" text="All on" onAction="#onMassAll" maxWidth="Infinity"/>
-      <Button fx:id="massNone" text="All off" onAction="#onMassNone" maxWidth="Infinity"/>
-      <Button fx:id="massInvert" text="All invert" onAction="#onMassInvert" maxWidth="Infinity"/>
-      <Separator orientation="HORIZONTAL"/>
-      <Button fx:id="execute" text="Execute" onAction="#onExecute" maxWidth="Infinity">
-        <tooltip>
-          <Tooltip text="Execute the selected task (Ctrl+Enter)"/>
-        </tooltip>
-      </Button>
-      <Button fx:id="serve" text="Serve" onAction="#onServe" maxWidth="Infinity"/>
-      <Button fx:id="repair" text="Repair" onAction="#onRepair" maxWidth="Infinity"/>
-      <Region VBox.vgrow="ALWAYS"/>
-      <Separator orientation="HORIZONTAL"/>
-      <Button fx:id="delete" text="Delete" onAction="#onDelete" styleClass="button-outlined, danger" maxWidth="Infinity"/>
-    </VBox>
+      <VBox spacing="8" styleClass="sidebar-panel">
+        <Button fx:id="wizard" text="Wizard" onAction="#onCreateWizard" styleClass="success" maxWidth="Infinity">
+          <tooltip>
+            <Tooltip text="Create a task step by step, with every choice explained"/>
+          </tooltip>
+        </Button>
+        <Button fx:id="create" text="New" onAction="#onCreate" maxWidth="Infinity"/>
+        <Button fx:id="modify" text="Modify" onAction="#onModify" maxWidth="Infinity"/>
+        <Separator orientation="HORIZONTAL"/>
+        <Button fx:id="massAll" text="All on" onAction="#onMassAll" maxWidth="Infinity"/>
+        <Button fx:id="massNone" text="All off" onAction="#onMassNone" maxWidth="Infinity"/>
+        <Button fx:id="massInvert" text="All invert" onAction="#onMassInvert" maxWidth="Infinity"/>
+        <Separator orientation="HORIZONTAL"/>
+        <Button fx:id="execute" text="Execute" onAction="#onExecute" maxWidth="Infinity">
+          <tooltip>
+            <Tooltip text="Execute the selected task (Ctrl+Enter)"/>
+          </tooltip>
+        </Button>
+        <Button fx:id="serve" text="Serve" onAction="#onServe" maxWidth="Infinity"/>
+        <Button fx:id="repair" text="Repair" onAction="#onRepair" maxWidth="Infinity"/>
+        <Region VBox.vgrow="ALWAYS"/>
+        <Separator orientation="HORIZONTAL"/>
+        <Button fx:id="delete" text="Delete" onAction="#onDelete" styleClass="button-outlined, danger" maxWidth="Infinity"/>
+      </VBox>
+    </ScrollPane>
   </left>
   <center>
-    <TableView fx:id="table" styleClass="dense">
+    <TableView fx:id="table" styleClass="dense" minHeight="0">
       <BorderPane.margin>
         <Insets top="8" right="8" bottom="8" left="0"/>
       </BorderPane.margin>

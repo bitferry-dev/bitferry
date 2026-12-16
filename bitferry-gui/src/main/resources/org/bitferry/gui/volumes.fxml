@@ -3,6 +3,7 @@
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
 <?import javafx.scene.control.TableColumn?>
 <?import javafx.scene.control.TableView?>
 <?import javafx.scene.layout.BorderPane?>
@@ -12,20 +13,22 @@
 <!-- The volumes tab: the framed vertical management panel (create, delete)
      docked to the left of the volumes listing; the listing is padded to align
      with the panel's outer edges. -->
-<BorderPane stylesheets="@bitferry.css" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
+<BorderPane minHeight="0" stylesheets="@bitferry.css" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="org.bitferry.gui.VolumesController">
   <left>
-    <VBox spacing="8" styleClass="sidebar-panel">
+    <ScrollPane fitToWidth="true" fitToHeight="true" hbarPolicy="NEVER" vbarPolicy="AS_NEEDED" minHeight="0" styleClass="task-form-scroll">
       <BorderPane.margin>
         <Insets top="8" right="8" bottom="8" left="8"/>
       </BorderPane.margin>
-      <Button fx:id="create" text="New" onAction="#onCreate" styleClass="success" maxWidth="Infinity"/>
-      <Region VBox.vgrow="ALWAYS"/>
-      <Button fx:id="delete" text="Delete" onAction="#onDelete" styleClass="button-outlined, danger" maxWidth="Infinity"/>
-    </VBox>
+      <VBox spacing="8" styleClass="sidebar-panel">
+        <Button fx:id="create" text="New" onAction="#onCreate" styleClass="success" maxWidth="Infinity"/>
+        <Region VBox.vgrow="ALWAYS"/>
+        <Button fx:id="delete" text="Delete" onAction="#onDelete" styleClass="button-outlined, danger" maxWidth="Infinity"/>
+      </VBox>
+    </ScrollPane>
   </left>
   <center>
-    <TableView fx:id="table" styleClass="dense">
+    <TableView fx:id="table" styleClass="dense" minHeight="0">
       <BorderPane.margin>
         <Insets top="8" right="8" bottom="8" left="0"/>
       </BorderPane.margin>
