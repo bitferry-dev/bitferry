@@ -76,7 +76,7 @@
           </Button>
           <Button fx:id="chainSource" text="Endpoint" onAction="#onChainSource">
             <tooltip>
-              <Tooltip text="Pick an endpoint from an existing task (and borrow compatible encryption or repository settings)"/>
+              <Tooltip text="Select an endpoint from an existing task (and borrow compatible encryption or repository settings)"/>
             </tooltip>
           </Button>
         </HBox>
@@ -101,7 +101,7 @@
           </Button>
           <Button fx:id="chainDestination" text="Endpoint" onAction="#onChainDestination">
             <tooltip>
-              <Tooltip text="Pick an endpoint from an existing task (and borrow compatible encryption or repository settings)"/>
+              <Tooltip text="Select an endpoint from an existing task (and borrow compatible encryption or repository settings)"/>
             </tooltip>
           </Button>
         </HBox>

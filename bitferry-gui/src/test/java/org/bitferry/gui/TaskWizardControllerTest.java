@@ -138,11 +138,11 @@ class TaskWizardControllerTest {
         runFx(wizard::next);
         runFx(wizard::next);
         BitferryError unpicked = assertThrows(BitferryError.class, () -> runFx(wizard::next));
-        assertEquals("Pick the source folder first", unpicked.getMessage());
+        assertEquals("Select the source folder first", unpicked.getMessage());
         runFx(() -> setLocation(wizard, "nowhere in particular"));
-        assertEquals("This location is not recognized - pick a folder with Browse.", wizard.locationNote());
+        assertEquals("This location is not recognized - select a folder with Browse.", wizard.locationNote());
         BitferryError unrecognized = assertThrows(BitferryError.class, () -> runFx(wizard::next));
-        assertEquals("This location is not recognized - pick a folder with Browse.", unrecognized.getMessage());
+        assertEquals("This location is not recognized - select a folder with Browse.", unrecognized.getMessage());
         assertEquals(2, wizard.stepIndex());
     }
 
@@ -202,7 +202,7 @@ class TaskWizardControllerTest {
         runFx(wizard::next);
         assertEquals("Where are the files now?", wizard.locationTitle());
         BitferryError source = assertThrows(BitferryError.class, () -> runFx(wizard::next));
-        assertEquals("Pick the source folder first", source.getMessage());
+        assertEquals("Select the source folder first", source.getMessage());
         // ...the two-way sync is symmetric: its pages and messages name the two directories
         runFx(wizard::back);
         runFx(wizard::back);
@@ -211,12 +211,12 @@ class TaskWizardControllerTest {
         runFx(wizard::next);
         assertEquals("Where is one of the directories?", wizard.locationTitle());
         BitferryError one = assertThrows(BitferryError.class, () -> runFx(wizard::next));
-        assertEquals("Pick one directory first", one.getMessage());
+        assertEquals("Select one directory first", one.getMessage());
         runFx(() -> setLocation(wizard, ":" + volume.tag() + ":here"));
         runFx(wizard::next);
         assertEquals("Which is the other directory?", wizard.locationTitle());
         BitferryError other = assertThrows(BitferryError.class, () -> runFx(wizard::next));
-        assertEquals("Pick the other directory first", other.getMessage());
+        assertEquals("Select the other directory first", other.getMessage());
     }
 
     @Test
@@ -742,7 +742,7 @@ class TaskWizardControllerTest {
         runFx(wizard::next);
         runFx(() -> encrypt.setSelected(true));
         runFx(wizard::next);
-        assertTrue(wizard.locationIntro().startsWith("Pick the folder that holds the files to copy. It must be a Bitferry volume"),
+        assertTrue(wizard.locationIntro().startsWith("Select the folder that holds the files to copy. It must be a Bitferry volume"),
             wizard.locationIntro());
         runFx(() -> setLocation(wizard, ":" + volume.tag() + ":data"));
         runFx(wizard::next);
@@ -1169,7 +1169,7 @@ class TaskWizardControllerTest {
         // task must not end up bound to wherever the launcher happened to start
         for (String typed : List.of("local:", "local:.", "local:relative/dir", "::relative", ".")) {
             runFx(() -> setLocation(wizard, typed));
-            assertEquals("This location is not recognized - pick a folder with Browse.", wizard.locationNote(), typed);
+            assertEquals("This location is not recognized - select a folder with Browse.", wizard.locationNote(), typed);
             assertFalse(wizard.canAdvance(), typed);
             assertEquals(typed, wizard.source(), typed);
         }
@@ -1287,11 +1287,11 @@ class TaskWizardControllerTest {
         String malformed = "local:" + (System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("windows") ? "\"" : "\0");
         runFx(() -> setLocation(wizard, malformed));
         TextField entry = field(wizard, "locationEntry");
-        assertEquals("This location is not recognized - pick a folder with Browse.", wizard.locationNote());
+        assertEquals("This location is not recognized - select a folder with Browse.", wizard.locationNote());
         assertFalse(wizard.canAdvance());
         assertEquals(entry.getText(), wizard.source());
         BitferryError error = assertThrows(BitferryError.class, () -> runFx(wizard::next));
-        assertEquals("This location is not recognized - pick a folder with Browse.", error.getMessage());
+        assertEquals("This location is not recognized - select a folder with Browse.", error.getMessage());
         assertEquals(2, wizard.stepIndex());
         // The parser's own rejection of the NUL never escapes either
         assertNull(invoke(wizard, "resolve", "local:\0"));

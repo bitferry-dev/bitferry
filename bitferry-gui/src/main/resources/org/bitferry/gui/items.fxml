@@ -65,7 +65,7 @@
       <TextField fx:id="inputField" promptText="Enter argument or pattern (press Enter to add/apply)" HBox.hgrow="ALWAYS" onAction="#onInputEnter"/>
       <Button fx:id="browseBtn" text="Browse" onAction="#onBrowse">
         <tooltip>
-          <Tooltip text="Pick a directory from the filesystem"/>
+          <Tooltip text="Select a directory from the filesystem"/>
         </tooltip>
       </Button>
       <Button fx:id="addBtn" text="Add" onAction="#onAdd">

@@ -34,7 +34,7 @@
   </fx:define>
   <children>
     <Label fx:id="hintLabel" text="Encryption:"/>
-    <Label fx:id="noCryptHint" text="(none): pick the encryption mode in the task form"/>
+    <Label fx:id="noCryptHint" text="(none): select the encryption mode in the task form"/>
 
     <Label fx:id="profileLabel" text="Encryption options:"/>
     <HBox fx:id="profileControl" spacing="6">

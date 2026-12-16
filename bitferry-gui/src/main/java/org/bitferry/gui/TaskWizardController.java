@@ -644,7 +644,7 @@ public final class TaskWizardController implements TaskDraft {
     if (is(Backup.OPERATION)) {
       return sourceEnd
         ? new LocationTexts("Where are the files now?",
-          "Pick the folder to back up. It must be a Bitferry volume: the task and its password are stored in it.")
+          "Select the folder to back up. It must be a Bitferry volume: the task and its password are stored in it.")
         : new LocationTexts("Where should the backups be stored?",
           "A backup repository is a folder that stores the backups in deduplicated, compressed and encrypted form. "
           + "It can be on another disk, a network share or cloud storage. An empty folder becomes a new "
@@ -654,9 +654,9 @@ public final class TaskWizardController implements TaskDraft {
     if (is(Restore.OPERATION)) {
       return sourceEnd
         ? new LocationTexts("Which repository holds the backup?",
-          "Pick the folder that holds the backup repository. It can be on any disk, a network share or cloud storage.")
+          "Select the folder that holds the backup repository. It can be on any disk, a network share or cloud storage.")
         : new LocationTexts("Where should the files be put back?",
-          "Pick the folder that receives the files. Files that are already there with the same names are replaced; "
+          "Select the folder that receives the files. Files that are already there with the same names are replaced; "
           + "the other files are kept. It must be a Bitferry volume: the task and the repository password are stored in it.");
     }
     // An encrypted sync keeps its password in the volume of its source (the
@@ -665,18 +665,18 @@ public final class TaskWizardController implements TaskDraft {
       if (is(Equalize.OPERATION)) {
         return sourceEnd
           ? new LocationTexts("Where is one of the directories?",
-            "Pick one of the two directories to keep in sync. The other one holds its files encrypted. This one must "
+            "Select one of the two directories to keep in sync. The other one holds its files encrypted. This one must "
             + "be a Bitferry volume: the task and the encryption password are stored in it.")
           : new LocationTexts("Which is the other directory?",
-            "Pick the directory to keep in sync with the first one. Its files are stored encrypted, readable only with "
+            "Select the directory to keep in sync with the first one. Its files are stored encrypted, readable only with "
             + "the password. New and changed files are copied in both directions.");
       }
       return sourceEnd
         ? new LocationTexts("Where are the files now?",
-          "Pick the folder that holds the files to copy. It must be a Bitferry volume: the task and the encryption "
+          "Select the folder that holds the files to copy. It must be a Bitferry volume: the task and the encryption "
           + "password are stored in it.")
         : new LocationTexts("Where should the files go?",
-          "Pick the folder that receives the files. They are stored encrypted there, readable only with the password. "
+          "Select the folder that receives the files. They are stored encrypted there, readable only with the password. "
           + "It is made an exact copy of the source, so files that are not in the source are deleted from it.");
     }
     // A decrypting sync reads an already-encrypted source (which must be a non-empty
@@ -685,36 +685,36 @@ public final class TaskWizardController implements TaskDraft {
       if (is(Equalize.OPERATION)) {
         return sourceEnd
           ? new LocationTexts("Where is one of the directories?",
-            "Pick the directory that already holds encrypted files. It must be a Bitferry volume (so an unplugged "
+            "Select the directory that already holds encrypted files. It must be a Bitferry volume (so an unplugged "
             + "disk makes the task stale instead of looking empty) and must already contain encrypted files.")
           : new LocationTexts("Which is the other directory?",
-            "Pick the unencrypted directory to keep in sync with the first one. It must be a Bitferry volume: "
+            "Select the unencrypted directory to keep in sync with the first one. It must be a Bitferry volume: "
             + "the task and the decryption password are stored in it.");
       }
       return sourceEnd
         ? new LocationTexts("Where are the encrypted files now?",
-          "Pick the folder that already holds the encrypted files to decrypt. It must be a Bitferry volume (so an "
+          "Select the folder that already holds the encrypted files to decrypt. It must be a Bitferry volume (so an "
           + "unplugged disk makes the task stale instead of looking empty) and must already contain encrypted files.")
         : new LocationTexts("Where should the decrypted files go?",
-          "Pick the folder that receives the decrypted files. It is made an exact copy of the source, so files that "
+          "Select the folder that receives the decrypted files. It is made an exact copy of the source, so files that "
           + "are not in the source are deleted from it. It must be a Bitferry volume: the task and the decryption "
           + "password are stored in it.");
     }
     if (is(Equalize.OPERATION)) {
       return sourceEnd
         ? new LocationTexts("Where is one of the directories?",
-          "Pick one of the two directories to keep in sync. New and changed files are copied to the other one. "
+          "Select one of the two directories to keep in sync. New and changed files are copied to the other one. "
           + "At least one of the two locations must be a Bitferry volume, because the task is stored in it.")
         : new LocationTexts("Which is the other directory?",
-          "Pick the directory to keep in sync with the first one. New and changed files are copied in both "
+          "Select the directory to keep in sync with the first one. New and changed files are copied in both "
           + "directions. At least one of the two locations must be a Bitferry volume, because the task is stored in it.");
     }
     return sourceEnd
       ? new LocationTexts("Where are the files now?",
-        "Pick the folder that holds the files to copy. At least one of the two locations must be a Bitferry "
+        "Select the folder that holds the files to copy. At least one of the two locations must be a Bitferry "
         + "volume, because the task is stored in it.")
       : new LocationTexts("Where should the files go?",
-        "Pick the folder that receives the files. It is made an exact copy of the source, so files that are not in "
+        "Select the folder that receives the files. It is made an exact copy of the source, so files that are not in "
         + "the source are deleted from it. At least one of the two locations must be a Bitferry volume, because "
         + "the task is stored in it.");
   }
@@ -893,7 +893,7 @@ public final class TaskWizardController implements TaskDraft {
     String typed = locationEntry.getText().trim();
     boolean recognized = endpoint != null;
     locationNote.setText(!recognized
-      ? (typed.isEmpty() ? "" : "This location is not recognized - pick a folder with Browse.")
+      ? (typed.isEmpty() ? "" : "This location is not recognized - select a folder with Browse.")
       : describe(endpoint));
     locationNote.getStyleClass().remove("danger");
     if (!recognized) locationNote.getStyleClass().add("danger");
@@ -945,7 +945,7 @@ public final class TaskWizardController implements TaskDraft {
     show(deletionNote, occupied && (oneWay || encrypts()));
     boolean emptyEncryptedSource = sourceEnd && decrypts() && endpoint != null && !holdsUserData(endpoint);
     emptySourceNote.setText(emptyEncryptedSource
-      ? "This folder holds no encrypted files. Pick a folder that already contains encrypted files so the password can be verified."
+      ? "This folder holds no encrypted files. Select a folder that already contains encrypted files so the password can be verified."
       : "");
     show(emptySourceNote, emptyEncryptedSource);
     refreshScope(endpoint);
@@ -1172,7 +1172,7 @@ public final class TaskWizardController implements TaskDraft {
   /// The plain-language description of a location ("Inside volume 71410d3d (D:\data),
   /// folder: backup" / "A plain folder, not a Bitferry volume").
   private String describe(Endpoint endpoint) {
-    if (endpoint == null) return "not picked yet";
+    if (endpoint == null) return "not selected yet";
     if (endpoint instanceof VolumeEndpoint ve) {
       Volume volume = context.manager().volumes().get(ve.vtag());
       String root = volume == null ? "" : " (" + volume.root() + ")";
@@ -1354,17 +1354,17 @@ public final class TaskWizardController implements TaskDraft {
     Endpoint endpoint = resolve(typed);
     if (endpoint == null) {
       throw new BitferryError(typed.isBlank()
-        ? "Pick " + missingLocation(sourceEnd) + " first"
-        : "This location is not recognized - pick a folder with Browse.");
+        ? "Select " + missingLocation(sourceEnd) + " first"
+        : "This location is not recognized - select a folder with Browse.");
     }
     boolean volume = endpoint instanceof VolumeEndpoint;
     // The core keeps the task (and the restic password) in the volume of the unencrypted end
     if (sourceEnd && is(Backup.OPERATION) && !volume) {
-      throw new BitferryError("A backup keeps its task and its password in the source volume - pick a folder inside a "
+      throw new BitferryError("A backup keeps its task and its password in the source volume - select a folder inside a "
         + "Bitferry volume, or make this folder one");
     }
     if (!sourceEnd && is(Restore.OPERATION) && !volume) {
-      throw new BitferryError("A restore keeps its task and the repository password in the destination volume - pick a "
+      throw new BitferryError("A restore keeps its task and the repository password in the destination volume - select a "
         + "folder inside a Bitferry volume, or make this folder one");
     }
     // An encrypted sync keeps its crypt password in the source volume (encrypt) or in
@@ -1372,20 +1372,20 @@ public final class TaskWizardController implements TaskDraft {
     // be a non-empty Bitferry volume so an absent disk makes the task stale instead of
     // looking empty and so the probe verifies the password before the task is created
     if (sourceEnd && encrypts() && !volume) {
-      throw new BitferryError("An encrypted sync keeps its password in the source volume - pick a folder inside a "
+      throw new BitferryError("An encrypted sync keeps its password in the source volume - select a folder inside a "
         + "Bitferry volume, or make this folder one");
     }
     if (sourceEnd && decrypts() && !volume) {
-      throw new BitferryError("A decrypting sync requires the encrypted source to be a Bitferry volume - pick a "
+      throw new BitferryError("A decrypting sync requires the encrypted source to be a Bitferry volume - select a "
         + "folder inside a Bitferry volume, or make this folder one");
     }
     if (sourceEnd && decrypts() && !holdsUserData(endpoint)) {
-      throw new BitferryError("The encrypted source folder is empty - pick a folder that already holds encrypted "
+      throw new BitferryError("The encrypted source folder is empty - select a folder that already holds encrypted "
         + "files so the password can be verified");
     }
     if (!sourceEnd && decrypts() && !volume) {
       throw new BitferryError("A decrypting sync keeps its task and the decryption password in the destination "
-        + "volume - pick a folder inside a Bitferry volume, or make this folder one");
+        + "volume - select a folder inside a Bitferry volume, or make this folder one");
     }
     // A task is stored in the volumes it refers to: the rclone tasks need one at either end
     if (!sourceEnd && !restic() && !volume && !(resolve(source) instanceof VolumeEndpoint)) {

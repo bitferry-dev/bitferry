@@ -935,7 +935,7 @@ final class Dialogs {
     ChoiceDialog<Repair.Operation> operationPicker = new ChoiceDialog<>(operations.getFirst(), operations);
     if (context.ownerWindow != null) operationPicker.initOwner(context.ownerWindow);
     operationPicker.setTitle("Repair task " + task.tag());
-    operationPicker.setHeaderText("Pick the repair operation");
+    operationPicker.setHeaderText("Select the repair operation");
     operationPicker.setContentText("Operation:");
     centerOnScreen(operationPicker, context.ownerWindow);
     operationPicker.showAndWait().ifPresent(operation -> previewRepair(context, logs, task, operation));
@@ -1053,7 +1053,7 @@ final class Dialogs {
       Window window = owner != null && owner.getScene() != null ? owner.getScene().getWindow() : context.ownerWindow;
       if (window != null) dialog.initOwner(window);
       dialog.setTitle("Chain endpoint from task");
-      dialog.setHeaderText(intactOnly ? "Pick an intact endpoint of an existing task" : "Pick an endpoint of an existing task");
+      dialog.setHeaderText(intactOnly ? "Select an intact endpoint of an existing task" : "Select an endpoint of an existing task");
       dialog.setResizable(true);
       dialog.getDialogPane().getButtonTypes().setAll(ButtonType.OK, ButtonType.CANCEL);
       Button selectBtn = (Button) dialog.getDialogPane().lookupButton(ButtonType.OK);

@@ -139,7 +139,7 @@ public final class ItemListController {
       browseBtn.setManaged(isDirMode);
     }
     if (isDirMode) {
-      inputField.setPromptText("Enter directory path or pick via Browse (press Enter to add)");
+      inputField.setPromptText("Enter directory path or select via Browse (press Enter to add)");
     }
     updateButtonStates();
   }
