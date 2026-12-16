@@ -258,7 +258,7 @@ public final class MainController {
   // threads die with the JVM while the OS process survives)
   private void exitRequest() {
     if (!runner.isBusy()) {
-      Platform.exit();
+      Main.exit();
       return;
     }
     confirmExit();
@@ -294,7 +294,7 @@ public final class MainController {
             break;
           }
         }
-        Platform.runLater(Platform::exit);
+        Platform.runLater(Main::exit);
       }, "bitferry-exit-wait");
       waiter.setDaemon(true);
       waiter.start();

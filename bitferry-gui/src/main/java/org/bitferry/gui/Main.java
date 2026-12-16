@@ -23,6 +23,29 @@ public final class Main extends Application {
   private static volatile SingleInstance activeInstance;
   private AppContext context;
 
+  // The platform exit request behind {@link #exit()}; the seam of the exit tests (the real
+  // call would shut the toolkit of the shared test JVM down)
+  static Runnable platformExit = Platform::exit;
+
+  /// The exit route of every programmatic shutdown (the Exit action, the Ctrl+Q key, the
+  /// wind-down after a confirmed exit, the train mode).
+  ///
+  /// <p>{@link Platform#exit()} alone is unsafe on JavaFX 27/GTK while a popup is showing
+  /// (a tooltip under the resting mouse, an open menu): the toolkit then tears the windows
+  /// down by itself and in a broken order - the main window's view closes first, the popup
+  /// then fails hiding on it ("The view has already been closed"), and the sweep that
+  /// follows operates on the popup's freed native window (a SIGSEGV in glass's
+  /// destroy_and_delete_ctx with a tooltip). Hiding the windows the regular way first
+  /// leaves the teardown nothing to do.
+  static void exit() {
+    try {
+      // A copy: hiding a window also hides its popups, which leaves the list mid-way
+      for (Window window : List.copyOf(Window.getWindows())) window.hide();
+    } finally {
+      platformExit.run();
+    }
+  }
+
   @Override
   public void start(Stage stage) throws Exception {
     boolean train = getParameters().getRaw().contains("--train");
@@ -90,7 +113,7 @@ public final class Main extends Application {
       PauseTransition pulse = new PauseTransition(Duration.millis(200));
       pulse.setOnFinished(event -> {
         log.info("Train frame shown, exiting");
-        Platform.exit();
+        exit();
       });
       pulse.play();
     }

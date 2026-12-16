@@ -1,6 +1,12 @@
 ### Fixes
 
 - GUI wizard stumble on restore task creation
+- GUI crash on exit while a tooltip is showing (JavaFX 27 on GTK)
+
+### GUI
+
+- UX improvements
+
 
 # 0.3.0
 
