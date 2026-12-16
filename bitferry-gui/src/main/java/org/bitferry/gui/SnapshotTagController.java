@@ -120,7 +120,7 @@ public final class SnapshotTagController {
 
     filter.textProperty().addListener((obs, was, now) -> applyFilter(now));
     table.widthProperty().addListener((obs, was, now) -> {
-      if (now.doubleValue() > 0) fitColumnsToContent();
+      if (was.doubleValue() <= 0 && now.doubleValue() > 0) fitColumnsToContent();
     });
     table.setRowFactory(tv -> {
       TableRow<Row> row = new TableRow<>();
@@ -268,9 +268,7 @@ public final class SnapshotTagController {
       }
     }
     double width = Math.ceil(max);
-    column.setMinWidth(width);
     column.setPrefWidth(width);
-    column.setMaxWidth(width);
     return width;
   }
 

@@ -57,13 +57,13 @@
         <TableColumn fx:id="runnableColumn" text="Execute" prefWidth="70"/>
         <TableColumn fx:id="tagColumn" text="Tag" prefWidth="90"/>
         <TableColumn fx:id="operationColumn" text="Operation" prefWidth="110"/>
-        <TableColumn fx:id="sourceColumn" text="Source" prefWidth="260"/>
-        <TableColumn fx:id="destinationColumn" text="Destination" prefWidth="260"/>
+        <TableColumn fx:id="sourceColumn" text="Source" prefWidth="260" minWidth="140"/>
+        <TableColumn fx:id="destinationColumn" text="Destination" prefWidth="260" minWidth="140"/>
         <TableColumn fx:id="statusColumn" text="Status" prefWidth="90"/>
         <TableColumn fx:id="vaultColumn" text="Vault volume" prefWidth="160"/>
       </columns>
       <columnResizePolicy>
-        <TableView fx:constant="UNCONSTRAINED_RESIZE_POLICY"/>
+        <TableView fx:constant="CONSTRAINED_RESIZE_POLICY"/>
       </columnResizePolicy>
       <placeholder>
         <Label text="No tasks registered — create one via the panel on the left"/>

@@ -948,6 +948,26 @@ class TasksControllerTest {
             assertEquals(20, tasksTable.getItems().size());
             assertTrue(vbar.isVisible(), "Vertical scrollbar must be visible when 20 tasks exceed table height: height="
                 + tasksTable.getHeight() + ", visibleAmount=" + vbar.getVisibleAmount() + ", vbarHeight=" + vbar.getHeight());
+
+            // Source and Destination auto-expand while other columns shrink to content
+            TableColumn<?, ?> tagCol = (TableColumn<?, ?>) field(tasksCtrl, "tagColumn");
+            TableColumn<?, ?> sourceCol = (TableColumn<?, ?>) field(tasksCtrl, "sourceColumn");
+            TableColumn<?, ?> destCol = (TableColumn<?, ?>) field(tasksCtrl, "destinationColumn");
+            TableColumn<?, ?> statusCol = (TableColumn<?, ?>) field(tasksCtrl, "statusColumn");
+            assertTrue(tagCol.getMinWidth() < tagCol.getMaxWidth());
+            assertTrue(statusCol.getMinWidth() < statusCol.getMaxWidth());
+            assertTrue(sourceCol.getWidth() > tagCol.getWidth() * 2,
+                "Source column should auto-expand: source=" + sourceCol.getWidth() + ", tag=" + tagCol.getWidth());
+            assertTrue(destCol.getWidth() > statusCol.getWidth() * 2,
+                "Destination column should auto-expand: dest=" + destCol.getWidth() + ", status=" + statusCol.getWidth());
+
+            // Reloading after layout must keep all columns (including Status and Vault volume) within table width
+            tasksCtrl.refresh(localManager);
+            root.applyCss();
+            root.layout();
+            double totalWidth = tasksTable.getColumns().stream().mapToDouble(TableColumnBase::getWidth).sum();
+            assertTrue(totalWidth <= tasksTable.getWidth() + 1.0,
+                "All columns must fit within table width after reload: total=" + totalWidth + ", table=" + tasksTable.getWidth());
         });
     }
 

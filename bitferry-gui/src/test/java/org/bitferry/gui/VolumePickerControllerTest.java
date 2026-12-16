@@ -76,6 +76,23 @@ class VolumePickerControllerTest {
 
         filter.setText("");
         assertEquals(2, table.getItems().size());
+
+        // Location column auto-expands while other columns shrink to content
+        Scene scene = new Scene(picker.pane(), 760, 360);
+        scene.getRoot().applyCss();
+        scene.getRoot().layout();
+        TableColumn<VolumePickerController.Row, String> tagCol = field(picker, "tagColumn");
+        TableColumn<VolumePickerController.Row, String> rootCol = field(picker, "rootColumn");
+        TableColumn<VolumePickerController.Row, String> tasksCol = field(picker, "tasksColumn");
+        TableColumn<VolumePickerController.Row, String> modifiedCol = field(picker, "modifiedColumn");
+        assertTrue(tagCol.getMinWidth() < tagCol.getMaxWidth());
+        assertTrue(tasksCol.getMinWidth() < tasksCol.getMaxWidth());
+        assertTrue(modifiedCol.getMinWidth() < modifiedCol.getMaxWidth());
+        assertTrue(rootCol.getWidth() > tagCol.getWidth() * 2,
+          "Location column should auto-expand: root=" + rootCol.getWidth() + ", tag=" + tagCol.getWidth());
+        double totalWidth = table.getColumns().stream().mapToDouble(TableColumnBase::getWidth).sum();
+        assertTrue(totalWidth <= table.getWidth() + 1.0,
+          "All columns must fit within table width: total=" + totalWidth + ", table=" + table.getWidth());
       } catch (Throwable t) {
         failure.set(t);
       } finally {

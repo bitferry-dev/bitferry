@@ -8,9 +8,11 @@ import javafx.collections.transformation.*;
 import javafx.fxml.*;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
+import javafx.scene.text.*;
 
 import java.io.IOException;
 import java.util.*;
+import java.util.function.*;
 
 /// Controller for the volume selection dialog (`volume_picker.fxml`).
 /// Displays registered live volumes in a sortable, filterable table using the
@@ -78,6 +80,9 @@ public final class VolumePickerController {
     table.setItems(sorted);
 
     filter.textProperty().addListener((obs, was, now) -> applyFilter(now));
+    table.widthProperty().addListener((obs, was, now) -> {
+      if (was.doubleValue() <= 0 && now.doubleValue() > 0) fitColumnsToContent();
+    });
     table.setRowFactory(tv -> {
       TableRow<Row> row = new TableRow<>();
       row.setOnMouseClicked(event -> {
@@ -94,9 +99,41 @@ public final class VolumePickerController {
     for (Volume volume : volumes) {
       masterRows.add(new Row(volume));
     }
+    fitColumnsToContent();
     if (!masterRows.isEmpty()) {
       table.getSelectionModel().selectFirst();
     }
+  }
+
+  private void fitColumnsToContent() {
+    double fixed = fitColumn(tagColumn, r -> r.tag.get(), 20)
+      + fitColumn(tasksColumn, r -> r.tasks.get(), 20)
+      + fitColumn(modifiedColumn, r -> r.modified.get(), 20);
+    double tableWidth = table.getWidth();
+    if (tableWidth > 0) {
+      double available = Math.max(rootColumn.getMinWidth(), tableWidth - fixed - 18);
+      rootColumn.setPrefWidth(available);
+    }
+  }
+
+  private double fitColumn(TableColumn<Row, String> column, Function<Row, String> extractor, double cellPadding) {
+    double max = measureText(column.getText()) + 30;
+    for (Row row : masterRows) {
+      String value = extractor.apply(row);
+      if (value != null && !value.isEmpty()) {
+        max = Math.max(max, measureText(value) + cellPadding);
+      }
+    }
+    double width = Math.ceil(max);
+    column.setPrefWidth(width);
+    return width;
+  }
+
+  private static double measureText(String text) {
+    if (text == null || text.isEmpty()) return 0;
+    Text helper = new Text(text);
+    helper.setFont(Font.getDefault());
+    return helper.getLayoutBounds().getWidth();
   }
 
   void setOnConfirm(Runnable onConfirm) {

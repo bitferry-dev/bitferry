@@ -99,8 +99,8 @@ class SnapshotTagControllerTest {
           TableColumn<SnapshotTagController.Row, String> hostCol = field(controller, "hostColumn");
           TableColumn<SnapshotTagController.Row, String> userCol = field(controller, "userColumn");
           TableColumn<SnapshotTagController.Row, String> dateCol = field(controller, "dateColumn");
-          assertEquals(hostCol.getMinWidth(), hostCol.getMaxWidth());
-          assertEquals(userCol.getMinWidth(), userCol.getMaxWidth());
+          assertTrue(hostCol.getMinWidth() < hostCol.getMaxWidth());
+          assertTrue(userCol.getMinWidth() < userCol.getMaxWidth());
           assertTrue(sourceCol.getWidth() > hostCol.getWidth() * 2,
             "Source column should auto-expand to take remaining width: source=" + sourceCol.getWidth()
               + ", host=" + hostCol.getWidth());

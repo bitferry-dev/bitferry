@@ -109,8 +109,8 @@ class ChainPickerControllerTest {
         TableColumn<ChainPickerController.Row, String> endpointCol = field(picker, "endpointColumn");
         TableColumn<ChainPickerController.Row, String> directoryCol = field(picker, "directoryColumn");
         TableColumn<ChainPickerController.Row, String> statusCol = field(picker, "statusColumn");
-        assertEquals(tagCol.getMinWidth(), tagCol.getMaxWidth());
-        assertEquals(statusCol.getMinWidth(), statusCol.getMaxWidth());
+        assertTrue(tagCol.getMinWidth() < tagCol.getMaxWidth());
+        assertTrue(statusCol.getMinWidth() < statusCol.getMaxWidth());
         assertTrue(endpointCol.getWidth() > tagCol.getWidth() * 2,
           "Endpoint column should auto-expand: endpoint=" + endpointCol.getWidth() + ", tag=" + tagCol.getWidth());
         assertTrue(directoryCol.getWidth() > statusCol.getWidth() * 2,
