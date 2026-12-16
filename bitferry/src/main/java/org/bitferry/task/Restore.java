@@ -150,10 +150,12 @@ public class Restore extends Restic implements IncludeFilters {
   /// scope candidates of a restore task targeting it (matching by the processed
   /// endpoint form, mirroring the repository the backups write into).
   public static List<String> scopeCandidates(Manager manager, Endpoint repository) {
+    if (repository == null || !repository.isIntact()) return List.of();
+    String repoPath = repository.processOpts();
     return manager.tasks().values().stream()
-      .filter(t -> t instanceof Backup backup && t.isLive() && !t.isDeleted())
+      .filter(t -> t instanceof Backup backup && t.isLive() && !t.isDeleted() && backup.destination().isIntact())
       .map(t -> (Backup) t)
-      .filter(backup -> Restic.sameRepository(backup.destination().processOpts(), repository.processOpts()))
+      .filter(backup -> Restic.sameRepository(backup.destination().processOpts(), repoPath))
       .map(Task::tag)
       .distinct()
       .toList();

@@ -185,4 +185,20 @@ class RestoreScopeTest {
     assertTrue(checkCmd.contains("--read-data"));
     assertEquals(List.of(ExecutorSupport.displayCommand(checkCmd)), r.serveCommandsWith(new SystemExecutor()));
   }
+
+  @Test
+  void scopeCandidatesIgnoresBackupsWithOfflineDestinationVolume() throws Exception {
+    Manager manager = new Manager();
+    Volume volume = Volume.create(manager, dir.resolve("volume"));
+    Path localRepo = dir.resolve("localRepo");
+    Files.createDirectories(localRepo);
+
+    Endpoint source = Endpoints.parse(manager, ":" + volume.tag() + ":data");
+    Endpoint offlineRepo = new VolumeEndpoint(manager, "deadbeef", "repo");
+    Backup staleBackup = new Backup(manager, source, offlineRepo, "password", null, null, null, null, List.of());
+    manager.registerTask(staleBackup);
+
+    Endpoint liveRepo = Endpoints.parse(manager, "local:" + localRepo);
+    assertEquals(List.of(), Restore.scopeCandidates(manager, liveRepo));
+  }
 }

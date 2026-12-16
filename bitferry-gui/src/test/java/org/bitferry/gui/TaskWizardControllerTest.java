@@ -1571,4 +1571,43 @@ class TaskWizardControllerTest {
         process.waitFor();
         return listed;
     }
+
+    @Test
+    void restoreWizardAdvancesAfterSelectingSourceWithOfflineBackupVolumePresent() throws Exception {
+        Path repository = Files.createTempDirectory("bitferry-wizard-restore-offline");
+        Backup staleBackup = new Backup(manager, Endpoints.parse(manager, ":" + volume.tag() + ":data"),
+            new VolumeEndpoint(manager, "deadbeef", "repo"), "secret", null, null, null, null, null, null, List.of(), false);
+        manager.registerTask(staleBackup);
+        try {
+            TaskWizardController wizard = load();
+            TaskWizard.dialogPrompter = dialog -> {
+                dialog.setX(-10000);
+                dialog.setY(-10000);
+                dialog.show();
+                try {
+                    Button next = (Button) dialog.getDialogPane().lookupButton(TaskWizard.NEXT);
+                    VBox choices = descendant(dialog.getDialogPane().getContent(), "operationChoices");
+                    choices.getChildren().stream()
+                        .filter(RadioButton.class::isInstance).map(RadioButton.class::cast)
+                        .filter(radio -> radio.getText().startsWith("Restore"))
+                        .findFirst().orElseThrow().setSelected(true);
+                    next.fire();
+                    assertEquals(1, wizard.stepIndex());
+                    assertTrue(next.isDisable());
+
+                    TextField location = descendant(dialog.getDialogPane().getContent(), "locationEntry");
+                    location.setText("local:" + repository);
+                    assertFalse(next.isDisable(), "Next must be enabled after selecting the restore repository");
+                    next.fire();
+                    assertEquals(2, wizard.stepIndex());
+                    return Optional.empty();
+                } finally {
+                    dialog.hide();
+                }
+            };
+            runFx(() -> assertTrue(TaskWizard.show(context, wizard).isEmpty()));
+        } finally {
+            manager.deregisterTask(staleBackup);
+        }
+    }
 }

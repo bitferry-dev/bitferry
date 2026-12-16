@@ -1,3 +1,7 @@
+### Fixes
+
+- GUI wizard stumble on restore task creation
+
 # 0.3.0
 
 ### CLI
