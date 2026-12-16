@@ -16,7 +16,7 @@
 <BorderPane minHeight="0" stylesheets="@bitferry.css" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="org.bitferry.gui.VolumesController">
   <left>
-    <ScrollPane fitToWidth="true" fitToHeight="true" hbarPolicy="NEVER" vbarPolicy="AS_NEEDED" minHeight="0" styleClass="task-form-scroll">
+    <ScrollPane fitToWidth="true" fitToHeight="true" hbarPolicy="NEVER" vbarPolicy="AS_NEEDED" prefWidth="120" minHeight="0" styleClass="task-form-scroll">
       <BorderPane.margin>
         <Insets top="8" right="8" bottom="8" left="8"/>
       </BorderPane.margin>

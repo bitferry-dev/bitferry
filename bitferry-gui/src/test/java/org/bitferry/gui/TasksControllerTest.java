@@ -971,6 +971,30 @@ class TasksControllerTest {
         });
     }
 
+    @Test
+    void sidebarButtonsShowFullLabelsEvenWithVerticalScrollbar() throws Exception {
+        onFx(() -> {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/tasks.fxml"));
+            Parent root = loader.load();
+            TasksController controller = loader.getController();
+            // Short height forces the sidebar vertical scrollbar to appear
+            Scene scene = new Scene(root, 1000, 220);
+            root.applyCss();
+            root.layout();
+            root.applyCss();
+            root.layout();
+
+            for (String id : List.of("wizard", "create", "modify", "massAll", "massNone", "massInvert",
+                "execute", "serve", "repair", "delete")) {
+                Button button = (Button) field(controller, id);
+                double pref = button.prefWidth(-1);
+                assertTrue(button.getWidth() >= pref - 0.5,
+                    "Sidebar button '" + button.getText() + "' is narrower than its label prefWidth: width="
+                        + button.getWidth() + ", pref=" + pref);
+            }
+        });
+    }
+
     private static KeyEvent shortcutKey(KeyCode code, boolean shift) {
         boolean mac = System.getProperty("os.name", "").toLowerCase().contains("mac");
         return new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, shift, !mac, false, mac);

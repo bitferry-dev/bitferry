@@ -120,6 +120,12 @@ public final class TasksController {
   private TableColumn<Row, String> vaultColumn;
 
   @FXML
+  private ScrollPane sidebarScroll;
+
+  @FXML
+  private VBox sidebar;
+
+  @FXML
   private Button wizard;
 
   @FXML
@@ -171,6 +177,11 @@ public final class TasksController {
     Icons.equip(serve, Icons.Symbol.SERVE);
     Icons.equip(repair, Icons.Symbol.WRENCH);
     Icons.equip(delete, Icons.Symbol.DELETE);
+    sidebarScroll.setMinWidth(Region.USE_PREF_SIZE);
+    sidebar.setMinWidth(Region.USE_PREF_SIZE);
+    for (Button button : List.of(wizard, create, modify, massAll, massNone, massInvert, execute, serve, repair, delete)) {
+      button.setMinWidth(Region.USE_PREF_SIZE);
+    }
 
     table.setEditable(true);
     table.widthProperty().addListener((obs, was, now) -> {
