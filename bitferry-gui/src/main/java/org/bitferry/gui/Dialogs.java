@@ -1040,7 +1040,7 @@ final class Dialogs {
     if (context == null) return Optional.empty();
     List<ChainedEndpointChoice> choices = chainedEndpointChoices(context.manager(), exclude, intactOnly);
     if (choices.isEmpty()) {
-      alert(context, Alert.AlertType.INFORMATION, "Chain endpoint",
+      alert(context, Alert.AlertType.INFORMATION, "Chained endpoint",
         intactOnly ? "No intact task endpoints are available to chain from." : "No existing tasks are available to chain from.");
       return Optional.empty();
     }
@@ -1052,7 +1052,7 @@ final class Dialogs {
       Dialog<ButtonType> dialog = new Dialog<>();
       Window window = owner != null && owner.getScene() != null ? owner.getScene().getWindow() : context.ownerWindow;
       if (window != null) dialog.initOwner(window);
-      dialog.setTitle("Chain endpoint");
+      dialog.setTitle("Select chained endpoint");
       dialog.setHeaderText(intactOnly ? "Select an intact endpoint of an existing task" : "Select an endpoint of an existing task");
       dialog.setResizable(true);
       dialog.getDialogPane().getButtonTypes().setAll(ButtonType.OK, ButtonType.CANCEL);

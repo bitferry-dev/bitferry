@@ -2,6 +2,7 @@ package org.bitferry.gui;
 
 import org.bitferry.*;
 import org.bitferry.task.Task;
+import javafx.application.*;
 import javafx.beans.property.*;
 import javafx.collections.*;
 import javafx.collections.transformation.*;
@@ -61,6 +62,8 @@ public final class VolumePickerController {
   private final ObservableList<Row> masterRows = FXCollections.observableArrayList();
   private FilteredList<Row> filteredRows;
   private Runnable onConfirm;
+  private boolean fittingColumns;
+  private boolean resizeFitPending;
 
   public VolumePickerController() {}
 
@@ -81,7 +84,16 @@ public final class VolumePickerController {
 
     filter.textProperty().addListener((obs, was, now) -> applyFilter(now));
     table.widthProperty().addListener((obs, was, now) -> {
-      if (was.doubleValue() <= 0 && now.doubleValue() > 0) fitColumnsToContent();
+      if (now.doubleValue() <= 0) return;
+      if (was.doubleValue() <= 0) {
+        fitColumnsToContent();
+      } else if (Math.abs(now.doubleValue() - was.doubleValue()) >= 1.0 && !resizeFitPending) {
+        resizeFitPending = true;
+        Platform.runLater(() -> {
+          resizeFitPending = false;
+          fitColumnsToContent();
+        });
+      }
     });
     table.setRowFactory(tv -> {
       TableRow<Row> row = new TableRow<>();
@@ -106,13 +118,21 @@ public final class VolumePickerController {
   }
 
   private void fitColumnsToContent() {
-    double fixed = fitColumn(tagColumn, r -> r.tag.get(), 20)
-      + fitColumn(tasksColumn, r -> r.tasks.get(), 20)
-      + fitColumn(modifiedColumn, r -> r.modified.get(), 20);
-    double tableWidth = table.getWidth();
-    if (tableWidth > 0) {
-      double available = Math.max(rootColumn.getMinWidth(), tableWidth - fixed - 18);
-      rootColumn.setPrefWidth(available);
+    if (fittingColumns) return;
+    fittingColumns = true;
+    try {
+      double fixed = fitColumn(tagColumn, r -> r.tag.get(), 20)
+        + fitColumn(tasksColumn, r -> r.tasks.get(), 20)
+        + fitColumn(modifiedColumn, r -> r.modified.get(), 20);
+      double tableWidth = table.getWidth();
+      if (tableWidth > 0) {
+        double available = Math.max(rootColumn.getMinWidth(), tableWidth - fixed - 18);
+        rootColumn.setPrefWidth(available);
+        table.setColumnResizePolicy(TableView.UNCONSTRAINED_RESIZE_POLICY);
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+      }
+    } finally {
+      fittingColumns = false;
     }
   }
 
@@ -125,6 +145,7 @@ public final class VolumePickerController {
       }
     }
     double width = Math.ceil(max);
+    column.setMinWidth(width);
     column.setPrefWidth(width);
     return width;
   }

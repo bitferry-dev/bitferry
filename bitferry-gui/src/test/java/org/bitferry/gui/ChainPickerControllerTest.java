@@ -118,9 +118,29 @@ class ChainPickerControllerTest {
         double totalWidth = table.getColumns().stream().mapToDouble(TableColumnBase::getWidth).sum();
         assertTrue(totalWidth <= table.getWidth() + 1.0,
           "All columns must fit within table width: total=" + totalWidth + ", table=" + table.getWidth());
+
+        // Resizing the dialog must keep fixed-content columns shrunk while Endpoint and Location absorb space
+        double endpointWidthBefore = endpointCol.getWidth();
+        double directoryWidthBefore = directoryCol.getWidth();
+        picker.pane().resizeRelocate(0, 0, 1500, 440);
+        picker.pane().applyCss();
+        picker.pane().layout();
+        Platform.runLater(() -> {
+          try {
+            picker.pane().applyCss();
+            picker.pane().layout();
+            assertEquals(tagCol.getMinWidth(), tagCol.getWidth(), 10.0, "Task column must stay shrunk to content on widen");
+            assertEquals(statusCol.getMinWidth(), statusCol.getWidth(), 10.0, "Status column must stay shrunk to content on widen");
+            assertTrue(endpointCol.getWidth() > endpointWidthBefore + 150, "Endpoint column must absorb added width");
+            assertTrue(directoryCol.getWidth() > directoryWidthBefore + 150, "Location column must absorb added width");
+          } catch (Throwable t) {
+            failure.set(t);
+          } finally {
+            done.countDown();
+          }
+        });
       } catch (Throwable t) {
         failure.set(t);
-      } finally {
         done.countDown();
       }
     });

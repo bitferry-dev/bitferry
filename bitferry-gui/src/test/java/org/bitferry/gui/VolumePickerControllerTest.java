@@ -93,9 +93,28 @@ class VolumePickerControllerTest {
         double totalWidth = table.getColumns().stream().mapToDouble(TableColumnBase::getWidth).sum();
         assertTrue(totalWidth <= table.getWidth() + 1.0,
           "All columns must fit within table width: total=" + totalWidth + ", table=" + table.getWidth());
+
+        // Resizing the dialog must keep non-location columns shrunk to content while Location expands
+        double rootWidthBefore = rootCol.getWidth();
+        picker.pane().resizeRelocate(0, 0, 1200, 360);
+        picker.pane().applyCss();
+        picker.pane().layout();
+        Platform.runLater(() -> {
+          try {
+            picker.pane().applyCss();
+            picker.pane().layout();
+            assertEquals(tagCol.getMinWidth(), tagCol.getWidth(), 10.0, "Tag column must stay shrunk to content on widen");
+            assertEquals(tasksCol.getMinWidth(), tasksCol.getWidth(), 10.0, "Tasks column must stay shrunk to content on widen");
+            assertEquals(modifiedCol.getMinWidth(), modifiedCol.getWidth(), 10.0, "Storage column must stay shrunk to content on widen");
+            assertTrue(rootCol.getWidth() > rootWidthBefore + 300, "Location column must absorb added width");
+          } catch (Throwable t) {
+            failure.set(t);
+          } finally {
+            done.countDown();
+          }
+        });
       } catch (Throwable t) {
         failure.set(t);
-      } finally {
         done.countDown();
       }
     });

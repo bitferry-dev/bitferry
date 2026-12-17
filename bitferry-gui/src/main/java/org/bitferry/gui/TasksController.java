@@ -3,6 +3,7 @@ package org.bitferry.gui;
 import org.bitferry.*;
 import org.bitferry.endpoint.*;
 import org.bitferry.task.*;
+import javafx.application.*;
 import javafx.beans.property.*;
 import javafx.beans.value.*;
 import javafx.fxml.*;
@@ -185,7 +186,16 @@ public final class TasksController {
 
     table.setEditable(true);
     table.widthProperty().addListener((obs, was, now) -> {
-      if (was.doubleValue() <= 0 && now.doubleValue() > 0) fitColumnsToContent();
+      if (now.doubleValue() <= 0) return;
+      if (was.doubleValue() <= 0) {
+        fitColumnsToContent();
+      } else if (Math.abs(now.doubleValue() - was.doubleValue()) >= 1.0 && !resizeFitPending) {
+        resizeFitPending = true;
+        Platform.runLater(() -> {
+          resizeFitPending = false;
+          fitColumnsToContent();
+        });
+      }
     });
     // The custom cell (not CheckBoxTableCell): its bidirectional binding writes the
     // STALE visual state of a reused cell into the next row's property on every
@@ -347,22 +357,31 @@ public final class TasksController {
     updateButtons();
   }
 
+  private boolean fittingColumns;
+  private boolean resizeFitPending;
+
   private void fitColumnsToContent() {
-    double fixed = fitColumn(runnableColumn, r -> "", 20)
-      + fitColumn(tagColumn, r -> r.tag.get(), 20)
-      + fitColumn(operationColumn, r -> r.operation.get(), 20)
-      + fitColumn(statusColumn, r -> r.status.get(), 20)
-      + fitColumn(vaultColumn, r -> r.vault.get(), 20);
-    double tableWidth = table.getWidth();
-    if (tableWidth > 0) {
-      double remaining = Math.max(sourceColumn.getMinWidth() + destinationColumn.getMinWidth(), tableWidth - fixed - 18);
-      double half = Math.floor(remaining / 2.0);
-      sourceColumn.setPrefWidth(Math.max(sourceColumn.getMinWidth(), half));
-      destinationColumn.setPrefWidth(Math.max(destinationColumn.getMinWidth(), remaining - half));
-      // Re-apply CONSTRAINED_RESIZE_POLICY so existing laid-out column widths
-      // re-distribute to the updated prefWidths instead of pushing trailing columns off-screen.
-      table.setColumnResizePolicy(TableView.UNCONSTRAINED_RESIZE_POLICY);
-      table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+    if (fittingColumns) return;
+    fittingColumns = true;
+    try {
+      double fixed = fitColumn(runnableColumn, r -> "", 20)
+        + fitColumn(tagColumn, r -> r.tag.get(), 20)
+        + fitColumn(operationColumn, r -> r.operation.get(), 20)
+        + fitColumn(statusColumn, r -> r.status.get(), 20)
+        + fitColumn(vaultColumn, r -> r.vault.get(), 20);
+      double tableWidth = table.getWidth();
+      if (tableWidth > 0) {
+        double remaining = Math.max(sourceColumn.getMinWidth() + destinationColumn.getMinWidth(), tableWidth - fixed - 18);
+        double half = Math.floor(remaining / 2.0);
+        sourceColumn.setPrefWidth(Math.max(sourceColumn.getMinWidth(), half));
+        destinationColumn.setPrefWidth(Math.max(destinationColumn.getMinWidth(), remaining - half));
+        // Re-apply CONSTRAINED_RESIZE_POLICY so existing laid-out column widths
+        // re-distribute to the updated prefWidths instead of pushing trailing columns off-screen.
+        table.setColumnResizePolicy(TableView.UNCONSTRAINED_RESIZE_POLICY);
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+      }
+    } finally {
+      fittingColumns = false;
     }
   }
 
@@ -375,6 +394,7 @@ public final class TasksController {
       }
     }
     double width = Math.ceil(max);
+    column.setMinWidth(width);
     column.setPrefWidth(width);
     return width;
   }

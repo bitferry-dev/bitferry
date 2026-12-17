@@ -969,6 +969,72 @@ class TasksControllerTest {
             assertTrue(totalWidth <= tasksTable.getWidth() + 1.0,
                 "All columns must fit within table width after reload: total=" + totalWidth + ", table=" + tasksTable.getWidth());
         });
+
+        // Resizing the table must keep fixed-content columns at their fitted widths while
+        // Source and Destination absorb the change (deferred fit runs on the next pulse).
+        CountDownLatch resizeDone = new CountDownLatch(1);
+        AtomicReference<Throwable> resizeError = new AtomicReference<>();
+        Platform.runLater(() -> {
+            try {
+                FXMLLoader loader = new FXMLLoader(MainController.class.getResource("/org/bitferry/gui/main.fxml"));
+                Parent root = loader.load();
+                MainController main = loader.getController();
+                main.init(localContext, null);
+                Scene scene = new Scene(root, 1000, 600);
+                TabPane tabs = (TabPane) field(main, "contentTabs");
+                TasksController tasksCtrl = (TasksController) field(main, "tasksPaneController");
+                tasksCtrl.refresh(localManager);
+                tabs.getSelectionModel().select(1);
+                root.applyCss();
+                root.layout();
+                root.applyCss();
+                root.layout();
+
+                TableColumn<?, ?> tagCol = (TableColumn<?, ?>) field(tasksCtrl, "tagColumn");
+                TableColumn<?, ?> opCol = (TableColumn<?, ?>) field(tasksCtrl, "operationColumn");
+                TableColumn<?, ?> sourceCol = (TableColumn<?, ?>) field(tasksCtrl, "sourceColumn");
+                double tagWidthBefore = tagCol.getWidth();
+                double opWidthBefore = opCol.getWidth();
+                double sourceWidthBefore = sourceCol.getWidth();
+
+                root.resizeRelocate(0, 0, 1600, 600);
+                root.applyCss();
+                root.layout();
+                Platform.runLater(() -> {
+                    try {
+                        root.applyCss();
+                        root.layout();
+                        assertEquals(tagWidthBefore, tagCol.getWidth(), 5.0, "Tag column must not bloat on widen");
+                        assertEquals(opWidthBefore, opCol.getWidth(), 5.0, "Operation column must not bloat on widen");
+                        assertTrue(sourceCol.getWidth() > sourceWidthBefore + 200, "Source column must absorb added width");
+
+                        root.resizeRelocate(0, 0, 1000, 600);
+                        root.applyCss();
+                        root.layout();
+                        Platform.runLater(() -> {
+                            try {
+                                root.applyCss();
+                                root.layout();
+                                assertEquals(tagWidthBefore, tagCol.getWidth(), 5.0, "Tag column must not shrink on narrow");
+                                assertEquals(opWidthBefore, opCol.getWidth(), 5.0, "Operation column must not shrink on narrow");
+                            } catch (Throwable t) {
+                                resizeError.set(t);
+                            } finally {
+                                resizeDone.countDown();
+                            }
+                        });
+                    } catch (Throwable t) {
+                        resizeError.set(t);
+                        resizeDone.countDown();
+                    }
+                });
+            } catch (Throwable t) {
+                resizeError.set(t);
+                resizeDone.countDown();
+            }
+        });
+        assertTrue(resizeDone.await(10, TimeUnit.SECONDS), "resize check timed out");
+        if (resizeError.get() != null) throw new AssertionError(resizeError.get());
     }
 
     @Test

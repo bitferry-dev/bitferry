@@ -3,6 +3,7 @@ package org.bitferry.gui;
 import org.bitferry.*;
 import org.bitferry.endpoint.*;
 import org.bitferry.task.*;
+import javafx.application.*;
 import javafx.beans.property.*;
 import javafx.collections.*;
 import javafx.collections.transformation.*;
@@ -110,6 +111,8 @@ public final class ChainPickerController {
   private final ObservableList<Row> masterRows = FXCollections.observableArrayList();
   private FilteredList<Row> filteredRows;
   private Runnable onConfirm;
+  private boolean fittingColumns;
+  private boolean resizeFitPending;
 
   public ChainPickerController() {}
 
@@ -159,7 +162,16 @@ public final class ChainPickerController {
 
     filter.textProperty().addListener((obs, was, now) -> applyFilter(now));
     table.widthProperty().addListener((obs, was, now) -> {
-      if (was.doubleValue() <= 0 && now.doubleValue() > 0) fitColumnsToContent();
+      if (now.doubleValue() <= 0) return;
+      if (was.doubleValue() <= 0) {
+        fitColumnsToContent();
+      } else if (Math.abs(now.doubleValue() - was.doubleValue()) >= 1.0 && !resizeFitPending) {
+        resizeFitPending = true;
+        Platform.runLater(() -> {
+          resizeFitPending = false;
+          fitColumnsToContent();
+        });
+      }
     });
     table.getSelectionModel().selectedItemProperty().addListener((obs, was, now) -> updateBorrowNote(now));
     table.setRowFactory(tv -> {
@@ -221,18 +233,26 @@ public final class ChainPickerController {
   }
 
   private void fitColumnsToContent() {
-    double fixed = fitColumn(tagColumn, r -> r.tag.get(), 20)
-      + fitColumn(operationColumn, r -> r.operation.get(), 20)
-      + fitColumn(sideColumn, r -> r.side.get(), 20)
-      + fitColumn(typeColumn, r -> r.type.get(), 20)
-      + fitColumn(encryptedColumn, r -> r.encrypted.get(), 20)
-      + fitColumn(statusColumn, r -> r.status.get(), 20);
-    double tableWidth = table.getWidth();
-    if (tableWidth > 0) {
-      double remaining = Math.max(endpointColumn.getMinWidth() + directoryColumn.getMinWidth(), tableWidth - fixed - 18);
-      double half = Math.floor(remaining / 2.0);
-      endpointColumn.setPrefWidth(Math.max(endpointColumn.getMinWidth(), half));
-      directoryColumn.setPrefWidth(Math.max(directoryColumn.getMinWidth(), remaining - half));
+    if (fittingColumns) return;
+    fittingColumns = true;
+    try {
+      double fixed = fitColumn(tagColumn, r -> r.tag.get(), 20)
+        + fitColumn(operationColumn, r -> r.operation.get(), 20)
+        + fitColumn(sideColumn, r -> r.side.get(), 20)
+        + fitColumn(typeColumn, r -> r.type.get(), 20)
+        + fitColumn(encryptedColumn, r -> r.encrypted.get(), 20)
+        + fitColumn(statusColumn, r -> r.status.get(), 20);
+      double tableWidth = table.getWidth();
+      if (tableWidth > 0) {
+        double remaining = Math.max(endpointColumn.getMinWidth() + directoryColumn.getMinWidth(), tableWidth - fixed - 18);
+        double half = Math.floor(remaining / 2.0);
+        endpointColumn.setPrefWidth(Math.max(endpointColumn.getMinWidth(), half));
+        directoryColumn.setPrefWidth(Math.max(directoryColumn.getMinWidth(), remaining - half));
+        table.setColumnResizePolicy(TableView.UNCONSTRAINED_RESIZE_POLICY);
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+      }
+    } finally {
+      fittingColumns = false;
     }
   }
 
@@ -245,6 +265,7 @@ public final class ChainPickerController {
       }
     }
     double width = Math.ceil(max);
+    column.setMinWidth(width);
     column.setPrefWidth(width);
     return width;
   }
