@@ -15,6 +15,7 @@
 
 .log-list .list-cell {
   -fx-background-color: transparent;
+  -fx-text-fill: transparent;
   -fx-cell-size: 0;
   -fx-padding: 0 4px 0 4px;
 }
