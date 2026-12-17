@@ -2,6 +2,7 @@ package org.bitferry.gui;
 
 import javafx.application.*;
 import javafx.beans.*;
+import javafx.scene.*;
 import javafx.stage.*;
 
 import java.lang.System.Logger.*;
@@ -86,19 +87,29 @@ final class WindowSettings {
     boolean restorePlacement = !Double.isNaN(x) && !Double.isNaN(y)
       && Double.isFinite(x) && Double.isFinite(y)
       && !Screen.getScreensForRectangle(x, y, width, Math.min(height, 60)).isEmpty();
+    boolean deferMaximize = maximized && System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("linux");
     if (restorePlacement) {
       stage.setX(x);
       stage.setY(y);
     }
     stage.setWidth(width);
     stage.setHeight(height);
-    stage.setMaximized(maximized);
+    if (!deferMaximize) {
+      stage.setMaximized(maximized);
+    }
     // macOS may replace the pre-show bounds while creating the native window.
     // Reassert the requested normal bounds once, without affecting later hide/show cycles.
+    // On Linux (GTK/XWayland), setting maximized before the window has mapped and settled
+    // its frame extents causes unmaximizing to leave a titlebar-height black strip at the
+    // top and clip the bottom; defer maximizing until after the first pulse once mapped.
     javafx.event.EventHandler<WindowEvent> restore = new javafx.event.EventHandler<>() {
       @Override
       public void handle(WindowEvent event) {
         stage.removeEventHandler(WindowEvent.WINDOW_SHOWN, this);
+        if (deferMaximize) {
+          deferMaximizeOnLinux(stage);
+          return;
+        }
         if (stage.isMaximized() || stage.isFullScreen()) return;
         if (restorePlacement) {
           stage.setX(restoredX);
@@ -109,6 +120,40 @@ final class WindowSettings {
       }
     };
     stage.addEventHandler(WindowEvent.WINDOW_SHOWN, restore);
+  }
+
+  // Wait for GTK/WM to map the normal window and settle its frame extents (scene Y > 0)
+  // before maximizing, with a short fallback for decorationless/tiling WMs.
+  private static void deferMaximizeOnLinux(Stage stage) {
+    Scene scene = stage.getScene();
+    Runnable maximize = () -> {
+      if (stage.isShowing() && !stage.isMaximized()) {
+        Platform.runLater(() -> {
+          if (stage.isShowing()) stage.setMaximized(true);
+        });
+      }
+    };
+    if (scene == null || scene.getY() > 0) {
+      maximize.run();
+      return;
+    }
+    javafx.animation.PauseTransition fallback = new javafx.animation.PauseTransition(javafx.util.Duration.millis(100));
+    javafx.beans.value.ChangeListener<Number> listener = new javafx.beans.value.ChangeListener<>() {
+      @Override
+      public void changed(javafx.beans.value.ObservableValue<? extends Number> obs, Number was, Number now) {
+        if (now.doubleValue() > 0) {
+          scene.yProperty().removeListener(this);
+          fallback.stop();
+          maximize.run();
+        }
+      }
+    };
+    scene.yProperty().addListener(listener);
+    fallback.setOnFinished(e -> {
+      scene.yProperty().removeListener(listener);
+      maximize.run();
+    });
+    fallback.play();
   }
 
   /// Track the normal bounds of the stage: the geometry is recorded continuously

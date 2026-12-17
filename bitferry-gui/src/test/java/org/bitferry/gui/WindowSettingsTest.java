@@ -70,6 +70,26 @@ class WindowSettingsTest {
     Platform.runLater(() -> Platform.runLater(action));
   }
 
+  private static void waitUntil(java.util.function.BooleanSupplier condition, Runnable onReady,
+                                AtomicReference<Throwable> failure, CountDownLatch done, Stage stage) {
+    javafx.animation.Timeline poll = new javafx.animation.Timeline();
+    poll.getKeyFrames().add(new javafx.animation.KeyFrame(javafx.util.Duration.millis(50), e -> {
+      try {
+        if (condition.getAsBoolean()) {
+          poll.stop();
+          onReady.run();
+        }
+      } catch (Throwable t) {
+        poll.stop();
+        failure.set(t);
+        stage.close();
+        done.countDown();
+      }
+    }));
+    poll.setCycleCount(javafx.animation.Animation.INDEFINITE);
+    poll.play();
+  }
+
   @Test
   void applyRestoresThePersistedGeometryOnTheShownStage() throws Exception {
     node.putDouble("x", 150);
@@ -166,6 +186,62 @@ class WindowSettingsTest {
     });
     assertTrue(done.await(15, TimeUnit.SECONDS), "the round-trip probe timed out");
     if (failure.get() != null) throw new IllegalStateException("round-trip probe failed", failure.get());
+  }
+
+  @Test
+  void unmaximizingInitiallyMaximizedStageRestoresExactNormalBounds() throws Exception {
+    node.putDouble("x", 150);
+    node.putDouble("y", 120);
+    node.putDouble("width", 900);
+    node.putDouble("height", 600);
+    node.putBoolean("maximized", true);
+    node.flush();
+
+    AtomicReference<Throwable> failure = new AtomicReference<>();
+    CountDownLatch done = new CountDownLatch(1);
+    AtomicReference<double[]> geometry = new AtomicReference<>();
+    runFx(failure, done, () -> {
+      try {
+        Stage stage = new Stage();
+        WindowSettings settings = WindowSettings.load();
+        stage.setScene(new Scene(new Region()));
+        settings.apply(stage);
+        settings.attach(stage);
+        stage.show();
+
+        // Wait for the deferred maximize to actually expand the window, then unmaximize and
+        // wait for the window manager to finish restoring the normal size.
+        waitUntil(() -> {
+          geometry.set(new double[]{stage.isMaximized() ? 1 : 0, stage.getX(), stage.getY(), stage.getWidth(), stage.getHeight()});
+          return stage.isMaximized() && stage.getWidth() > 1200;
+        }, () -> {
+          stage.setMaximized(false);
+          waitUntil(() -> {
+            geometry.set(new double[]{stage.isMaximized() ? 1 : 0, stage.getX(), stage.getY(), stage.getWidth(), stage.getHeight()});
+            return !stage.isMaximized() && stage.getWidth() < 1200;
+          }, () -> afterSettled(() -> {
+            try {
+              geometry.set(new double[]{stage.getX(), stage.getY(), stage.getWidth(), stage.getHeight()});
+              stage.close();
+            } catch (Throwable t) {
+              failure.set(t);
+            } finally {
+              done.countDown();
+            }
+          }), failure, done, stage);
+        }, failure, done, stage);
+      } catch (Throwable t) {
+        failure.set(t);
+        done.countDown();
+      }
+    });
+    if (!done.await(15, TimeUnit.SECONDS)) {
+      fail("the unmaximize probe timed out; last geometry=" + Arrays.toString(geometry.get()));
+    }
+    if (failure.get() != null) throw new IllegalStateException("unmaximize probe failed", failure.get());
+    double[] g = geometry.get();
+    assertEquals(900, g[2], 1.0, "unmaximized width");
+    assertEquals(600, g[3], 1.0, "unmaximized height");
   }
 
   @Test
