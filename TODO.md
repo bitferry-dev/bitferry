@@ -1,3 +1,5 @@
+- simple / advanced global task view. the simple view must match the wizard wording.
+
 - task repairs include password validation/restoration if missing
 
 - online tutorial for the gui part (screen cast? video?)

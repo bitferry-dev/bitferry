@@ -50,12 +50,18 @@
       <Separator orientation="VERTICAL"/>
       <CheckBox fx:id="verbose" text="Verbose" onAction="#onVerbose">
         <tooltip>
-          <Tooltip text="Show stale tasks, echo the backend command lines and request the backends' verbose output (Ctrl+Shift+V)"/>
+          <Tooltip text="Echo the backend command lines and request the backends' verbose output (Ctrl+Shift+V)"/>
         </tooltip>
       </CheckBox>
       <CheckBox fx:id="simulate" text="Simulate" onAction="#onSimulate">
         <tooltip>
           <Tooltip text="Make no on-disk changes (simulation mode) (Ctrl+Shift+S)"/>
+        </tooltip>
+      </CheckBox>
+      <Separator orientation="VERTICAL"/>
+      <CheckBox fx:id="showStale" text="Show stale tasks" onAction="#onShowStale">
+        <tooltip>
+          <Tooltip text="Show stale tasks whose volumes are unavailable"/>
         </tooltip>
       </CheckBox>
       <Region HBox.hgrow="ALWAYS"/>

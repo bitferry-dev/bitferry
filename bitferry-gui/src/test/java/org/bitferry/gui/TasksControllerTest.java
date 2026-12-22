@@ -209,8 +209,8 @@ class TasksControllerTest {
         manager.registerTask(staleTask);
 
         AtomicInteger runs = new AtomicInteger();
-        boolean wasVerbose = manager.verbose();
-        manager.verbose(true);
+        boolean wasShowStale = context.showStale();
+        context.showStale(true);
         try {
         onFx(() -> {
             FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/tasks.fxml"));
@@ -274,12 +274,12 @@ class TasksControllerTest {
             assertTrue(execute.isDisable());
         });
         } finally {
-            manager.verbose(wasVerbose);
+            context.showStale(wasShowStale);
         }
     }
 
     @Test
-    void staleTasksVisibilityFollowsVerboseFlag() throws Exception {
+    void staleTasksVisibilityFollowsShowStaleFlag() throws Exception {
         AppContext localContext = new AppContext();
         Manager localManager = localContext.manager();
         Path volRoot = Files.createTempDirectory("bitferry-stale-vis-vol");
@@ -297,6 +297,7 @@ class TasksControllerTest {
 
         var prefs = java.util.prefs.Preferences.userNodeForPackage(WindowSettings.class);
         String savedVerbose = prefs.get("verbose", null);
+        String savedShowStale = prefs.get("showStale", null);
         try {
         onFx(() -> {
             FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/main.fxml"));
@@ -304,6 +305,7 @@ class TasksControllerTest {
             MainController main = loader.getController();
             WindowSettings settings = WindowSettings.load();
             settings.setVerbose(false);
+            settings.setShowStale(false);
             main.init(localContext, settings);
 
             TasksController tasksController = (TasksController) field(main, "tasksPaneController");
@@ -311,29 +313,44 @@ class TasksControllerTest {
             @SuppressWarnings("unchecked")
             var table = (TableView<TasksController.Row>) field(tasksController, "table");
             var verboseBox = (CheckBox) field(main, "verbose");
+            var showStaleBox = (CheckBox) field(main, "showStale");
             var onVerbose = MainController.class.getDeclaredMethod("onVerbose");
             onVerbose.setAccessible(true);
+            var onShowStale = MainController.class.getDeclaredMethod("onShowStale");
+            onShowStale.setAccessible(true);
 
-            // Default (non-verbose): only the intact task is shown
+            // Default (non-verbose, showStale off): only the intact task is shown
             assertFalse(verboseBox.isSelected());
+            assertFalse(showStaleBox.isSelected());
             assertEquals(List.of(intactTask.tag()), table.getItems().stream().map(r -> r.task.tag()).toList());
 
-            // Toggling verbose on surfaces the stale task immediately
+            // Toggling verbose on does NOT surface the stale task
             verboseBox.setSelected(true);
             onVerbose.invoke(main);
             assertTrue(localManager.verbose());
-            assertEquals(2, table.getItems().size());
-            assertTrue(table.getItems().stream().anyMatch(r -> r.task == staleTask));
+            assertEquals(List.of(intactTask.tag()), table.getItems().stream().map(r -> r.task.tag()).toList());
 
-            // Toggling verbose off hides the stale task again
+            // Toggling verbose off and showStale on surfaces the stale task immediately
             verboseBox.setSelected(false);
             onVerbose.invoke(main);
             assertFalse(localManager.verbose());
+            showStaleBox.setSelected(true);
+            onShowStale.invoke(main);
+            assertTrue(localContext.showStale());
+            assertEquals(2, table.getItems().size());
+            assertTrue(table.getItems().stream().anyMatch(r -> r.task == staleTask));
+
+            // Toggling showStale off hides the stale task again
+            showStaleBox.setSelected(false);
+            onShowStale.invoke(main);
+            assertFalse(localContext.showStale());
             assertEquals(List.of(intactTask.tag()), table.getItems().stream().map(r -> r.task.tag()).toList());
         });
         } finally {
             if (savedVerbose == null) prefs.remove("verbose");
             else prefs.put("verbose", savedVerbose);
+            if (savedShowStale == null) prefs.remove("showStale");
+            else prefs.put("showStale", savedShowStale);
         }
     }
 
@@ -652,8 +669,8 @@ class TasksControllerTest {
             taskDialogs.add(dialog.getTitle());
             return Optional.empty();
         };
-        boolean wasVerbose = manager.verbose();
-        manager.verbose(true);
+        boolean wasShowStale = context.showStale();
+        context.showStale(true);
         try {
             onFx(() -> {
                 FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/tasks.fxml"));
@@ -695,7 +712,7 @@ class TasksControllerTest {
                 assertEquals(1, startedTags.size());
             });
         } finally {
-            manager.verbose(wasVerbose);
+            context.showStale(wasShowStale);
             Dialogs.taskDialogPrompter = origTaskPrompter;
         }
     }

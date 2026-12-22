@@ -47,6 +47,7 @@ final class WindowSettings {
   private double divider = DEFAULT_DIVIDER;
   private boolean verbose;
   private boolean simulate;
+  private boolean showStale;
   private String volumesSort = "";
   private String tasksSort = "";
   private String theme = Themes.DEFAULT_ID;
@@ -63,6 +64,7 @@ final class WindowSettings {
     settings.divider = clamp(prefs.getDouble("divider", DEFAULT_DIVIDER), 0.1, 0.9);
     settings.verbose = prefs.getBoolean("verbose", false);
     settings.simulate = prefs.getBoolean("simulate", false);
+    settings.showStale = prefs.getBoolean("showStale", false);
     settings.volumesSort = prefs.get("volumesSort", "");
     settings.tasksSort = prefs.get("tasksSort", "");
     settings.theme = Themes.normalizeId(prefs.get("theme", Themes.DEFAULT_ID));
@@ -196,14 +198,20 @@ final class WindowSettings {
   /// Capture the live state and persist it (call upon the window hiding, while the
   /// platform still reports the geometry). The maximized flag travels from the
   /// stage; the geometry comes from the normal bounds tracker. The divider position
-  /// (the log pane share), the verbosity switch, and the simulation mode travel from the caller.
-  void capture(Stage stage, double divider, boolean verbose, boolean simulate) {
+  /// (the log pane share), the verbosity switch, the simulation mode, and stale
+  /// task visibility travel from the caller.
+  void capture(Stage stage, double divider, boolean verbose, boolean simulate, boolean showStale) {
     track(stage);
     maximized = stage.isMaximized();
     this.divider = clamp(divider, 0.1, 0.9);
     this.verbose = verbose;
     this.simulate = simulate;
+    this.showStale = showStale;
     save();
+  }
+
+  void capture(Stage stage, double divider, boolean verbose, boolean simulate) {
+    capture(stage, divider, verbose, simulate, false);
   }
 
   void capture(Stage stage, double divider, boolean verbose) {
@@ -229,6 +237,15 @@ final class WindowSettings {
 
   void setSimulate(boolean simulate) {
     this.simulate = simulate;
+    save();
+  }
+
+  boolean showStale() {
+    return showStale;
+  }
+
+  void setShowStale(boolean showStale) {
+    this.showStale = showStale;
     save();
   }
 
@@ -306,6 +323,7 @@ final class WindowSettings {
     prefs.putDouble("divider", divider);
     prefs.putBoolean("verbose", verbose);
     prefs.putBoolean("simulate", simulate);
+    prefs.putBoolean("showStale", showStale);
     prefs.put("volumesSort", volumesSort);
     prefs.put("tasksSort", tasksSort);
     prefs.put("theme", theme);

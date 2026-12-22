@@ -69,6 +69,9 @@ public final class MainController {
   private CheckBox simulate;
 
   @FXML
+  private CheckBox showStale;
+
+  @FXML
   private Button exit;
 
   @FXML
@@ -178,6 +181,8 @@ public final class MainController {
       context.verbose(settings.verbose());
       simulate.setSelected(settings.simulate());
       context.simulate(settings.simulate());
+      showStale.setSelected(settings.showStale());
+      context.showStale(settings.showStale());
       // The persisted simulation mode applies to the whole session: surface it right
       // upon the launch - the silently restored dry-run would mask the task creations
       // (nothing written, no backend initialization) as the plain ones
@@ -211,6 +216,11 @@ public final class MainController {
     return simulate.isSelected();
   }
 
+  /// The show stale tasks switch state (for the status capture upon hiding).
+  public boolean showStaleSelected() {
+    return showStale.isSelected();
+  }
+
   @FXML
   private void onExecuteAll() {
     startRun(List.of(), false);
@@ -226,7 +236,6 @@ public final class MainController {
     context.verbose(verbose.isSelected());
     if (settings != null) settings.setVerbose(verbose.isSelected());
     logPaneController.log("Backend verbosity: " + (verbose.isSelected() ? "verbose" : "normal"));
-    refreshPanes();
   }
 
   @FXML
@@ -234,6 +243,14 @@ public final class MainController {
     context.simulate(simulate.isSelected());
     if (settings != null) settings.setSimulate(simulate.isSelected());
     logPaneController.log("Simulation mode: " + (simulate.isSelected() ? "enabled" : "disabled"));
+  }
+
+  @FXML
+  private void onShowStale() {
+    context.showStale(showStale.isSelected());
+    if (settings != null) settings.setShowStale(showStale.isSelected());
+    logPaneController.log("Stale tasks: " + (showStale.isSelected() ? "shown" : "hidden"));
+    tasksPaneController.refresh(context.manager());
   }
 
   @FXML

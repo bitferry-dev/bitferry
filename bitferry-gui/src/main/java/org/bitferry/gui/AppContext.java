@@ -50,6 +50,9 @@ public final class AppContext {
   /// instance since the manager swap upon the reload resets it to the default.
   private volatile boolean simulate;
 
+  /// Whether stale tasks (tasks with unavailable volumes) are shown in the tasks table.
+  private volatile boolean showStale;
+
   /// The run-in-progress gate consulted by the media watcher (wired by the main
   /// window once the runner exists; the default keeps the watcher ungated).
   public volatile java.util.function.BooleanSupplier busy = () -> false;
@@ -89,6 +92,16 @@ public final class AppContext {
   public void simulate(boolean value) {
     simulate = value;
     manager.simulate(value);
+  }
+
+  /// Whether stale tasks are currently shown in the tasks table.
+  public boolean showStale() {
+    return showStale;
+  }
+
+  /// Set whether stale tasks are shown in the tasks table.
+  public void showStale(boolean value) {
+    showStale = value;
   }
 
   /// Return the operations executor the core operations must be submitted to.

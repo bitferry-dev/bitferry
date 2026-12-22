@@ -83,7 +83,7 @@ public final class Main extends Application {
     // (both the Exit action and the window manager close go through the same hook)
     if (!train) {
       stage.setOnHiding(event ->
-        settings.capture(stage, controller.dividerPosition(), controller.verboseSelected(), controller.simulateSelected()));
+        settings.capture(stage, controller.dividerPosition(), controller.verboseSelected(), controller.simulateSelected(), controller.showStaleSelected()));
     }
 
     // The window manager close shares the Exit action's busy guard: while a run is
