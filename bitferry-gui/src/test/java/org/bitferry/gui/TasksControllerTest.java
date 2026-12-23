@@ -966,20 +966,48 @@ class TasksControllerTest {
             assertTrue(vbar.isVisible(), "Vertical scrollbar must be visible when 20 tasks exceed table height: height="
                 + tasksTable.getHeight() + ", visibleAmount=" + vbar.getVisibleAmount() + ", vbarHeight=" + vbar.getHeight());
 
-            // Source and Destination auto-expand while other columns shrink to content
+            // Reloading re-fits the columns at the settled width: the fit that ran on the
+            // first layout is a pulse stale (the resize refit is deferred to the next
+            // pulse, and this window-less scene never pulses), so run the fit explicitly
+            // before judging the widths.
+            tasksCtrl.refresh(localManager);
+            fitColumnsNow(tasksCtrl);
+
+            // Source and Destination auto-expand while other columns shrink to content.
+            // The content fit of the fixed columns is font-dependent (the CI runner's
+            // fonts differ from the development desktops), so the expectation mirrors the
+            // fit arithmetic — the pinned minWidths and the 18px scrollbar reserve of
+            // TasksController.fitColumnsToContent — instead of a hard-coded column ratio.
+            // The pref widths are the fit's output contract; the on-screen distribution of
+            // the scrollbar reserve rides the next FX pulse, which this scene never runs.
             TableColumn<?, ?> tagCol = (TableColumn<?, ?>) field(tasksCtrl, "tagColumn");
             TableColumn<?, ?> sourceCol = (TableColumn<?, ?>) field(tasksCtrl, "sourceColumn");
             TableColumn<?, ?> destCol = (TableColumn<?, ?>) field(tasksCtrl, "destinationColumn");
             TableColumn<?, ?> statusCol = (TableColumn<?, ?>) field(tasksCtrl, "statusColumn");
             assertTrue(tagCol.getMinWidth() < tagCol.getMaxWidth());
             assertTrue(statusCol.getMinWidth() < statusCol.getMaxWidth());
-            assertTrue(sourceCol.getWidth() > tagCol.getWidth() * 2,
-                "Source column should auto-expand: source=" + sourceCol.getWidth() + ", tag=" + tagCol.getWidth());
-            assertTrue(destCol.getWidth() > statusCol.getWidth() * 2,
-                "Destination column should auto-expand: dest=" + destCol.getWidth() + ", status=" + statusCol.getWidth());
+            double fixedMin = 0;
+            for (String name : List.of("runnableColumn", "tagColumn", "operationColumn", "statusColumn", "vaultColumn")) {
+                TableColumnBase<?, ?> fixedCol = (TableColumnBase<?, ?>) field(tasksCtrl, name);
+                assertEquals(fixedCol.getMinWidth(), fixedCol.getPrefWidth(), 0.0,
+                    name + " must be pinned at its content fit");
+                fixedMin += fixedCol.getMinWidth();
+            }
+            double remaining = Math.max(sourceCol.getMinWidth() + destCol.getMinWidth(),
+                tasksTable.getWidth() - fixedMin - 18);
+            double half = Math.floor(remaining / 2.0);
+            double expectedSource = Math.max(sourceCol.getMinWidth(), half);
+            double expectedDest = Math.max(destCol.getMinWidth(), remaining - half);
+            assertEquals(expectedSource, sourceCol.getPrefWidth(), 1.0,
+                "Source column must be auto-expanded to half of the leftover width: pref=" + sourceCol.getPrefWidth()
+                    + ", expected=" + expectedSource + ", table=" + tasksTable.getWidth()
+                    + ", fixedMin=" + fixedMin + ", vbarWidth=" + vbar.getWidth());
+            assertEquals(expectedDest, destCol.getPrefWidth(), 1.0,
+                "Destination column must absorb the other half: pref=" + destCol.getPrefWidth()
+                    + ", expected=" + expectedDest + ", table=" + tasksTable.getWidth()
+                    + ", fixedMin=" + fixedMin + ", vbarWidth=" + vbar.getWidth());
 
             // Reloading after layout must keep all columns (including Status and Vault volume) within table width
-            tasksCtrl.refresh(localManager);
             root.applyCss();
             root.layout();
             double totalWidth = tasksTable.getColumns().stream().mapToDouble(TableColumnBase::getWidth).sum();
@@ -1129,5 +1157,14 @@ class TasksControllerTest {
         var f = target.getClass().getDeclaredField(name);
         f.setAccessible(true);
         return f.get(target);
+    }
+
+    /// Runs the deferred column fit synchronously: the production path defers the
+    /// resize-triggered fit to the next FX pulse, but a window-less test scene does
+    /// not pulse, so the widths would stay stale at assertion time
+    private static void fitColumnsNow(TasksController controller) throws Exception {
+        var m = TasksController.class.getDeclaredMethod("fitColumnsToContent");
+        m.setAccessible(true);
+        m.invoke(controller);
     }
 }

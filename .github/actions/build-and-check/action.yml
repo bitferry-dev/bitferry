@@ -218,6 +218,26 @@ runs:
           exit $LASTEXITCODE
         }
 
+    - name: Dump failing test reports
+      # The Gradle console logs only the exception class and location for test
+      # failures; the assertion messages live in the XML reports
+      if: failure()
+      shell: bash
+      run: |
+        shopt -s nullglob
+        found=0
+        while IFS= read -r report; do
+          if grep -q '<failure' "$report"; then
+            found=1
+            echo "::group::$report"
+            grep -o '<failure message="[^"]*"' "$report"
+            echo "::endgroup::"
+          fi
+        done < <(find . -path '*/build/test-results/*/TEST-*.xml' -type f)
+        if [ "$found" -eq 0 ]; then
+          echo "No failing test reports found."
+        fi
+
     - name: Smoke-test Linux app-image and AppImage
       if: runner.os == 'Linux'
       shell: bash
