@@ -2,7 +2,7 @@
 
 - task repairs include password validation/restoration if missing
 
-- online tutorial for the gui part (screen cast? video?)
+- extensive recovery sequences for both rclone (esp. bisync) and restic repos
 
 # 1.x
 

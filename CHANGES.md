@@ -1,3 +1,5 @@
+# 0.4.0
+
 ### Fixes
 
 - GUI wizard stumble on restore task creation
