@@ -1,5 +1,14 @@
 ### Fixes
 
+- Potential data corruption on volume wipe
+- Proper Rclone inclusion filter termination
+- Simulated destructive initialization
+
+
+# 0.4.0
+
+### Fixes
+
 - GUI wizard stumble on restore task creation
 - GUI crash on exit while a tooltip is showing (JavaFX 27 on GTK)
 - GUI double toolbar paint glitch on unmaximizing windows on Linux
