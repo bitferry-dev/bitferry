@@ -585,11 +585,11 @@ class SystemExecutorTest {
   }
 
   @Test
-  void resticRestoreBuildsTargetAndIncludeFilters() {
+  void restoreWithIncludeFiltersOmitsExcludes() {
     RecordingCommandExecutor recorder = new RecordingCommandExecutor();
     SystemExecutor executor = new SystemExecutor(recorder);
 
-    Restore restore = new Restore(manager, destination(), volumeRestored(), "secret", null, List.of("docs/**"), List.of("*.tmp"));
+    Restore restore = new Restore(manager, destination(), volumeRestored(), "secret", null, List.of("docs/**"), List.of());
     Task.Outcome result = executor.run(restore, null);
 
     assertEquals(Task.Outcome.SUCCESS, result);
@@ -604,10 +604,34 @@ class SystemExecutorTest {
     assertEquals(volumeRestored().processOpts(), cmd.get(cmd.indexOf("--target") + 1));
     assertTrue(cmd.contains("--include"));
     assertTrue(cmd.contains("docs/**"));
+    assertFalse(cmd.contains("--exclude"), "Restic restore must not combine --include with --exclude");
+  }
+
+  @Test
+  void restoreWithExcludeFiltersIncludesBitferryAndUserExcludes() {
+    RecordingCommandExecutor recorder = new RecordingCommandExecutor();
+    SystemExecutor executor = new SystemExecutor(recorder);
+
+    Restore restore = new Restore(manager, destination(), volumeRestored(), "secret", null, List.of(), List.of("*.tmp"));
+    Task.Outcome result = executor.run(restore, null);
+
+    assertEquals(Task.Outcome.SUCCESS, result);
+    List<String> cmd = recorder.invocations.get(0).command();
+    assertFalse(cmd.contains("--include"));
     assertTrue(cmd.contains("--exclude"));
     assertTrue(cmd.contains(Bitferry.STORAGE + "*"));
     assertTrue(cmd.contains(Bitferry.STORAGE + "*/**"));
     assertTrue(cmd.contains("*.tmp"));
+  }
+
+  @Test
+  void restoreWithBothIncludeAndExcludeFiltersThrows() {
+    RecordingCommandExecutor recorder = new RecordingCommandExecutor();
+    SystemExecutor executor = new SystemExecutor(recorder);
+
+    Restore restore = new Restore(manager, destination(), volumeRestored(), "secret", null, List.of("docs/**"), List.of("*.tmp"));
+    assertThrows(BitferryError.class, () -> executor.run(restore, null));
+    assertTrue(recorder.invocations.isEmpty());
   }
 
   @Test
@@ -627,7 +651,7 @@ class SystemExecutorTest {
     assertTrue(cmd.contains("- " + Bitferry.STORAGE + "*"));
     assertTrue(cmd.contains("- " + Bitferry.STORAGE + "*/**"));
 
-    Restore restore = new Restore(manager, destination(), volumeRestored(), "secret", null, List.of("docs/**"), List.of("*.tmp"));
+    Restore restore = new Restore(manager, destination(), volumeRestored(), "secret", null, List.of(), List.of("*.tmp"));
     List<List<String>> restoreCmds = restore.commands();
     assertEquals(1, restoreCmds.size());
     List<String> rcmd = restoreCmds.get(0);

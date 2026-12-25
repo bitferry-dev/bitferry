@@ -74,9 +74,42 @@ cleanup() {
     fi
 }
 
-# Help is the leading comment block of this file, stripped of the leading hashes
+# Help text embedded directly so piped invocations (`curl ... | sh -s -- --help`)
+# work without needing to read $0
 usage() {
-    awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"
+    cat <<'EOF'
+Bitferry installer: downloads and installs (or updates) the latest release for the
+current platform, meant for the one-liner invocation
+
+  curl -fsSL https://bitferry.org/install.sh | sh
+
+The canonical copy of this script lives in the bitferry-dev/bitferry repository; the
+bitferry.org site serves it from its docs/install.sh, refreshed on every site deploy.
+
+Behavior per platform (the released installers bundle their own Java(FX) runtime and
+the Rclone and Restic executables, so nothing else is installed):
+  * Linux - the AppImage is downloaded, checksum-verified and installed per user by
+    delegating to the AppImage's own non-interactive --install (managed copy under
+    ~/.local/share/bitferry, ~/.local/bin/bitferry on PATH, menu entry, icons);
+    re-running it over an existing installation upgrades in place
+  * macOS (Apple Silicon) - the DMG is downloaded, verified and mounted, and the
+    application is copied into /Applications; the CLI is additionally symlinked
+    into ~/.local/bin. The build is ad-hoc signed and not notarized - macOS may
+    still require an explicit permission on the first graphical launch
+  * Windows - the MSI is downloaded into ~/Downloads; run it to install or upgrade
+    (the MSI manages the per-user installation and the PATH itself)
+
+Options (when piping: `curl -fsSL https://bitferry.org/install.sh | sh -s -- <options>`):
+  --version X.Y.Z   install this release instead of the latest one
+  --dir DIR         Linux only: place the plain AppImage into DIR without the
+                    desktop/PATH integration (skipped by the regular installation)
+  --force           reinstall even when the requested version is already installed
+  -h, --help        this help
+
+Environment overrides: BITFERRY_VERSION (same as --version). The release is
+discovered through the releases/latest redirect (no API quota involved), falling
+back to the GitHub API; only curl or wget must be present.
+EOF
 }
 
 # ---------------------------------------------------------------- arguments
@@ -161,6 +194,10 @@ esac
 
 # ---------------------------------------------------------------- release version
 
+is_valid_version() {
+    printf '%s\n' "$1" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
+}
+
 # latest_release_version - print the most recent released version, X.Y.Z, resolved
 # through the releases/latest redirect; when it cannot be followed fall back to the
 # GitHub API and parse the tag out of the JSON payload
@@ -173,10 +210,11 @@ latest_release_version() {
             ver=$(printf '%s' "$payload" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"v\([0-9][0-9.]*\)".*/\1/p' | head -n 1)
     fi
     ver=${ver#v}
-    case "$ver" in
-        [0-9]*.[0-9]*.[0-9]) printf '%s\n' "$ver" ;;
-        *) return 1 ;;
-    esac
+    if is_valid_version "$ver"; then
+        printf '%s\n' "$ver"
+    else
+        return 1
+    fi
 }
 
 if [ -n "$version_arg" ]; then
@@ -188,10 +226,7 @@ if [ -z "$ver" ]; then
     echo 'Looking up the latest release ...'
     ver=$(latest_release_version) || die "cannot determine the latest release (GitHub unreachable?), pass it explicitly with --version X.Y.Z"
 fi
-case "$ver" in
-    [0-9]*.[0-9]*.[0-9]) ;;
-    *) die "invalid version '$ver', expected X.Y.Z" ;;
-esac
+is_valid_version "$ver" || die "invalid version '$ver', expected X.Y.Z"
 
 asset="bitferry-${ver}-${os}-${arch}.${ext}"
 asset_url="${DOWNLOAD_URL}/v${ver}/${asset}"

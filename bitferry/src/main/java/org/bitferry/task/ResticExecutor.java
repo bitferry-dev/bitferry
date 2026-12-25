@@ -776,19 +776,25 @@ final class ResticExecutor {
     cmd.add("--target");
     cmd.add(restore.destination().processOpts());
 
-    // Exclude Bitferry storage files and per-task metadata
-    cmd.add("--exclude");
-    cmd.add(Bitferry.STORAGE + "*");
-    cmd.add("--exclude");
-    cmd.add(Bitferry.STORAGE + "*/**");
-
-    for (String inc : restore.include()) {
-      cmd.add("--include");
-      cmd.add(inc);
-    }
-    for (String exc : restore.exclude()) {
+    if (!restore.include().isEmpty()) {
+      // Restic rejects combining --include and --exclude in a single restore invocation
+      if (!restore.exclude().isEmpty()) {
+        throw new BitferryError("Restic restore does not support combining include and exclude filters; remove either the include or exclude patterns");
+      }
+      for (String inc : restore.include()) {
+        cmd.add("--include");
+        cmd.add(inc);
+      }
+    } else {
+      // Exclude Bitferry storage files and per-task metadata
       cmd.add("--exclude");
-      cmd.add(exc);
+      cmd.add(Bitferry.STORAGE + "*");
+      cmd.add("--exclude");
+      cmd.add(Bitferry.STORAGE + "*/**");
+      for (String exc : restore.exclude()) {
+        cmd.add("--exclude");
+        cmd.add(exc);
+      }
     }
 
     cmd.addAll(restore.processOptions());
