@@ -543,6 +543,8 @@ final class RcloneExecutor {
 
   /// Emit rclone `--filter` rules in first-match-wins precedence order:
   /// Bitferry metadata exclusions first, then user exclusions, then user inclusions.
+  /// When inclusion patterns are present, append a trailing `- **` rule so unmatched
+  /// files are excluded rather than included by rclone's default.
   private static void appendFilters(List<String> cmd, Rclone rclone) {
     cmd.add("--filter");
     cmd.add("- " + Bitferry.STORAGE + "*");
@@ -555,6 +557,10 @@ final class RcloneExecutor {
     for (String inc : rclone.include()) {
       cmd.add("--filter");
       cmd.add("+ " + inc);
+    }
+    if (!rclone.include().isEmpty()) {
+      cmd.add("--filter");
+      cmd.add("- **");
     }
   }
 

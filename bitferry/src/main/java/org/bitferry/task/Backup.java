@@ -100,6 +100,11 @@ public class Backup extends Restic {
     return format;
   }
 
+  @Override
+  public boolean isDestructiveInit() {
+    return Boolean.TRUE.equals(format);
+  }
+
   /// Return the volume hosting the task's password vault: the volume of the source
   /// directory (the unencrypted end of the backup task).
   /// Raises [BitferryError] if the source endpoint resides outside Bitferry volumes.

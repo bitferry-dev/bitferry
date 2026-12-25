@@ -53,6 +53,7 @@ public abstract class Task {
   protected int generation;
   protected CommitState commitState;
   private boolean live = true;
+  private volatile boolean simulatedPending;
 
   // The lifecycle rides on the three cooperating fields above: `deleted` is the persisted
   // deletion marker (the tombstone winning the conflicting restorations), `live` is the
@@ -234,6 +235,19 @@ public abstract class Task {
   @JsonIgnore
   public boolean isDeleted() {
     return Boolean.TRUE.equals(deleted);
+  }
+
+  /// Whether this task has a pending initialization that was deferred under simulation mode.
+  @JsonIgnore
+  public boolean isSimulatedPending() {
+    return commitState == CommitState.PRISTINE && simulatedPending;
+  }
+
+  /// Whether materializing this task's pending initialization performs a destructive action
+  /// (such as wiping an existing Restic repository).
+  @JsonIgnore
+  public boolean isDestructiveInit() {
+    return false;
   }
 
   /// Return true if the task is intact, e.g. ready for processing.
@@ -680,6 +694,9 @@ public abstract class Task {
           // through the simulated executors without consuming the pristine state,
           // leaving the transition pending for a following real commit
           commitState = CommitState.LIVE;
+          simulatedPending = false;
+        } else {
+          simulatedPending = true;
         }
         manager.registerTask(this);
         LOG.log(Level.INFO, () -> "Task " + tag + " committed");
@@ -760,6 +777,9 @@ public abstract class Task {
   /// is written anywhere.
   private void materializePending() {
     if (commitState != CommitState.PRISTINE || manager.simulate) return;
+    if (simulatedPending && isDestructiveInit()) {
+      throw new BitferryError("Refusing to materialize simulated destructive initialization for task " + tag + " without explicit confirmation");
+    }
     manager.commit(this);
   }
 

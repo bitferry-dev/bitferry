@@ -106,8 +106,11 @@ final class ResticExecutor {
             .message("Cannot inspect the Restic repository directory " + repo + ": " + e.getMessage())
             .build();
         }
-        if (!hasRepository(repo) && !empty) {
-          throw new BitferryError("Refusing to wipe " + repo + ": it is not a Restic repository (no config file) but is not empty; re-point the task or empty the directory explicitly");
+        if (!empty) {
+          String invalid = invalidRepositoryForWipe(repoDir);
+          if (invalid != null) {
+            throw new BitferryError("Refusing to wipe " + repo + ": " + invalid + "; re-point the task or empty the directory explicitly");
+          }
         }
         // The destructive wipe is announced at the warning level: at the normal
         // verbosity only the warnings and errors travel through the logger
@@ -181,6 +184,70 @@ final class ResticExecutor {
 
   static boolean hasRepository(String repo) {
     return Files.isRegularFile(Path.of(repo).resolve("config"));
+  }
+
+  private static final Set<String> REPO_ENTRIES = Set.of(
+    "config", "data", "index", "keys", "locks", "snapshots", ResticRepositoryState.FILENAME
+  );
+  private static final List<String> REQUIRED_REPO_DIRS = List.of("data", "index", "keys", "snapshots");
+  private static final java.util.regex.Pattern HEX_SHARD = java.util.regex.Pattern.compile("[0-9a-f]{2}");
+  private static final java.util.regex.Pattern HEX_ID = java.util.regex.Pattern.compile("[0-9a-f]{64}");
+
+  /// Verify that a non-empty directory has the structure of a genuine Restic repository
+  /// before allowing a destructive wipe. Returns a human-readable refusal reason if the
+  /// directory is invalid or ambiguous, or null if it is a verified Restic repository.
+  static String invalidRepositoryForWipe(Path repoDir) {
+    Path config = repoDir.resolve("config");
+    if (!Files.isRegularFile(config, LinkOption.NOFOLLOW_LINKS)) {
+      return "it is not a Restic repository (no config file)";
+    }
+    try {
+      if (Files.size(config) == 0) {
+        return "its config file is empty";
+      }
+      try (Stream<Path> entries = Files.list(repoDir)) {
+        for (Path entry : entries.toList()) {
+          String name = entry.getFileName().toString();
+          if (!REPO_ENTRIES.contains(name)) {
+            return "it contains unexpected entry '" + name + "'";
+          }
+        }
+      }
+      for (String required : REQUIRED_REPO_DIRS) {
+        Path sub = repoDir.resolve(required);
+        if (!Files.isDirectory(sub, LinkOption.NOFOLLOW_LINKS)) {
+          return "it is missing the Restic '" + required + "' directory";
+        }
+      }
+      Path locks = repoDir.resolve("locks");
+      if (Files.exists(locks, LinkOption.NOFOLLOW_LINKS) && !Files.isDirectory(locks, LinkOption.NOFOLLOW_LINKS)) {
+        return "its 'locks' entry is not a directory";
+      }
+      try (Stream<Path> dataEntries = Files.list(repoDir.resolve("data"))) {
+        for (Path entry : dataEntries.toList()) {
+          String name = entry.getFileName().toString();
+          if (!Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS) || !HEX_SHARD.matcher(name).matches()) {
+            return "its 'data' directory contains unexpected entry '" + name + "'";
+          }
+        }
+      }
+      boolean hasKey = false;
+      try (Stream<Path> keyEntries = Files.list(repoDir.resolve("keys"))) {
+        for (Path entry : keyEntries.toList()) {
+          String name = entry.getFileName().toString();
+          if (!Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS) || !HEX_ID.matcher(name).matches()) {
+            return "its 'keys' directory contains unexpected entry '" + name + "'";
+          }
+          hasKey = true;
+        }
+      }
+      if (!hasKey) {
+        return "its 'keys' directory contains no key files";
+      }
+    } catch (IOException e) {
+      return "its repository structure could not be verified (" + e.getMessage() + ")";
+    }
+    return null;
   }
 
   /// Whether a non-zero restic exit means the repository rejected the password: the

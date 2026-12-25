@@ -56,4 +56,84 @@ class ResticFormatTest {
     BitferryError err = assertThrows(BitferryError.class, () -> resticExecutor.format(backup));
     assertTrue(err.getMessage().contains("is not a directory"));
   }
+
+  @Test
+  void formatWithForceRefusesPlaintextConfigWithUnrelatedData() throws Exception {
+    Manager manager = new Manager();
+    Volume volume = Volume.create(manager, dir.resolve("volume"));
+    Path fakeRepo = dir.resolve("ordinary_dir");
+    Files.createDirectories(fakeRepo.resolve("data"));
+    Files.writeString(fakeRepo.resolve("config"), "plaintext config");
+    Path unrelatedFile = fakeRepo.resolve("data").resolve("file.txt");
+    Files.writeString(unrelatedFile, "precious data");
+
+    Endpoint repo = Endpoints.parse(manager, "local:" + fakeRepo);
+    Endpoint source = Endpoints.parse(manager, ":" + volume.tag() + ":data");
+    Backup backup = new Backup(manager, source, repo, "password", Boolean.TRUE, null, null, null, List.of());
+
+    List<List<String>> executedCommands = new ArrayList<>();
+    ResticExecutor resticExecutor = new ResticExecutor((cmd, workDir, env, output) -> {
+      executedCommands.add(cmd);
+      return 0;
+    });
+
+    assertThrows(BitferryError.class, () -> resticExecutor.format(backup));
+    assertTrue(executedCommands.isEmpty(), "restic init must not run against an unverified directory");
+    assertTrue(Files.isRegularFile(unrelatedFile), "unrelated data/file.txt must not be deleted");
+    assertEquals("precious data", Files.readString(unrelatedFile));
+  }
+
+  @Test
+  void formatWithForceRefusesAmbiguousRepositoryWithUnexpectedEntry() throws Exception {
+    Manager manager = new Manager();
+    Volume volume = Volume.create(manager, dir.resolve("volume"));
+    Path ambiguous = dir.resolve("ambiguous_repo");
+    createValidRepoLayout(ambiguous);
+    Path extraFile = ambiguous.resolve("notes.txt");
+    Files.writeString(extraFile, "keep me");
+
+    Endpoint repo = Endpoints.parse(manager, "local:" + ambiguous);
+    Endpoint source = Endpoints.parse(manager, ":" + volume.tag() + ":data");
+    Backup backup = new Backup(manager, source, repo, "password", Boolean.TRUE, null, null, null, List.of());
+
+    ResticExecutor resticExecutor = new ResticExecutor((cmd, workDir, env, output) -> 0);
+    BitferryError err = assertThrows(BitferryError.class, () -> resticExecutor.format(backup));
+    assertTrue(err.getMessage().contains("unexpected entry"));
+    assertTrue(Files.isRegularFile(extraFile));
+  }
+
+  @Test
+  void formatWithForceAcceptsValidResticRepositoryLayout() throws Exception {
+    Manager manager = new Manager();
+    Volume volume = Volume.create(manager, dir.resolve("volume"));
+    Path validRepo = dir.resolve("valid_repo");
+    createValidRepoLayout(validRepo);
+    Files.createDirectories(validRepo.resolve("data").resolve("ab"));
+    Files.writeString(validRepo.resolve("data").resolve("ab").resolve("pack"), "data");
+
+    Endpoint repo = Endpoints.parse(manager, "local:" + validRepo);
+    Endpoint source = Endpoints.parse(manager, ":" + volume.tag() + ":data");
+    Backup backup = new Backup(manager, source, repo, "password", Boolean.TRUE, null, null, null, List.of());
+
+    List<List<String>> executedCommands = new ArrayList<>();
+    ResticExecutor resticExecutor = new ResticExecutor((cmd, workDir, env, output) -> {
+      executedCommands.add(cmd);
+      return 0;
+    });
+
+    assertDoesNotThrow(() -> resticExecutor.format(backup));
+    assertEquals(1, executedCommands.size());
+    assertTrue(executedCommands.get(0).contains("init"));
+    assertFalse(Files.exists(validRepo.resolve("data").resolve("ab")));
+  }
+
+  private static void createValidRepoLayout(Path repo) throws Exception {
+    Files.createDirectories(repo.resolve("data"));
+    Files.createDirectories(repo.resolve("index"));
+    Files.createDirectories(repo.resolve("keys"));
+    Files.createDirectories(repo.resolve("locks"));
+    Files.createDirectories(repo.resolve("snapshots"));
+    Files.writeString(repo.resolve("config"), "encrypted-config-bytes");
+    Files.writeString(repo.resolve("keys").resolve("a".repeat(64)), "{\"id\":\"test\"}");
+  }
 }

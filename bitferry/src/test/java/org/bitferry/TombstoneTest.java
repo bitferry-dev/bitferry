@@ -98,7 +98,8 @@ class TombstoneTest {
     partial.commit();
 
     // Both volumes restored: the plain copy and the tombstone conflict, the tombstone
-    // wins; the commit-time garbage collection then removes it from all the storages
+    // wins; the first commit propagates the tombstone to both volumes, and the
+    // following restore + commit physically removes it from both storages.
     Manager full = new Manager();
     full.restore(List.of(dir.resolve("first"), dir.resolve("second")));
     Task copy = full.task(task.tag());
@@ -106,6 +107,12 @@ class TombstoneTest {
     assertTrue(copy.isDeleted());
     assertTrue(full.selectTasks().isEmpty());
     full.commit();
+    assertTrue(Storage.readJson(dir.resolve("first").resolve(Bitferry.STORAGE)).get("tasks").get(0).get("deleted").asBoolean());
+    assertTrue(Storage.readJson(dir.resolve("second").resolve(Bitferry.STORAGE)).get("tasks").get(0).get("deleted").asBoolean());
+
+    Manager cleanup = new Manager();
+    cleanup.restore(List.of(dir.resolve("first"), dir.resolve("second")));
+    cleanup.commit();
     assertFalse(Storage.readJson(dir.resolve("first").resolve(Bitferry.STORAGE)).has("tasks"));
     assertFalse(Storage.readJson(dir.resolve("second").resolve(Bitferry.STORAGE)).has("tasks"));
   }
@@ -125,8 +132,8 @@ class TombstoneTest {
     live.selectVolumes(List.of(first.tag())).getFirst().commit();
 
     // The peer returns: the tombstone (bumped timestamp) wins over the plain copy -
-    // the deleted task does not resurrect - and is collected once the both volumes
-    // are visible again
+    // the deleted task does not resurrect - and is propagated on the first commit
+    // and collected once both volumes have persisted it
     Manager returned = new Manager();
     returned.restore(List.of(dir.resolve("first"), dir.resolve("second")));
     Task conflict = returned.task(task.tag());
@@ -135,6 +142,12 @@ class TombstoneTest {
     assertTrue(returned.selectTasks().isEmpty());
 
     returned.commit();
+    assertTrue(Storage.readJson(dir.resolve("first").resolve(Bitferry.STORAGE)).get("tasks").get(0).get("deleted").asBoolean());
+    assertTrue(Storage.readJson(dir.resolve("second").resolve(Bitferry.STORAGE)).get("tasks").get(0).get("deleted").asBoolean());
+
+    Manager cleanup = new Manager();
+    cleanup.restore(List.of(dir.resolve("first"), dir.resolve("second")));
+    cleanup.commit();
     assertFalse(Storage.readJson(dir.resolve("first").resolve(Bitferry.STORAGE)).has("tasks"));
     assertFalse(Storage.readJson(dir.resolve("second").resolve(Bitferry.STORAGE)).has("tasks"));
   }
@@ -148,10 +161,17 @@ class TombstoneTest {
     partial.task(task.tag()).delete();
     partial.commit();
 
-    // All volumes restored: the garbage collection removes the tombstone physically
+    // All volumes restored: first commit propagates the tombstone to the peer;
+    // once both storages carry the tombstone, the next restore + commit removes it
     Manager full = new Manager();
     full.restore(List.of(dir.resolve("first"), dir.resolve("second")));
     full.commit();
+    assertTrue(Storage.readJson(dir.resolve("first").resolve(Bitferry.STORAGE)).get("tasks").get(0).get("deleted").asBoolean());
+    assertTrue(Storage.readJson(dir.resolve("second").resolve(Bitferry.STORAGE)).get("tasks").get(0).get("deleted").asBoolean());
+
+    Manager collect = new Manager();
+    collect.restore(List.of(dir.resolve("first"), dir.resolve("second")));
+    collect.commit();
 
     Manager clean = new Manager();
     clean.restore(List.of(dir.resolve("first"), dir.resolve("second")));
@@ -200,5 +220,37 @@ class TombstoneTest {
     assertTrue(restored.task(task.tag()).isDeleted());
     assertTrue(restored.selectTasks().isEmpty());
     assertThrows(BitferryError.class, () -> restored.selectLiveTasks(List.of(task.tag())));
+  }
+
+  @Test
+  void interruptedGcDoesNotResurrectDeletedTask() throws IOException {
+    Task task = bindTask();
+    manager.commit();
+
+    // 1. Delete task while the second volume is disconnected
+    Manager partial = new Manager();
+    partial.restore(List.of(dir.resolve("first")));
+    partial.task(task.tag()).delete();
+    partial.commit();
+
+    // 2. Reconnect both volumes and restore the manager
+    Manager both = new Manager();
+    both.restore(List.of(dir.resolve("first"), dir.resolve("second")));
+    assertTrue(both.task(task.tag()).isDeleted());
+
+    // 3. Simulate disconnecting the second volume before committing (only first commits)
+    both.selectVolumes(List.of(first.tag())).getFirst().commit();
+
+    // First volume must still retain the deletion tombstone because second has not persisted it
+    JsonNode firstJson = Storage.readJson(dir.resolve("first").resolve(Bitferry.STORAGE));
+    assertTrue(firstJson.has("tasks"));
+    assertTrue(firstJson.get("tasks").get(0).get("deleted").asBoolean());
+
+    // 4. Reconnect both volumes: the deleted task must NOT resurrect
+    Manager reconnected = new Manager();
+    reconnected.restore(List.of(dir.resolve("first"), dir.resolve("second")));
+    assertNotNull(reconnected.task(task.tag()));
+    assertTrue(reconnected.task(task.tag()).isDeleted());
+    assertTrue(reconnected.selectTasks().isEmpty());
   }
 }

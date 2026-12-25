@@ -2044,16 +2044,68 @@ class SystemExecutorTest {
     RecordingCommandExecutor recorder = new RecordingCommandExecutor();
     SystemExecutor executor = new SystemExecutor(recorder);
 
-    Replicate task = new Replicate(manager, source(), destination(), null, List.of("**"), List.of("*.tmp"));
+    Replicate task = new Replicate(manager, source(), destination(), null, List.of("*.txt"), List.of("*.tmp"));
     executor.run(task, null);
     List<String> cmd = recorder.invocations.get(0).command();
 
     int storageIdx = cmd.indexOf("- " + Bitferry.STORAGE + "*");
     int storageTreeIdx = cmd.indexOf("- " + Bitferry.STORAGE + "*/**");
     int excludeIdx = cmd.indexOf("- *.tmp");
-    int includeIdx = cmd.indexOf("+ **");
+    int includeIdx = cmd.indexOf("+ *.txt");
+    int catchAllIdx = cmd.indexOf("- **");
     assertTrue(storageIdx > 0 && storageTreeIdx > storageIdx);
     assertTrue(excludeIdx > storageTreeIdx);
     assertTrue(includeIdx > excludeIdx);
+    assertTrue(catchAllIdx > includeIdx, "Inclusion filters must end with a trailing '- **' exclusion rule");
+  }
+
+  @Test
+  void rcloneFiltersOmitCatchAllExcludeWhenNoIncludesPresent() {
+    RecordingCommandExecutor recorder = new RecordingCommandExecutor();
+    SystemExecutor executor = new SystemExecutor(recorder);
+
+    Replicate task = new Replicate(manager, source(), destination(), null, List.of(), List.of("*.tmp"));
+    executor.run(task, null);
+    List<String> cmd = recorder.invocations.get(0).command();
+
+    assertTrue(cmd.contains("- *.tmp"));
+    assertFalse(cmd.contains("- **"), "Trailing '- **' must not be emitted when no inclusion filters are set");
+  }
+
+  @Test
+  void simulatedDestructiveBackupDoesNotRunOnUnrelatedCommitOrProcess() {
+    manager.simulate = true;
+    RecordingCommandExecutor recorder = new RecordingCommandExecutor();
+    manager.backendExecutor(new SystemExecutor(recorder));
+
+    Backup backup = new Backup(manager, volumeSource(), destination(), "secret", Boolean.TRUE, null, null, null, List.of());
+    manager.commit(backup);
+    assertTrue(recorder.invocations.isEmpty(), "Simulation must not spawn any commands");
+    assertTrue(backup.isSimulatedPending());
+    assertTrue(backup.isDestructiveInit());
+
+    // Disable simulation and commit an unrelated change on the volume
+    manager.simulate = false;
+    Copy copy = new Copy(manager, volumeSource(), Endpoints.parse(manager, "local:" + dir.resolve("copy-dest")), null, List.of(), List.of());
+    manager.commit(copy);
+    manager.commit();
+
+    List<List<String>> initInvocations = recorder.invocations.stream()
+      .map(RecordingCommandExecutor.Invocation::command)
+      .filter(cmd -> cmd.size() > 1 && "init".equals(cmd.get(1)))
+      .toList();
+    assertTrue(initInvocations.isEmpty(), "Unrelated commit must not execute simulated destructive repository init");
+
+    // Storage must not persist the uninitialized simulated destructive task
+    Path storage = dir.resolve("volume").resolve(Bitferry.STORAGE);
+    assertTrue(Files.isRegularFile(storage));
+    assertDoesNotThrow(() -> {
+      String json = Files.readString(storage);
+      assertFalse(json.contains(backup.tag()), "Simulated destructive backup must not be persisted by unrelated commit");
+      assertTrue(json.contains(copy.tag()), "Unrelated copy task must still be persisted");
+    });
+
+    // Running the simulated destructive backup directly must refuse silent materialization
+    assertThrows(BitferryError.class, () -> backup.process(null));
   }
 }

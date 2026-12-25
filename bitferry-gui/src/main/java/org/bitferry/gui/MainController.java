@@ -1,6 +1,7 @@
 package org.bitferry.gui;
 
 import org.bitferry.*;
+import org.bitferry.task.Task;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.control.*;
@@ -240,9 +241,14 @@ public final class MainController {
 
   @FXML
   private void onSimulate() {
-    context.simulate(simulate.isSelected());
-    if (settings != null) settings.setSimulate(simulate.isSelected());
-    logPaneController.log("Simulation mode: " + (simulate.isSelected() ? "enabled" : "disabled"));
+    boolean enabled = simulate.isSelected();
+    context.simulate(enabled);
+    if (settings != null) settings.setSimulate(enabled);
+    logPaneController.log("Simulation mode: " + (enabled ? "enabled" : "disabled"));
+    if (!enabled && context.manager().tasks().values().stream().anyMatch(Task::isSimulatedPending)) {
+      logPaneController.log("Reloading volumes to discard pending simulated task state");
+      context.reload();
+    }
   }
 
   @FXML

@@ -73,6 +73,11 @@ public final class Volume {
   // the manager merges them into its loadErrors so both frontends surface them
   private final List<String> restoreErrors = new ArrayList<>();
 
+  // Tags of tasks whose deletion tombstone ("deleted": true) is confirmed persisted
+  // in this volume's on-disk storage file. Used by Manager#collectGarbage so tombstones
+  // are never dropped before every participating volume has persisted the deletion.
+  private final Set<String> persistedTombstones = new HashSet<>();
+
   private static final System.Logger LOG = System.getLogger(Volume.class.getName());
 
   // The volume state lock: the mutations (the bookkeeping marks, the vault writes, the
@@ -145,6 +150,14 @@ public final class Volume {
     for (JsonNode taskData : descriptors) {
       try {
         Task.restore(manager, taskData);
+        if (taskData.has("deleted") && taskData.get("deleted").asBoolean()) {
+          String taskTag = failedTag(taskData);
+          if (taskTag != null) {
+            synchronized (sentinel) {
+              persistedTombstones.add(taskTag);
+            }
+          }
+        }
       } catch (BitferryError e) {
         LOG.log(Level.ERROR, () -> "Failed to restore task for Bitferry volume " + tag + " from " + root + ": " + e.getMessage());
         String taskTag = failedTag(taskData);
@@ -262,6 +275,14 @@ public final class Volume {
     }
   }
 
+  /// Return true if this volume's on-disk storage has already persisted a deletion
+  /// tombstone for the given task tag.
+  boolean hasPersistedTombstone(String taskTag) {
+    synchronized (sentinel) {
+      return persistedTombstones.contains(taskTag);
+    }
+  }
+
   /// Whether the volume is marked for deletion (pending the DELETED -> DEAD commit
   /// transition): the deletion wins the equal-timestamp conflicts mirroring the task
   /// tombstones. Package-private: the commit state is internal bookkeeping (not a part
@@ -371,7 +392,9 @@ public final class Volume {
   /// type would silently drop it, breaking the restoration).
   @JsonProperty("tasks")
   List<Task> storeTasks() {
-    List<Task> ts = tasks().values().stream().filter(Task::isLive).toList();
+    List<Task> ts = tasks().values().stream()
+      .filter(t -> t.isLive() && !(t.isSimulatedPending() && t.isDestructiveInit()))
+      .toList();
     return ts.isEmpty() ? null : ts;
   }
 
@@ -428,6 +451,10 @@ public final class Volume {
     List<String> problems = new ArrayList<>();
     Set<Task> failed = new LinkedHashSet<>();
     for (Task task : ts.values()) {
+      if (task.isSimulatedPending() && task.isDestructiveInit()) {
+        LOG.log(Level.WARNING, () -> "Skipping pending simulated destructive initialization for task " + task.tag());
+        continue;
+      }
       try {
         task.commit();
       } catch (BitferryError e) {
@@ -478,6 +505,13 @@ public final class Volume {
                 mtime = OffsetDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
                 String contents = Storage.toJson(this);
                 Storage.writeText(storage, contents);
+                // Refresh persisted tombstone set to reflect what was written to disk
+                Set<String> writtenTombstones = tasks().values().stream()
+                  .filter(t -> t.isLive() && t.isDeleted())
+                  .map(Task::tag)
+                  .collect(Collectors.toSet());
+                persistedTombstones.clear();
+                persistedTombstones.addAll(writtenTombstones);
                 // Refresh fileStore after Storage.writeText creates a new root directory
                 if (fileStore == null) {
                   fileStore = fileStoreId(root);

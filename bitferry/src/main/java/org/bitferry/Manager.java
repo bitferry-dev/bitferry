@@ -291,14 +291,27 @@ public class Manager {
     return null;
   }
 
-  /// Physically remove the collected tombstones whose referred volumes are all registered:
-  /// the flagged tasks are dropped from the storages upon the following commit. The
-  /// tombstones referring the unregistered volumes are retained for the conflict propagation.
+  /// Physically remove the collected tombstones whose referred volumes are all registered
+  /// and have already persisted the deletion tombstone on disk: the flagged tasks are
+  /// dropped from the storages upon the following commit. Any visible referred volume that
+  /// has not yet persisted the tombstone is marked modified so the next commit propagates
+  /// it first. Retaining tombstones until every participating volume persists them prevents
+  /// a deleted task from resurrecting if a commit is interrupted after removing the marker
+  /// from one volume.
   private void collectGarbage() {
     for (Task task : tasks().values()) {
       if (!task.isDeleted() || !task.isLive()) continue;
-      boolean allPresent = task.referredVolumes().stream().allMatch(vtag -> volume(vtag) != null);
-      if (allPresent) {
+      boolean allPersisted = true;
+      for (String vtag : task.referredVolumes()) {
+        Volume v = volume(vtag);
+        if (v == null || !v.isLive()) {
+          allPersisted = false;
+        } else if (!v.hasPersistedTombstone(task.tag())) {
+          allPersisted = false;
+          v.touch();
+        }
+      }
+      if (allPersisted) {
         task.collect();
         LOG.log(Level.INFO, () -> "Collected the deleted task " + task.tag());
       }
