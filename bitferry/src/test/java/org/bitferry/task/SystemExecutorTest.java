@@ -2208,4 +2208,22 @@ class SystemExecutorTest {
     // Running the simulated destructive backup directly must refuse silent materialization
     assertThrows(BitferryError.class, () -> backup.process(null));
   }
+
+  @Test
+  void snapshotsIgnoresLeadingAndTrailingDiagnosticWarnings() throws Exception {
+    Path repoDir = Files.createDirectories(dir.resolve("warn-repo"));
+    Files.writeString(repoDir.resolve("config"), "stub");
+    RecordingCommandExecutor recorder = new RecordingCommandExecutor();
+    recorder.simulatedOutput = List.of(
+      "Warning: opening repository",
+      "[{\"id\":\"abcdef123456\",\"short_id\":\"abcdef12\",\"time\":\"2026-12-28T08:00:00Z\",\"hostname\":\"win\",\"username\":\"ci\",\"paths\":[\"C:\\\\data\"],\"tags\":[\"foreign-task-42\"]}]",
+      "Remove(<lock/abc123>) returned error, retrying after 500ms: access denied"
+    );
+    ResticExecutor executor = new ResticExecutor(recorder);
+
+    List<Snapshot> snapshots = executor.snapshots(manager, Endpoints.parse(manager, "local:" + repoDir), "secret");
+    assertEquals(1, snapshots.size());
+    assertEquals("abcdef12", snapshots.get(0).shortId());
+    assertEquals(List.of("foreign-task-42"), snapshots.get(0).tags());
+  }
 }

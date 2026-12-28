@@ -261,6 +261,39 @@ final class ResticExecutor {
     return null;
   }
 
+  /// Extract the first balanced JSON array from command output, ignoring leading
+  /// and trailing diagnostic lines (e.g. Windows lock-removal warnings on stderr).
+  static String extractJsonArray(List<String> output) {
+    String text = output.stream()
+      .map(line -> AnsiFormat.strip(line).trim())
+      .collect(Collectors.joining("\n"));
+    int start = text.indexOf('[');
+    if (start < 0) return "";
+    int depth = 0;
+    boolean inString = false;
+    boolean escaped = false;
+    for (int i = start; i < text.length(); i++) {
+      char c = text.charAt(i);
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (c == '\\') {
+          escaped = true;
+        } else if (c == '"') {
+          inString = false;
+        }
+      } else if (c == '"') {
+        inString = true;
+      } else if (c == '[') {
+        depth++;
+      } else if (c == ']') {
+        depth--;
+        if (depth == 0) return text.substring(start, i + 1);
+      }
+    }
+    return text.substring(start);
+  }
+
   /// Whether a non-zero restic exit means the repository rejected the password: the
   /// dedicated exit code (12 on the current restic versions) or the password complaint
   /// in the backend output (the older versions exit with the plain 1).
@@ -325,10 +358,7 @@ final class ResticExecutor {
         throw new BitferryError("Failed to list snapshots for the Restic repository at " + repo
           + " (restic exit code " + exitCode + ")" + (report.isEmpty() ? "" : ": " + report));
       }
-      String json = output.stream()
-        .map(line -> AnsiFormat.strip(line).trim())
-        .dropWhile(line -> !line.startsWith("[") && !line.startsWith("{"))
-        .collect(Collectors.joining("\n"));
+      String json = extractJsonArray(output);
       if (json.isEmpty()) return List.of();
       JsonNode root = Storage.mapper().readTree(json);
       if (!root.isArray()) return List.of();
