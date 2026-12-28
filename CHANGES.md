@@ -1,3 +1,12 @@
+# Fixes
+
+- Stale keyring entries cleanup
+
+### GUI
+
+- User-friendly task health check & repair procedures
+
+
 # 0.5.0
 
 ### Fixes

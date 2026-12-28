@@ -2,6 +2,7 @@ package org.bitferry;
 
 import org.bitferry.endpoint.*;
 import org.bitferry.task.*;
+import org.bitferry.vault.*;
 import java.io.*;
 import java.lang.System.Logger.Level;
 import java.nio.file.*;
@@ -312,6 +313,11 @@ public class Manager {
         }
       }
       if (allPersisted) {
+        try {
+          KeyringVault.INSTANCE.delete(task);
+        } catch (RuntimeException e) {
+          LOG.log(Level.DEBUG, () -> "The keyring credentials of the collected task " + task.tag() + " could not be dropped: " + e.getMessage());
+        }
         task.collect();
         LOG.log(Level.INFO, () -> "Collected the deleted task " + task.tag());
       }

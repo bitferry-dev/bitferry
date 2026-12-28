@@ -2239,12 +2239,20 @@ class CliTest {
     int code2 = executeWithPassword("pass", "create", "task", "backup", ":" + vtag + ":", "local:" + repoDir1, "-z");
     assertEquals(0, code2, () -> "stderr: " + err);
 
-    // 4. Explicit -K shorthand stores in keyring
-    cmd = Main.createCommandLine();
-    err = new StringWriter();
-    cmd.setErr(new PrintWriter(err));
-    int code3 = executeWithPassword("pass", "create", "task", "backup", ":" + vtag + ":", "local:" + repoDir2, "-k");
-    assertEquals(0, code3, () -> "stderr: " + err);
+    // 4. Explicit -K shorthand stores in keyring (clean up the real OS keyring afterwards)
+    try {
+      cmd = Main.createCommandLine();
+      err = new StringWriter();
+      cmd.setErr(new PrintWriter(err));
+      int code3 = executeWithPassword("pass", "create", "task", "backup", ":" + vtag + ":", "local:" + repoDir2, "-k");
+      assertEquals(0, code3, () -> "stderr: " + err);
+    } finally {
+      if (KeyringVault.INSTANCE.available()) {
+        for (Task task : managerFor(volDir).tasks().values()) {
+          KeyringVault.INSTANCE.delete(task);
+        }
+      }
+    }
   }
 
   @Test
