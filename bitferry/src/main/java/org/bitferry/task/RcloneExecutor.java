@@ -83,30 +83,31 @@ final class RcloneExecutor {
 
     ExecutorSupport.echoCommandLine(rclone.manager(), cmd, null);
 
-    List<String> outputLines = new ArrayList<>();
-    int exitCode;
+    CommandExecutor.Result lsResult;
     try {
-      exitCode = commandExecutor.execute(cmd, null, rclone.encryption().processEnvironment(), outputLines::add);
+      lsResult = commandExecutor.capture(cmd, null, rclone.encryption().processEnvironment());
     } catch (IOException | InterruptedException e) {
       if (e instanceof InterruptedException) Thread.currentThread().interrupt();
       throw new BitferryError(backendFailureMessage(encryptedSide, e), e);
     }
 
-    refuseUnusable(encryptedSide, outputLines, exitCode);
+    List<String> outputLines = diagnosticLines(lsResult);
+    refuseUnusable(encryptedSide, outputLines, lsResult.exitCode());
 
-    Set<String> cryptPaths = extractCryptPaths(outputLines);
+    LsJsonListing listing = parseLsJson(encryptedSide, lsResult.stdout(), outputLines, lsResult.exitCode());
+    Set<String> cryptPaths = listing.paths();
     boolean filenameEncEnabled = isFilenameEncryptionEnabled(rclone.encryption().options());
     // Nothing the crypt remote recognizes, or (with the filename encryption on) exactly
     // the raw names: the folder holds no content rclone-encrypted with these options
     if (cryptPaths.isEmpty() || (filenameEncEnabled && cryptPaths.equals(rawPaths))) {
-      throw new BitferryError(plainContentMessage(encryptedSide) + probeDetail(outputLines, exitCode));
+      throw new BitferryError(plainContentMessage(encryptedSide) + probeDetail(outputLines, lsResult.exitCode()));
     }
 
     // Secondary probe: decrypt actual file content of a single file to verify password
     // and data format. Directory listing alone (lsjson) does not decrypt content; when
     // filename encryption is off, lsjson succeeds even with a wrong password or plaintext
     // files. Anchoring --include to one file keeps the probe O(1) on large trees.
-    String firstFile = extractFirstFile(outputLines);
+    String firstFile = listing.firstFile();
     if (firstFile == null) {
       Path firstRaw = findFirstRegularFile(encryptedDir);
       if (firstRaw == null) {
@@ -259,54 +260,47 @@ final class RcloneExecutor {
     return true;
   }
 
-  private static Set<String> extractCryptPaths(List<String> outputLines) {
-    List<String> jsonLines = new ArrayList<>();
-    for (String line : outputLines) {
-      // The escapes are stripped before the notice filter: the captured runs force
-      // the colors on (CLICOLOR_FORCE), so a colorized notice line begins with the
-      // escape sequences and would slip past the prefix test into the JSON below
-      String trimmed = AnsiFormat.strip(line).trim();
-      if (trimmed.startsWith("20") && (trimmed.contains("NOTICE:") || trimmed.contains("ERROR:") || trimmed.contains("CRITICAL:") || trimmed.contains("WARNING:"))) {
-        continue;
-      }
-      jsonLines.add(trimmed);
+  private record LsJsonListing(Set<String> paths, String firstFile) {}
+
+  private static List<String> diagnosticLines(CommandExecutor.Result result) {
+    List<String> lines = new ArrayList<>();
+    if (result.stderr() != null && !result.stderr().isBlank()) {
+      result.stderr().lines().filter(l -> !l.isBlank()).forEach(lines::add);
     }
-    String jsonText = String.join("\n", jsonLines).trim();
-    if (jsonText.isEmpty()) {
-      return Set.of();
+    if (result.stdout() != null && !result.stdout().isBlank()) {
+      result.stdout().lines().filter(l -> !l.isBlank()).forEach(lines::add);
     }
-    try {
-      JsonNode root = Storage.mapper().readTree(jsonText);
-      Set<String> paths = new HashSet<>();
-      if (root.isArray()) {
-        for (JsonNode item : root) {
-          if (item.has("Path")) {
-            paths.add(item.get("Path").asString().replace('\\', '/'));
-          }
-        }
-      }
-      return paths;
-    } catch (Exception e) {
-      return Set.of();
-    }
+    return lines;
   }
 
-  private static String extractFirstFile(List<String> outputLines) {
-    String json = String.join("\n", outputLines).trim();
-    if (json.isEmpty()) return null;
+  private static LsJsonListing parseLsJson(String encryptedSide, String stdout, List<String> diagnostics, int exitCode) {
+    String jsonText = stdout == null ? "" : stdout.trim();
+    if (jsonText.isEmpty()) {
+      return new LsJsonListing(Set.of(), null);
+    }
+    JsonNode root;
     try {
-      JsonNode root = Storage.mapper().readTree(json);
-      if (root.isArray()) {
-        for (JsonNode item : root) {
-          if (item.has("Path") && !item.path("IsDir").asBoolean(false)) {
-            return item.get("Path").asString().replace('\\', '/');
-          }
+      root = Storage.mapper().readTree(jsonText);
+    } catch (RuntimeException e) {
+      throw new BitferryError(uncheckedMessage(encryptedSide, exitCode)
+        + " (malformed JSON output: " + e.getMessage() + ")" + probeDetail(diagnostics, exitCode), e);
+    }
+    if (!root.isArray()) {
+      throw new BitferryError(uncheckedMessage(encryptedSide, exitCode)
+        + " (expected a JSON array from rclone lsjson)" + probeDetail(diagnostics, exitCode));
+    }
+    Set<String> paths = new HashSet<>();
+    String firstFile = null;
+    for (JsonNode item : root) {
+      if (item.has("Path")) {
+        String path = item.get("Path").asString().replace('\\', '/');
+        paths.add(path);
+        if (firstFile == null && !item.path("IsDir").asBoolean(false)) {
+          firstFile = path;
         }
       }
-      return null;
-    } catch (Exception e) {
-      return null;
     }
+    return new LsJsonListing(paths, firstFile);
   }
 
   private static Path findFirstRegularFile(Path root) {
@@ -348,11 +342,14 @@ final class RcloneExecutor {
     cmd.add(encryptedSide);
     cmd.add(":crypt:");
     cmd.add(relPath);
-    List<String> lines = new ArrayList<>();
     try {
-      int code = commandExecutor.execute(cmd, null, rclone.encryption().processEnvironment(), lines::add);
-      if (code == 0 && !lines.isEmpty()) {
-        String decoded = lines.getFirst().trim();
+      CommandExecutor.Result result = commandExecutor.capture(cmd, null, rclone.encryption().processEnvironment());
+      if (result.exitCode() == 0 && result.stdout() != null) {
+        String decoded = result.stdout().lines()
+          .map(String::trim)
+          .filter(l -> !l.isEmpty())
+          .findFirst()
+          .orElse("");
         if (!decoded.isEmpty()) return decoded.replace('\\', '/');
       }
     } catch (IOException | InterruptedException e) {

@@ -1,7 +1,9 @@
 package org.bitferry.task;
 
 import org.bitferry.Manager;
+import java.nio.file.*;
 import java.util.*;
+import java.util.function.*;
 import org.junit.jupiter.api.*;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -22,7 +24,17 @@ class ExecutorSupportTest {
 
   // The stub executor exiting with the specified code (the outcome-mapping probe)
   private static CommandExecutor exitingWith(int code) {
-    return (command, workingDirectory, environment, output) -> code;
+    return new CommandExecutor() {
+      @Override
+      public int execute(List<String> command, Path workingDirectory, Map<String, String> environment, Consumer<String> output) {
+        return code;
+      }
+
+      @Override
+      public Result capture(List<String> command, Path workingDirectory, Map<String, String> environment) {
+        return new Result(code, "", "");
+      }
+    };
   }
 
   @Test
@@ -46,9 +58,17 @@ class ExecutorSupportTest {
 
   // The stub executor emitting the specified lines and exiting with the specified code
   private static CommandExecutor reporting(List<String> lines, int code) {
-    return (command, workingDirectory, environment, output) -> {
-      if (output != null) lines.forEach(output);
-      return code;
+    return new CommandExecutor() {
+      @Override
+      public int execute(List<String> command, Path workingDirectory, Map<String, String> environment, Consumer<String> output) {
+        if (output != null) lines.forEach(output);
+        return code;
+      }
+
+      @Override
+      public Result capture(List<String> command, Path workingDirectory, Map<String, String> environment) {
+        return new Result(code, String.join("\n", lines), "");
+      }
     };
   }
 

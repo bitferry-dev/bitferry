@@ -36,6 +36,29 @@ public class SystemCommandExecutorPassThroughTest {
       }
       return;
     }
+    if (args.length > 0 && "capture-demo".equals(args[0])) {
+      System.out.print("stdout-наименование\n");
+      System.out.print("CLICOLOR_FORCE=" + System.getenv("CLICOLOR_FORCE"));
+      System.out.flush();
+      System.err.print("\u001B[33mstderr-warning\u001B[0m\n");
+      System.err.flush();
+      return;
+    }
+    if (args.length > 0 && "large-both".equals(args[0])) {
+      String outChunk = "O".repeat(1024) + "\n";
+      String errChunk = "E".repeat(1024) + "\n";
+      for (int i = 0; i < 256; i++) {
+        System.out.print(outChunk);
+        System.err.print(errChunk);
+      }
+      System.out.flush();
+      System.err.flush();
+      return;
+    }
+    if (args.length > 0 && "sleep".equals(args[0])) {
+      Thread.sleep(60_000);
+      return;
+    }
     if (args.length > 0 && "relay-env".equals(args[0])) {
       Map<String, String> env = new LinkedHashMap<>();
       for (int i = 1; i + 1 < args.length; i += 2) {
@@ -129,6 +152,36 @@ public class SystemCommandExecutorPassThroughTest {
     assertEquals("task-restic", explicit.get("RESTIC_PASSWORD"));
     assertEquals("null", explicit.get("RESTIC_PASSWORD_COMMAND"));
     assertEquals("null", explicit.get("RESTIC_PASSWORD_FILE"));
+  }
+
+  @Test
+  void captureSeparatesStdoutAndStderrWithoutForcingColor() throws Exception {
+    CommandExecutor.Result result = SystemCommandExecutor.INSTANCE.capture(javaCommand("capture-demo"), null, Map.of());
+    assertEquals(0, result.exitCode());
+    assertTrue(result.stdout().contains("stdout-наименование"));
+    assertTrue(result.stdout().contains("CLICOLOR_FORCE=null"), "capture() must not force CLICOLOR_FORCE");
+    assertFalse(result.stdout().contains("stderr-warning"));
+    assertTrue(result.stderr().contains("stderr-warning"));
+    assertFalse(result.stderr().contains("stdout-наименование"));
+  }
+
+  @Test
+  void captureDrainsLargeSimultaneousStdoutAndStderrWithoutDeadlock() throws Exception {
+    CommandExecutor.Result result = SystemCommandExecutor.INSTANCE.capture(javaCommand("large-both"), null, Map.of());
+    assertEquals(0, result.exitCode());
+    assertEquals(256 * 1025, result.stdout().length());
+    assertEquals(256 * 1025, result.stderr().length());
+  }
+
+  @Test
+  void captureInterruptsAndTerminatesChildProcess() throws Exception {
+    Thread worker = new Thread(() -> assertThrows(InterruptedException.class,
+      () -> SystemCommandExecutor.INSTANCE.capture(javaCommand("sleep"), null, Map.of())));
+    worker.start();
+    Thread.sleep(300);
+    worker.interrupt();
+    worker.join(5_000);
+    assertFalse(worker.isAlive(), "Interrupted capture must terminate promptly");
   }
 
   private static Map<String, String> runWithAmbientCredentials(String... taskEnvPairs) throws Exception {

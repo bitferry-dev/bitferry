@@ -97,8 +97,19 @@ class FailedRunFloodTest {
     Manager manager = context.manager();
     // The real captured-mode process mechanics; the fake seam substitutes the flood
     // for whatever argv the task builds (the actual rclone binary is not needed)
-    manager.backendExecutor(Executor.system((command, dir, env, output) ->
-      SystemCommandExecutor.INSTANCE.execute(floodCommand(), null, null, output)));
+    manager.backendExecutor(Executor.system(new CommandExecutor() {
+      @Override
+      public int execute(List<String> command, java.nio.file.Path dir, java.util.Map<String, String> env,
+                         java.util.function.Consumer<String> output) throws IOException, InterruptedException {
+        return SystemCommandExecutor.INSTANCE.execute(floodCommand(), null, null, output);
+      }
+
+      @Override
+      public Result capture(List<String> command, java.nio.file.Path dir, java.util.Map<String, String> env)
+        throws IOException, InterruptedException {
+        return SystemCommandExecutor.INSTANCE.capture(floodCommand(), null, null);
+      }
+    }));
     manager.simulate(false);
 
     // The mass-run selection aggregates the volume-owned tasks only, so the task

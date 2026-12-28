@@ -15,7 +15,17 @@ class VaultTest {
 
   // The no-op command executor keeping the repository initialization of the backup
   // tasks hermetic: the vault tests exercise the token storage, not the restic backend
-  private static final CommandExecutor NOOP = (command, workingDirectory, environment, output) -> 0;
+  private static final CommandExecutor NOOP = new CommandExecutor() {
+    @Override
+    public int execute(List<String> command, Path workingDirectory, Map<String, String> environment, java.util.function.Consumer<String> output) {
+      return 0;
+    }
+
+    @Override
+    public Result capture(List<String> command, Path workingDirectory, Map<String, String> environment) {
+      return new Result(0, "", "");
+    }
+  };
 
   @TempDir
   Path dir;

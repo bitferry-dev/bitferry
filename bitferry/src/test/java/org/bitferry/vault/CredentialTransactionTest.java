@@ -15,7 +15,17 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Credential creation must not leak persistent provider writes before the task commits.
 class CredentialTransactionTest {
 
-  private static final CommandExecutor NOOP = (command, workingDirectory, environment, output) -> 0;
+  private static final CommandExecutor NOOP = new CommandExecutor() {
+    @Override
+    public int execute(List<String> command, Path workingDirectory, Map<String, String> environment, java.util.function.Consumer<String> output) {
+      return 0;
+    }
+
+    @Override
+    public Result capture(List<String> command, Path workingDirectory, Map<String, String> environment) {
+      return new Result(0, "", "");
+    }
+  };
 
   @TempDir
   Path dir;

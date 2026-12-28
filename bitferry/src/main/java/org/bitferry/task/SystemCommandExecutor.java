@@ -27,11 +27,7 @@ public final class SystemCommandExecutor implements CommandExecutor {
     return execute(command, workingDirectory, environment, output, ExecutorSupport.isWindows());
   }
 
-  /// The pumpStderr flag forces the Windows-style stderr handling (the UTF-8 decode
-  /// and the System.err re-print) regardless of the platform, keeping the branch
-  /// testable on the unix hosts.
-  int execute(List<String> command, Path workingDirectory, Map<String, String> environment, Consumer<String> output, boolean pumpStderr)
-    throws IOException, InterruptedException {
+  private static ProcessBuilder configureBuilder(List<String> command, Path workingDirectory, Map<String, String> environment) {
     ProcessBuilder builder = new ProcessBuilder(command);
     if (workingDirectory != null) {
       builder.directory(workingDirectory.toFile());
@@ -51,6 +47,63 @@ public final class SystemCommandExecutor implements CommandExecutor {
     }
     childEnv.remove("RESTIC_PASSWORD_COMMAND");
     childEnv.remove("RESTIC_PASSWORD_FILE");
+    return builder;
+  }
+
+  @Override
+  public Result capture(List<String> command, Path workingDirectory, Map<String, String> environment)
+    throws IOException, InterruptedException {
+    ProcessBuilder builder = configureBuilder(command, workingDirectory, environment);
+    builder.redirectErrorStream(false);
+    Process process = builder.start();
+    BackendProcesses.register(process);
+    try {
+      try {
+        process.getOutputStream().close();
+      } catch (IOException ignored) {}
+      String[] stdoutHolder = {""};
+      String[] stderrHolder = {""};
+      IOException[] stdoutErr = new IOException[1];
+      IOException[] stderrErr = new IOException[1];
+      Thread stdoutReader = Thread.ofVirtual().start(() -> {
+        try (InputStream in = process.getInputStream()) {
+          stdoutHolder[0] = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+          stdoutErr[0] = e;
+        }
+      });
+      Thread stderrReader = Thread.ofVirtual().start(() -> {
+        try (InputStream err = process.getErrorStream()) {
+          stderrHolder[0] = new String(err.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+          stderrErr[0] = e;
+        }
+      });
+      try {
+        int exitCode = process.waitFor();
+        stdoutReader.join();
+        stderrReader.join();
+        if (stdoutErr[0] != null) throw stdoutErr[0];
+        if (stderrErr[0] != null) throw stderrErr[0];
+        return new Result(exitCode, stdoutHolder[0], stderrHolder[0]);
+      } catch (InterruptedException e) {
+        process.destroyForcibly();
+        stdoutReader.interrupt();
+        stderrReader.interrupt();
+        Thread.currentThread().interrupt();
+        throw e;
+      }
+    } finally {
+      BackendProcesses.unregister(process);
+    }
+  }
+
+  /// The pumpStderr flag forces the Windows-style stderr handling (the UTF-8 decode
+  /// and the System.err re-print) regardless of the platform, keeping the branch
+  /// testable on the unix hosts.
+  int execute(List<String> command, Path workingDirectory, Map<String, String> environment, Consumer<String> output, boolean pumpStderr)
+    throws IOException, InterruptedException {
+    ProcessBuilder builder = configureBuilder(command, workingDirectory, environment);
 
     if (output == null) {
       if (pumpStderr) {

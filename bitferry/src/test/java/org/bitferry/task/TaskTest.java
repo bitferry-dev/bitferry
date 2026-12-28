@@ -702,7 +702,17 @@ class TaskTest {
     Files.createDirectories(workdir);
     Files.writeString(workdir.resolve("session.path1.lst"), "listing");
     // The restic task's repository password rides the volume vault after its commit
-    manager.backendExecutor(Executor.system((command, workingDirectory, environment, output) -> 0));
+    manager.backendExecutor(Executor.system(new CommandExecutor() {
+      @Override
+      public int execute(List<String> command, Path workingDirectory, Map<String, String> environment, java.util.function.Consumer<String> output) {
+        return 0;
+      }
+
+      @Override
+      public Result capture(List<String> command, Path workingDirectory, Map<String, String> environment) {
+        return new Result(0, "", "");
+      }
+    }));
     Backup backup = new Backup(manager, volumeSource(), destination(), "secret", null, null, null, null, List.of());
     manager.commit(backup);
     assertNotNull(volume.readVault(backup.tag()));

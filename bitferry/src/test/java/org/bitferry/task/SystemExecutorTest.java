@@ -254,6 +254,7 @@ class SystemExecutorTest {
     final List<Invocation> invocations = new ArrayList<>();
     int returnCode = 0;
     List<String> simulatedOutput = List.of();
+    List<String> simulatedStderr = List.of();
     // The failure of the backend start (null: the backend runs and returns returnCode)
     IOException failure;
 
@@ -269,6 +270,15 @@ class SystemExecutorTest {
         }
       }
       return returnCode;
+    }
+
+    @Override
+    public Result capture(List<String> command, Path workingDirectory, Map<String, String> environment) throws IOException {
+      invocations.add(new Invocation(command, workingDirectory, environment, null));
+      if (failure != null) {
+        throw failure;
+      }
+      return new Result(returnCode, String.join("\n", simulatedOutput), String.join("\n", simulatedStderr));
     }
   }
 
@@ -404,11 +414,20 @@ class SystemExecutorTest {
     Equalize task = new Equalize(manager, source(), destination(), null, List.of(), List.of());
     Path real = task.workdir();
     Path[] observedInOtherThread = new Path[1];
-    SystemExecutor executor = new SystemExecutor((command, workingDirectory, environment, output) -> {
-      Thread probe = new Thread(() -> observedInOtherThread[0] = task.workdir());
-      probe.start();
-      probe.join();
-      return 0;
+    SystemExecutor executor = new SystemExecutor(new CommandExecutor() {
+      @Override
+      public int execute(List<String> command, Path workingDirectory, Map<String, String> environment, Consumer<String> output)
+        throws InterruptedException {
+        Thread probe = new Thread(() -> observedInOtherThread[0] = task.workdir());
+        probe.start();
+        probe.join();
+        return 0;
+      }
+
+      @Override
+      public Result capture(List<String> command, Path workingDirectory, Map<String, String> environment) {
+        return new Result(0, "", "");
+      }
     });
 
     assertEquals(Task.Outcome.SUCCESS, executor.run(task, null));
@@ -1085,9 +1104,18 @@ class SystemExecutorTest {
     // The auth seam: the invocations carrying the stale password fail (the restic
     // authentication failure shape), the fresh ones succeed
     List<List<String>> commands = new ArrayList<>();
-    CommandExecutor auth = (command, workingDirectory, environment, output) -> {
-      commands.add(command);
-      return "stale".equals(environment.get("RESTIC_PASSWORD")) ? 1 : 0;
+    CommandExecutor auth = new CommandExecutor() {
+      @Override
+      public int execute(List<String> command, Path workingDirectory, Map<String, String> environment, Consumer<String> output) {
+        commands.add(command);
+        return "stale".equals(environment.get("RESTIC_PASSWORD")) ? 1 : 0;
+      }
+
+      @Override
+      public Result capture(List<String> command, Path workingDirectory, Map<String, String> environment) {
+        commands.add(command);
+        return new Result("stale".equals(environment.get("RESTIC_PASSWORD")) ? 1 : 0, "", "");
+      }
     };
     SystemExecutor executor = new SystemExecutor(auth);
 
@@ -1716,12 +1744,18 @@ class SystemExecutorTest {
   void batchServiceFaultIsolation() throws IOException {
     // Failing task 1 check should not prevent task 2 service
     List<RecordingCommandExecutor.Invocation> invocations = new ArrayList<>();
-    CommandExecutor dynamicExecutor = (command, workingDirectory, environment, output) -> {
-      invocations.add(new RecordingCommandExecutor.Invocation(command, workingDirectory, environment, output));
-      if (command.stream().anyMatch(tok -> tok.contains("failing-task"))) {
-        return 1; // Fails task 1
+    CommandExecutor dynamicExecutor = new CommandExecutor() {
+      @Override
+      public int execute(List<String> command, Path workingDirectory, Map<String, String> environment, Consumer<String> output) {
+        invocations.add(new RecordingCommandExecutor.Invocation(command, workingDirectory, environment, output));
+        return command.stream().anyMatch(tok -> tok.contains("failing-task")) ? 1 : 0;
       }
-      return 0; // Succeeds task 2
+
+      @Override
+      public Result capture(List<String> command, Path workingDirectory, Map<String, String> environment) {
+        invocations.add(new RecordingCommandExecutor.Invocation(command, workingDirectory, environment, null));
+        return new Result(command.stream().anyMatch(tok -> tok.contains("failing-task")) ? 1 : 0, "", "");
+      }
     };
 
     SystemExecutor executor = new SystemExecutor(dynamicExecutor);
@@ -1770,16 +1804,28 @@ class SystemExecutorTest {
     Files.writeString(repoDir.resolve("config"), "dummy-config");
 
     List<RecordingCommandExecutor.Invocation> invocations = new ArrayList<>();
-    CommandExecutor dynamicExecutor = (command, workingDirectory, environment, output) -> {
-      invocations.add(new RecordingCommandExecutor.Invocation(command, workingDirectory, environment, output));
-      if (command.contains("cat")) {
-        // If probing with new password, fail; if probing with old password, succeed
-        return "new-secret".equals(environment.get("RESTIC_PASSWORD")) ? 1 : 0;
+    CommandExecutor dynamicExecutor = new CommandExecutor() {
+      @Override
+      public int execute(List<String> command, Path workingDirectory, Map<String, String> environment, Consumer<String> output) {
+        invocations.add(new RecordingCommandExecutor.Invocation(command, workingDirectory, environment, output));
+        if (command.contains("cat")) {
+          // If probing with new password, fail; if probing with old password, succeed
+          return "new-secret".equals(environment.get("RESTIC_PASSWORD")) ? 1 : 0;
+        }
+        if (command.contains("list") && output != null) {
+          output.accept("[{\"current\":true,\"id\":\"" + "a".repeat(64) + "\"}]");
+        }
+        return 0;
       }
-      if (command.contains("list")) {
-        output.accept("[{\"current\":true,\"id\":\"" + "a".repeat(64) + "\"}]");
+
+      @Override
+      public Result capture(List<String> command, Path workingDirectory, Map<String, String> environment) {
+        invocations.add(new RecordingCommandExecutor.Invocation(command, workingDirectory, environment, null));
+        if (command.contains("list")) {
+          return new Result(0, "[{\"current\":true,\"id\":\"" + "a".repeat(64) + "\"}]", "");
+        }
+        return new Result(0, "", "");
       }
-      return 0;
     };
 
     SystemExecutor executor = new SystemExecutor(dynamicExecutor);
@@ -2210,14 +2256,16 @@ class SystemExecutorTest {
   }
 
   @Test
-  void snapshotsIgnoresLeadingAndTrailingDiagnosticWarnings() throws Exception {
+  void snapshotsIgnoresDiagnosticWarningsOnStderr() throws Exception {
     Path repoDir = Files.createDirectories(dir.resolve("warn-repo"));
     Files.writeString(repoDir.resolve("config"), "stub");
     RecordingCommandExecutor recorder = new RecordingCommandExecutor();
     recorder.simulatedOutput = List.of(
+      "[{\"id\":\"abcdef123456\",\"short_id\":\"abcdef12\",\"time\":\"2026-12-28T08:00:00Z\",\"hostname\":\"win\",\"username\":\"ci\",\"paths\":[\"C:\\\\data\"],\"tags\":[\"foreign-task-42\"]}]"
+    );
+    recorder.simulatedStderr = List.of(
       "Warning: opening repository",
-      "[{\"id\":\"abcdef123456\",\"short_id\":\"abcdef12\",\"time\":\"2026-12-28T08:00:00Z\",\"hostname\":\"win\",\"username\":\"ci\",\"paths\":[\"C:\\\\data\"],\"tags\":[\"foreign-task-42\"]}]",
-      "Remove(<lock/abc123>) returned error, retrying after 500ms: access denied"
+      "\u001B[33mRemove(<lock/abc123>) returned error, retrying after 500ms: access denied\u001B[0m"
     );
     ResticExecutor executor = new ResticExecutor(recorder);
 
@@ -2225,5 +2273,65 @@ class SystemExecutorTest {
     assertEquals(1, snapshots.size());
     assertEquals("abcdef12", snapshots.get(0).shortId());
     assertEquals(List.of("foreign-task-42"), snapshots.get(0).tags());
+  }
+
+  @Test
+  void snapshotsHandlesEmptyArrayAndRejectsMalformedJson() throws Exception {
+    Path repoDir = Files.createDirectories(dir.resolve("json-repo"));
+    Files.writeString(repoDir.resolve("config"), "stub");
+    RecordingCommandExecutor recorder = new RecordingCommandExecutor();
+    ResticExecutor executor = new ResticExecutor(recorder);
+
+    recorder.simulatedOutput = List.of("[]");
+    assertTrue(executor.snapshots(manager, Endpoints.parse(manager, "local:" + repoDir), "secret").isEmpty());
+
+    recorder.simulatedOutput = List.of("not-valid-json");
+    assertThrows(BitferryError.class,
+      () -> executor.snapshots(manager, Endpoints.parse(manager, "local:" + repoDir), "secret"));
+
+    recorder.simulatedOutput = List.of("{\"not\":\"an-array\"}");
+    BitferryError err = assertThrows(BitferryError.class,
+      () -> executor.snapshots(manager, Endpoints.parse(manager, "local:" + repoDir), "secret"));
+    assertTrue(err.getMessage().contains("expected a JSON array"));
+  }
+
+  @Test
+  void snapshotsReportsWrongPasswordFromStderr() throws Exception {
+    Path repoDir = Files.createDirectories(dir.resolve("pw-repo"));
+    Files.writeString(repoDir.resolve("config"), "stub");
+    RecordingCommandExecutor recorder = new RecordingCommandExecutor();
+    recorder.returnCode = 1;
+    recorder.simulatedStderr = List.of("\u001B[31mFatal: wrong password or no key found\u001B[0m");
+    ResticExecutor executor = new ResticExecutor(recorder);
+
+    BitferryError err = assertThrows(BitferryError.class,
+      () -> executor.snapshots(manager, Endpoints.parse(manager, "local:" + repoDir), "bad"));
+    assertTrue(err.getMessage().contains("does not accept the provided password"));
+  }
+
+  @Test
+  void rcloneConformParsesPureStdoutAndReportsMalformedJson() throws Exception {
+    Path encDir = Files.createDirectories(dir.resolve("enc-malformed"));
+    Files.writeString(encDir.resolve("obfuscated"), "data");
+    RecordingCommandExecutor recorder = new RecordingCommandExecutor();
+    recorder.simulatedOutput = List.of("not-json");
+    recorder.simulatedStderr = List.of("2026/12/28 08:00:00 NOTICE: benign warning");
+
+    Copy task = new Copy(manager, volumeSource(), Endpoints.parse(manager, "local:" + encDir), null, List.of(), List.of());
+    task.setEncryption("encrypt", "pass", "salt", List.of(), false);
+    RcloneExecutor executor = new RcloneExecutor(recorder);
+
+    BitferryError err = assertThrows(BitferryError.class, () -> executor.conform(task, encDir.toString()));
+    assertTrue(err.getMessage().contains("malformed JSON"));
+    assertTrue(err.getMessage().contains("benign warning"));
+  }
+
+  @Test
+  void backendVersionReadsOnlyStdout() {
+    RecordingCommandExecutor recorder = new RecordingCommandExecutor();
+    recorder.simulatedOutput = List.of("rclone v1.76.1");
+    recorder.simulatedStderr = List.of("NOTICE: noisy stderr");
+
+    assertEquals(List.of("rclone v1.76.1"), SystemExecutor.backendVersion("rclone", recorder));
   }
 }

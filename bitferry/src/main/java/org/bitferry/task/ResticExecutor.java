@@ -261,37 +261,18 @@ final class ResticExecutor {
     return null;
   }
 
-  /// Extract the first balanced JSON array from command output, ignoring leading
-  /// and trailing diagnostic lines (e.g. Windows lock-removal warnings on stderr).
-  static String extractJsonArray(List<String> output) {
-    String text = output.stream()
-      .map(line -> AnsiFormat.strip(line).trim())
-      .collect(Collectors.joining("\n"));
-    int start = text.indexOf('[');
-    if (start < 0) return "";
-    int depth = 0;
-    boolean inString = false;
-    boolean escaped = false;
-    for (int i = start; i < text.length(); i++) {
-      char c = text.charAt(i);
-      if (inString) {
-        if (escaped) {
-          escaped = false;
-        } else if (c == '\\') {
-          escaped = true;
-        } else if (c == '"') {
-          inString = false;
-        }
-      } else if (c == '"') {
-        inString = true;
-      } else if (c == '[') {
-        depth++;
-      } else if (c == ']') {
-        depth--;
-        if (depth == 0) return text.substring(start, i + 1);
-      }
-    }
-    return text.substring(start);
+  /// Split text into non-empty lines, returning an empty list for null or blank input.
+  private static List<String> nonEmptyLines(String text) {
+    if (text == null || text.isBlank()) return List.of();
+    return text.lines().filter(l -> !l.isBlank()).toList();
+  }
+
+  /// Combine diagnostic stderr and stdout lines for error classification and reporting.
+  private static List<String> diagnosticLines(CommandExecutor.Result result) {
+    List<String> lines = new ArrayList<>();
+    lines.addAll(nonEmptyLines(result.stderr()));
+    lines.addAll(nonEmptyLines(result.stdout()));
+    return lines;
   }
 
   /// Whether a non-zero restic exit means the repository rejected the password: the
@@ -346,22 +327,27 @@ final class ResticExecutor {
 
     try {
       ExecutorSupport.echoCommandLine(manager, cmd, null);
-      List<String> output = new ArrayList<>();
-      int exitCode = commandExecutor.execute(cmd, null, env, output::add);
-      if (exitCode != 0) {
+      CommandExecutor.Result captured = commandExecutor.capture(cmd, null, env);
+      if (captured.exitCode() != 0) {
+        List<String> diagnostics = diagnosticLines(captured);
         // A wrong password is reported as one (the restore-scope validation and the
         // GUI show its real cause); anything else names the exit code and the report
-        if (wrongPassword(exitCode, output)) {
+        if (wrongPassword(captured.exitCode(), diagnostics)) {
           throw new BitferryError("Restic repository at " + repo + " does not accept the provided password");
         }
-        String report = lastReport(output);
+        String report = lastReport(diagnostics);
         throw new BitferryError("Failed to list snapshots for the Restic repository at " + repo
-          + " (restic exit code " + exitCode + ")" + (report.isEmpty() ? "" : ": " + report));
+          + " (restic exit code " + captured.exitCode() + ")" + (report.isEmpty() ? "" : ": " + report));
       }
-      String json = extractJsonArray(output);
+      if (!captured.stderr().isBlank()) {
+        LOG.log(Level.WARNING, () -> "Restic snapshots warning for " + repo + ": " + lastReport(nonEmptyLines(captured.stderr())));
+      }
+      String json = captured.stdout().trim();
       if (json.isEmpty()) return List.of();
       JsonNode root = Storage.mapper().readTree(json);
-      if (!root.isArray()) return List.of();
+      if (!root.isArray()) {
+        throw new BitferryError("Failed to read snapshots from the Restic repository at " + repo + ": expected a JSON array");
+      }
       List<Snapshot> result = new ArrayList<>();
       for (JsonNode node : root) {
         String id = node.path("id").asString("");
@@ -556,8 +542,17 @@ final class ResticExecutor {
   }
 
   private String currentKey(String repo, String password) {
-    String json = keyCommand(repo, password, "list", "--json");
-    for (JsonNode key : Storage.mapper().readTree(json)) {
+    String json = keyCommand(repo, password, "list", "--json").trim();
+    JsonNode root;
+    try {
+      root = Storage.mapper().readTree(json);
+    } catch (RuntimeException e) {
+      throw new BitferryError("Failed to parse Restic key list for " + repo + ": " + e.getMessage(), e);
+    }
+    if (!root.isArray()) {
+      throw new BitferryError("Failed to parse Restic key list for " + repo + ": expected a JSON array");
+    }
+    for (JsonNode key : root) {
       String id = key.path("id").asString("");
       if (key.path("current").asBoolean(false) && id.matches("[0-9a-f]{64}")) return id;
     }
@@ -566,11 +561,15 @@ final class ResticExecutor {
 
   private String keyCommand(String repo, String password, String action, String argument) {
     var cmd = List.of(resolveExecutable(), "key", action, argument, "-r", repo);
-    List<String> output = new ArrayList<>();
     try {
-      int code = commandExecutor.execute(cmd, null, Map.of("RESTIC_PASSWORD", password), output::add);
-      if (code != 0) throw new BitferryError("Restic key " + action + " failed (exit " + code + "): " + lastReport(output));
-      return String.join("\n", output);
+      CommandExecutor.Result result = commandExecutor.capture(cmd, null, Map.of("RESTIC_PASSWORD", password));
+      if (result.exitCode() != 0) {
+        throw new BitferryError("Restic key " + action + " failed (exit " + result.exitCode() + "): " + lastReport(diagnosticLines(result)));
+      }
+      if (!result.stderr().isBlank()) {
+        LOG.log(Level.WARNING, () -> "Restic key " + action + " warning for " + repo + ": " + lastReport(nonEmptyLines(result.stderr())));
+      }
+      return result.stdout();
     } catch (IOException | InterruptedException e) {
       if (e instanceof InterruptedException) Thread.currentThread().interrupt();
       throw new BitferryError("Restic key " + action + " failed", e);

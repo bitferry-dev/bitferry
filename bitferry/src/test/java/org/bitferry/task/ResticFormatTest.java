@@ -30,10 +30,7 @@ class ResticFormatTest {
     Backup backup = new Backup(manager, source, repo, "password", Boolean.TRUE, null, null, null, List.of());
 
     List<List<String>> executedCommands = new ArrayList<>();
-    CommandExecutor executor = (cmd, workDir, env, output) -> {
-      executedCommands.add(cmd);
-      return 0;
-    };
+    CommandExecutor executor = recording(executedCommands);
 
     ResticExecutor resticExecutor = new ResticExecutor(executor);
     assertDoesNotThrow(() -> resticExecutor.format(backup));
@@ -52,7 +49,7 @@ class ResticFormatTest {
     Endpoint source = Endpoints.parse(manager, ":" + volume.tag() + ":data");
     Backup backup = new Backup(manager, source, repo, "password", Boolean.TRUE, null, null, null, List.of());
 
-    ResticExecutor resticExecutor = new ResticExecutor((cmd, workDir, env, output) -> 0);
+    ResticExecutor resticExecutor = new ResticExecutor(noop());
     BitferryError err = assertThrows(BitferryError.class, () -> resticExecutor.format(backup));
     assertTrue(err.getMessage().contains("is not a directory"));
   }
@@ -72,10 +69,7 @@ class ResticFormatTest {
     Backup backup = new Backup(manager, source, repo, "password", Boolean.TRUE, null, null, null, List.of());
 
     List<List<String>> executedCommands = new ArrayList<>();
-    ResticExecutor resticExecutor = new ResticExecutor((cmd, workDir, env, output) -> {
-      executedCommands.add(cmd);
-      return 0;
-    });
+    ResticExecutor resticExecutor = new ResticExecutor(recording(executedCommands));
 
     assertThrows(BitferryError.class, () -> resticExecutor.format(backup));
     assertTrue(executedCommands.isEmpty(), "restic init must not run against an unverified directory");
@@ -96,7 +90,7 @@ class ResticFormatTest {
     Endpoint source = Endpoints.parse(manager, ":" + volume.tag() + ":data");
     Backup backup = new Backup(manager, source, repo, "password", Boolean.TRUE, null, null, null, List.of());
 
-    ResticExecutor resticExecutor = new ResticExecutor((cmd, workDir, env, output) -> 0);
+    ResticExecutor resticExecutor = new ResticExecutor(noop());
     BitferryError err = assertThrows(BitferryError.class, () -> resticExecutor.format(backup));
     assertTrue(err.getMessage().contains("unexpected entry"));
     assertTrue(Files.isRegularFile(extraFile));
@@ -116,15 +110,32 @@ class ResticFormatTest {
     Backup backup = new Backup(manager, source, repo, "password", Boolean.TRUE, null, null, null, List.of());
 
     List<List<String>> executedCommands = new ArrayList<>();
-    ResticExecutor resticExecutor = new ResticExecutor((cmd, workDir, env, output) -> {
-      executedCommands.add(cmd);
-      return 0;
-    });
+    ResticExecutor resticExecutor = new ResticExecutor(recording(executedCommands));
 
     assertDoesNotThrow(() -> resticExecutor.format(backup));
     assertEquals(1, executedCommands.size());
     assertTrue(executedCommands.get(0).contains("init"));
     assertFalse(Files.exists(validRepo.resolve("data").resolve("ab")));
+  }
+
+  private static CommandExecutor noop() {
+    return recording(new ArrayList<>());
+  }
+
+  private static CommandExecutor recording(List<List<String>> executedCommands) {
+    return new CommandExecutor() {
+      @Override
+      public int execute(List<String> cmd, Path workDir, Map<String, String> env, java.util.function.Consumer<String> output) {
+        executedCommands.add(cmd);
+        return 0;
+      }
+
+      @Override
+      public Result capture(List<String> cmd, Path workDir, Map<String, String> env) {
+        executedCommands.add(cmd);
+        return new Result(0, "", "");
+      }
+    };
   }
 
   private static void createValidRepoLayout(Path repo) throws Exception {

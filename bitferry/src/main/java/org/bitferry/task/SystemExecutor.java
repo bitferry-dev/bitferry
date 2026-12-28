@@ -204,13 +204,15 @@ public class SystemExecutor implements Executor {
 
   static List<String> backendVersion(String backend, CommandExecutor executor) {
     String executable = ExecutorSupport.resolveExecutable(backend);
-    List<String> lines = new ArrayList<>();
     try {
-      int code = executor.execute(List.of(executable, "version"), null, Map.of(), lines::add);
-      if (code != 0) {
-        return List.of(backend + ": unavailable (exit " + code + ")");
+      CommandExecutor.Result result = executor.capture(List.of(executable, "version"), null, Map.of());
+      if (result.exitCode() != 0) {
+        return List.of(backend + ": unavailable (exit " + result.exitCode() + ")");
       }
-      return lines.isEmpty() ? List.of(backend + ": unknown") : List.copyOf(lines);
+      List<String> lines = result.stdout().isEmpty()
+        ? List.of()
+        : result.stdout().lines().filter(l -> !l.isEmpty()).toList();
+      return lines.isEmpty() ? List.of(backend + ": unknown") : lines;
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       return List.of(backend + ": unavailable (" + e.getMessage() + ")");
