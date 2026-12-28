@@ -1999,11 +1999,20 @@ class SystemExecutorTest {
     Backup backup = new Backup(manager, volumeSource(), destination(), "secret", null, null, null, null, List.of());
     Restore restore = new Restore(manager, destination(), volumeRestored(), "secret", null, List.of(), List.of());
     Replicate replicate = new Replicate(manager, source(), destination(), null, List.of(), List.of());
+    Replicate encrypted = new Replicate(manager, volumeSource(), destination(), null, List.of(), List.of());
+    encrypted.encrypt("pass", null, Rclone.Encryption.options("@default"), false);
     Equalize equalize = new Equalize(manager, volumeSource(), destination(), null, List.of(), List.of());
-    assertEquals(List.of(Repair.UNLOCK_STALE, Repair.UNLOCK_ALL), Repair.operationsFor(backup));
-    assertEquals(List.of(Repair.UNLOCK_STALE, Repair.UNLOCK_ALL), Repair.operationsFor(restore));
+    Equalize encryptedEqualize = new Equalize(manager, volumeSource(), destination(), null, List.of(), List.of());
+    encryptedEqualize.encrypt("pass", null, Rclone.Encryption.options("@default"), false);
+
+    assertEquals(List.of(Repair.UNLOCK_STALE, Repair.UNLOCK_ALL, Repair.REPAIR_STATE, Repair.REPAIR_INDEX, Repair.REPAIR_SNAPSHOTS, Repair.RESTORE_RESTIC_CREDENTIALS),
+      Repair.operationsFor(backup));
+    assertEquals(List.of(Repair.UNLOCK_STALE, Repair.UNLOCK_ALL, Repair.REPAIR_STATE, Repair.REPAIR_INDEX, Repair.REPAIR_SNAPSHOTS, Repair.RESTORE_RESTIC_CREDENTIALS),
+      Repair.operationsFor(restore));
     assertEquals(List.of(), Repair.operationsFor(replicate));
-    assertEquals(List.of(Repair.RESYNC), Repair.operationsFor(equalize));
+    assertEquals(List.of(Repair.RESTORE_RCLONE_CREDENTIALS), Repair.operationsFor(encrypted));
+    assertEquals(List.of(Repair.BISYNC_CLEANUP, Repair.RESYNC), Repair.operationsFor(equalize));
+    assertEquals(List.of(Repair.BISYNC_CLEANUP, Repair.RESYNC, Repair.RESTORE_RCLONE_CREDENTIALS), Repair.operationsFor(encryptedEqualize));
   }
 
   @Test
@@ -2335,5 +2344,284 @@ class SystemExecutorTest {
     recorder.simulatedStderr = List.of("NOTICE: noisy stderr");
 
     assertEquals(List.of("rclone v1.76.1"), SystemExecutor.backendVersion("rclone", recorder));
+  }
+
+  @Test
+  void bisyncCleanupPreservesBaselineAndSupportsSimulation() throws IOException {
+    Equalize equalize = new Equalize(manager, volumeSource(), destination(), null, List.of(), List.of());
+    Path wd = equalize.workdir();
+    Files.createDirectories(wd);
+    String session = Equalize.rcloneSessionName(volumeSource().processOpts(), destination().processOpts());
+    Path baseline1 = wd.resolve(session + ".path1.lst");
+    Path baseline2 = wd.resolve(session + ".path2.lst");
+    Path lck = wd.resolve(session + ".lck");
+    Path lstErr = wd.resolve(session + ".lst-err");
+    Path lstNew = wd.resolve(session + ".lst-new");
+    Files.writeString(baseline1, "b1");
+    Files.writeString(baseline2, "b2");
+    Files.writeString(lck, "lock");
+    Files.writeString(lstErr, "err");
+    Files.writeString(lstNew, "new");
+
+    // Diagnose recommends bisync-cleanup when transient crash files sit alongside a baseline
+    Repair.Diagnosis diag = Repair.diagnose(equalize);
+    assertFalse(diag.findings().isEmpty());
+    assertEquals(Repair.BISYNC_CLEANUP, diag.recommended().getFirst());
+
+    SystemExecutor executor = new SystemExecutor(new RecordingCommandExecutor());
+    // Dry-run and simulation must not remove any files
+    List<String> simOut = new ArrayList<>();
+    assertTrue(executor.repair(equalize, Repair.BISYNC_CLEANUP, true, simOut::add));
+    assertTrue(Files.exists(lck) && Files.exists(lstErr) && Files.exists(lstNew));
+    manager.simulate = true;
+    assertTrue(executor.repair(equalize, Repair.BISYNC_CLEANUP, false, null));
+    assertTrue(Files.exists(lck) && Files.exists(lstErr) && Files.exists(lstNew));
+    manager.simulate = false;
+
+    // Real cleanup removes only transient artifacts and keeps baselines intact
+    assertTrue(executor.repair(equalize, Repair.BISYNC_CLEANUP, false, null));
+    assertTrue(Files.exists(baseline1) && Files.exists(baseline2));
+    assertFalse(Files.exists(lck) || Files.exists(lstErr) || Files.exists(lstNew));
+  }
+
+  @Test
+  void equalizeResyncSupportsResyncModeAndRefusesMissingCredentials() throws IOException {
+    Equalize equalize = new Equalize(manager, volumeSource(), destination(), null, List.of(), List.of());
+    RecordingCommandExecutor recorder = new RecordingCommandExecutor();
+    SystemExecutor executor = new SystemExecutor(recorder);
+
+    assertTrue(executor.repair(equalize, Repair.RESYNC, new Repair.Input(null, null, null, "newer"), false, null));
+    List<String> cmd = recorder.invocations.getLast().command();
+    assertTrue(cmd.contains("--resync-mode"));
+    assertEquals("newer", cmd.get(cmd.indexOf("--resync-mode") + 1));
+
+    // Encrypted equalize with deleted volume/keyring token must refuse resync before touching workdir
+    Path encDir = Files.createDirectories(dir.resolve("eq-enc"));
+    Equalize encEq = new Equalize(manager, volumeSource(), Endpoints.parse(manager, "local:" + encDir), null, List.of(), List.of());
+    encEq.encrypt("pass", null, Rclone.Encryption.options("@default"), false);
+    manager.commit(encEq);
+    // Simulate keyring/vault deletion via reload without stored token
+    volume.removeVault(encEq.tag());
+    manager.commit();
+    Manager reloaded = new Manager().restore(List.of(dir.resolve("volume")));
+    Equalize missingEq = (Equalize) reloaded.task(encEq.tag());
+    assertTrue(missingEq.hasMissingCredentials());
+    assertEquals(Repair.RESTORE_RCLONE_CREDENTIALS, Repair.diagnose(missingEq).recommended().getFirst());
+
+    Path realWd = missingEq.workdir();
+    Files.createDirectories(realWd);
+    Path keep = realWd.resolve("keep.path1.lst");
+    Files.writeString(keep, "baseline");
+    List<String> errOut = new ArrayList<>();
+    assertFalse(new SystemExecutor(recorder).repair(missingEq, Repair.RESYNC, false, errOut::add));
+    assertTrue(Files.exists(keep), "resync refusal must preserve existing baseline");
+    assertTrue(errOut.stream().anyMatch(l -> l.contains("restore encryption password")));
+  }
+
+  @Test
+  void resticMissingTokenAutoHealsFromOnlineSiblingAndSupportsCredentialRestore() throws IOException {
+    Path repoDir = Files.createDirectories(dir.resolve("heal-missing-repo"));
+    Endpoint repo = Endpoints.parse(manager, "local:" + repoDir);
+    Backup owner = new Backup(manager, volumeSource(), repo, "right-secret", null, null, null, null, List.of());
+    Backup sibling = new Backup(manager, Endpoints.parse(manager, ":" + volume.tag() + ":other"), repo, "right-secret", null, null, null, null, List.of());
+    CommandExecutor verifier = new CommandExecutor() {
+      @Override
+      public int execute(List<String> command, Path workingDirectory, Map<String, String> environment, Consumer<String> output) {
+        if (command.contains("cat")) {
+          return "right-secret".equals(environment.get("RESTIC_PASSWORD")) ? 0 : 12;
+        }
+        return 0;
+      }
+
+      @Override
+      public Result capture(List<String> command, Path workingDirectory, Map<String, String> environment) {
+        return new Result(0, "", "");
+      }
+    };
+    manager.backendExecutor(new SystemExecutor(verifier));
+    Files.writeString(repoDir.resolve("config"), "stub");
+    manager.commit(owner);
+    manager.commit(sibling);
+
+    // Drop owner's stored vault entry to simulate keyring deletion
+    volume.removeVault(owner.tag());
+    manager.commit();
+    Manager reloaded = new Manager().restore(List.of(dir.resolve("volume")));
+    Backup broken = (Backup) reloaded.task(owner.tag());
+    assertTrue(broken.hasMissingCredentials());
+
+    reloaded.backendExecutor(new SystemExecutor(verifier));
+
+    // Simulation mode must NOT persist healed token
+    reloaded.simulate = true;
+    assertTrue(reloaded.repair(broken, Repair.RESTORE_RESTIC_CREDENTIALS, new Repair.Input("right-secret", null, false, null), true, null));
+    assertTrue(broken.hasMissingCredentials(), "simulated credential restore must not persist");
+
+    // Wrong password rejected cleanly
+    assertFalse(reloaded.repair(broken, Repair.RESTORE_RESTIC_CREDENTIALS, new Repair.Input("wrong", null, false, null), false, null));
+    assertTrue(broken.hasMissingCredentials());
+
+    // Real repair with empty password auto-heals from online sibling
+    reloaded.simulate = false;
+    assertTrue(reloaded.repair(broken, Repair.RESTORE_RESTIC_CREDENTIALS, Repair.Input.EMPTY, false, null));
+    assertFalse(broken.hasMissingCredentials());
+    assertEquals("right-secret", broken.password());
+
+    // Drop token again and verify run auto-heals via ResticCredentials.healStaleToken
+    reloaded.volume(volume.tag()).removeVault(broken.tag());
+    reloaded.commit();
+    Manager reloaded2 = new Manager().restore(List.of(dir.resolve("volume")));
+    reloaded2.backendExecutor(new SystemExecutor(verifier));
+    Backup broken2 = (Backup) reloaded2.task(owner.tag());
+    assertTrue(broken2.hasMissingCredentials());
+    assertTrue(reloaded2.process(broken2.tag()), "backup must auto-heal missing token from sibling");
+    assertFalse(broken2.hasMissingCredentials());
+  }
+
+  @Test
+  void rcloneCryptCredentialRestoreVerifiesBeforeSavingAndSupportsSimulation() throws IOException {
+    Path encDir = Files.createDirectories(dir.resolve("crypt-recover"));
+    Copy task = new Copy(manager, volumeSource(), Endpoints.parse(manager, "local:" + encDir), null, List.of(), List.of());
+    task.encrypt("good-pw", "good-salt", Rclone.Encryption.options("@default"), false);
+    manager.commit(task);
+    Files.writeString(encDir.resolve("encrypted-file"), "ciphertext");
+
+    volume.removeVault(task.tag());
+    manager.commit();
+    Manager reloaded = new Manager().restore(List.of(dir.resolve("volume")));
+    Copy broken = (Copy) reloaded.task(task.tag());
+    assertTrue(broken.hasMissingCredentials());
+
+    CommandExecutor probe = new CommandExecutor() {
+      @Override
+      public int execute(List<String> command, Path workingDirectory, Map<String, String> environment, Consumer<String> output) {
+        if (command.contains("cat")) {
+          String pw = environment.get("RCLONE_CRYPT_PASSWORD");
+          return pw != null && "good-pw".equals(Passwords.rcloneReveal(pw)) ? 0 : 1;
+        }
+        return 0;
+      }
+
+      @Override
+      public Result capture(List<String> command, Path workingDirectory, Map<String, String> environment) {
+        if (command.contains("lsjson")) {
+          String pw = environment.get("RCLONE_CRYPT_PASSWORD");
+          if (pw != null && "good-pw".equals(Passwords.rcloneReveal(pw))) {
+            return new Result(0, "[{\"Path\":\"secret.txt\",\"IsDir\":false}]", "");
+          }
+          return new Result(1, "", "failed to authenticate");
+        }
+        return new Result(0, "", "");
+      }
+    };
+    SystemExecutor executor = new SystemExecutor(probe);
+    reloaded.backendExecutor(executor);
+
+    // Wrong password rejected without storing
+    assertFalse(executor.repair(broken, Repair.RESTORE_RCLONE_CREDENTIALS, new Repair.Input("bad-pw", null, false, null), false, null));
+    assertTrue(broken.hasMissingCredentials());
+
+    // Dry-run / simulated verification succeeds without writing
+    assertTrue(executor.repair(broken, Repair.RESTORE_RCLONE_CREDENTIALS, new Repair.Input("good-pw", "good-salt", false, null), true, null));
+    assertTrue(broken.hasMissingCredentials());
+
+    // Real repair verifies and restores into volume vault
+    assertTrue(executor.repair(broken, Repair.RESTORE_RCLONE_CREDENTIALS, new Repair.Input("good-pw", "good-salt", false, null), false, null));
+    assertFalse(broken.hasMissingCredentials());
+    assertEquals("good-pw", ((Rclone) broken).encryption().password());
+    assertEquals("good-salt", ((Rclone) broken).encryption().password2());
+  }
+
+  @Test
+  void resticRepairStateIndexAndSnapshotsSupportDryRunAndSimulation() throws IOException {
+    Path repoDir = Files.createDirectories(dir.resolve("repair-ops-repo"));
+    RecordingCommandExecutor recorder = new RecordingCommandExecutor();
+    SystemExecutor executor = new SystemExecutor(recorder);
+    manager.backendExecutor(executor);
+    Files.writeString(repoDir.resolve("config"), "stub");
+    Path stateFile = repoDir.resolve(ResticRepositoryState.FILENAME);
+    Files.writeString(stateFile, "{corrupt-json");
+
+    Backup backup = new Backup(manager, volumeSource(), Endpoints.parse(manager, "local:" + repoDir), "secret", null, null, null, null, List.of());
+    manager.commit(backup);
+
+    Repair.Diagnosis diag = Repair.diagnose(backup);
+    assertEquals(Repair.REPAIR_STATE, diag.recommended().getFirst());
+
+    // repair-state dry-run preserves corrupt file; real rebuilds valid JSON
+    assertTrue(executor.repair(backup, Repair.REPAIR_STATE, true, null));
+    assertEquals("{corrupt-json", Files.readString(stateFile));
+    assertTrue(executor.repair(backup, Repair.REPAIR_STATE, false, null));
+    assertFalse(ResticRepositoryState.load(repoDir).isCorruptOrMissing());
+
+    // repair-index runs 'check' on dry-run and 'repair index' on real
+    assertTrue(executor.repair(backup, Repair.REPAIR_INDEX, true, null));
+    assertTrue(recorder.invocations.getLast().command().contains("check"));
+    assertTrue(executor.repair(backup, Repair.REPAIR_INDEX, false, null));
+    assertTrue(recorder.invocations.getLast().command().contains("repair"));
+    assertTrue(recorder.invocations.getLast().command().contains("index"));
+
+    // repair-snapshots runs 'repair snapshots --dry-run' on dry-run and without --dry-run on real
+    assertTrue(executor.repair(backup, Repair.REPAIR_SNAPSHOTS, true, null));
+    List<String> snapDry = recorder.invocations.getLast().command();
+    assertTrue(snapDry.contains("repair") && snapDry.contains("snapshots") && snapDry.contains("--dry-run"));
+    assertTrue(executor.repair(backup, Repair.REPAIR_SNAPSHOTS, false, null));
+    List<String> snapReal = recorder.invocations.getLast().command();
+    assertTrue(snapReal.contains("repair") && snapReal.contains("snapshots") && !snapReal.contains("--dry-run"));
+  }
+
+  @Test
+  void autoRepairChecksHealthSkipsPasswordPromptWhenValidAndSimulatesSafely() throws IOException {
+    Path repoDir = Files.createDirectories(dir.resolve("auto-repair-repo"));
+    List<List<String>> executed = new ArrayList<>();
+    CommandExecutor backend = new CommandExecutor() {
+      @Override
+      public int execute(List<String> command, Path workingDirectory, Map<String, String> environment, Consumer<String> output) {
+        executed.add(command);
+        if (command.contains("cat")) {
+          return "secret".equals(environment.get("RESTIC_PASSWORD")) ? 0 : 12;
+        }
+        return 0;
+      }
+
+      @Override
+      public Result capture(List<String> command, Path workingDirectory, Map<String, String> environment) {
+        if (command.contains("list") && command.contains("locks")) {
+          return new Result(0, "deadlock123", "");
+        }
+        if (command.contains("check")) {
+          return new Result(0, "", "");
+        }
+        return new Result(0, "", "");
+      }
+    };
+    manager.backendExecutor(new SystemExecutor(backend));
+    Files.writeString(repoDir.resolve("config"), "stub");
+    Path stateFile = repoDir.resolve(ResticRepositoryState.FILENAME);
+    Files.writeString(stateFile, "{corrupt-json");
+
+    Backup backup = new Backup(manager, volumeSource(), Endpoints.parse(manager, "local:" + repoDir), "secret", null, null, null, null, List.of());
+    manager.commit(backup);
+
+    // Health check sees passing password -> promptFix must stay null (never asks for password)
+    Repair.HealthReport report = manager.checkHealth(backup, null);
+    assertFalse(report.isHealthy());
+    assertNull(report.promptFix(), "must not prompt for password when stored password already passes");
+    assertEquals(List.of(Repair.REPAIR_STATE, Repair.UNLOCK_STALE), report.autoFixes());
+
+    // Simulated autoRepair writes nothing and does not invoke real unlock
+    manager.simulate = true;
+    assertTrue(manager.autoRepair(backup, Repair.Input.EMPTY, false, null));
+    assertEquals("{corrupt-json", Files.readString(stateFile));
+    assertFalse(executed.stream().anyMatch(cmd -> cmd.contains("unlock")), "simulated autoRepair must not run restic unlock");
+
+    // Real autoRepair fixes state and runs stale unlock automatically
+    manager.simulate = false;
+    assertTrue(manager.autoRepair(backup, Repair.Input.EMPTY, false, null));
+    assertFalse(ResticRepositoryState.load(repoDir).isCorruptOrMissing());
+    assertTrue(executed.stream().anyMatch(cmd -> cmd.contains("unlock")));
+
+    // Explicit restore-credentials with empty input also succeeds without asking when stored password passes
+    assertTrue(manager.repair(backup, Repair.RESTORE_RESTIC_CREDENTIALS, Repair.Input.EMPTY, false, null));
   }
 }

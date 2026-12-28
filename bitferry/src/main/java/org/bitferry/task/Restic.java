@@ -116,10 +116,19 @@ public abstract class Restic extends Task {
     return credentials.hasPending();
   }
 
-  /// The restic tasks keep the repository password within the vault.
+  /// Whether the task keeps the repository password within the vault.
   @Override
   public boolean usesVault() {
     return true;
+  }
+
+  @Override
+  public boolean hasMissingCredentials() {
+    return credentials.isMissing();
+  }
+
+  void restoreCredentials(String password, Boolean toKeyring, boolean simulate) {
+    credentials.restore(password, null, toKeyring, simulate);
   }
 
   /// The repository password rotates on the existing restic tasks.

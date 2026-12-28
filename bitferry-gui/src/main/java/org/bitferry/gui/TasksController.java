@@ -34,6 +34,7 @@ public final class TasksController {
     final StringProperty destination = new SimpleStringProperty();
     final StringProperty status = new SimpleStringProperty();
     final boolean intact;
+    final boolean missingCredentials;
     final StringProperty vault = new SimpleStringProperty();
 
     Row(Task task) {
@@ -44,7 +45,8 @@ public final class TasksController {
       source.set(formatEndpoint(task.source()));
       destination.set(formatEndpoint(task.destination()));
       intact = task.isIntact();
-      status.set(intact ? "✓ intact" : "✗ stale");
+      missingCredentials = intact && task.hasMissingCredentials();
+      status.set(!intact ? "✗ stale" : missingCredentials ? "⚠ missing password" : "✓ intact");
       try {
         Volume volume = task.vaultVolume();
         vault.set(volume.isLive() ? volume.tag() : volume.tag() + " (missing)");
@@ -261,7 +263,7 @@ public final class TasksController {
 
       private void updateColors() {
         Row row = getTableRow() != null && getTableRow().getItem() instanceof Row r ? r : null;
-        label.setTextFill(row != null ? statusColor(row.intact, onSelectionBar(this)) : EndpointTableCell.pathColor(false));
+        label.setTextFill(row != null ? statusColor(row.intact && !row.missingCredentials, onSelectionBar(this)) : EndpointTableCell.pathColor(false));
       }
     });
     table.setRowFactory(tv -> {

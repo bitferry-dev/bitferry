@@ -59,6 +59,57 @@ final class ResticExecutor {
     return repository.unlock(restic, removeAll, dryRun, output);
   }
 
+  boolean repairState(Restic restic, boolean dryRun, Consumer<String> output) {
+    return repository.repairState(restic, dryRun, output);
+  }
+
+  boolean repairIndex(Restic restic, boolean dryRun, Consumer<String> output) {
+    return repository.repairIndex(restic, credentials, dryRun, output);
+  }
+
+  boolean repairSnapshots(Restic restic, boolean dryRun, Consumer<String> output) {
+    return repository.repairSnapshots(restic, credentials, dryRun, output);
+  }
+
+  boolean restoreCredentials(Restic restic, Repair.Input input, boolean dryRun, Consumer<String> output) {
+    return credentials.restoreCredentials(restic, input, dryRun, output);
+  }
+
+  Repair.HealthReport checkHealth(Restic restic, Consumer<String> output) {
+    return repository.checkHealth(restic, credentials, output);
+  }
+
+  boolean autoRepair(Restic restic, Repair.Input input, boolean dryRun, Consumer<String> output) {
+    Repair.HealthReport report = checkHealth(restic, output);
+    if (report.isHealthy()) {
+      if (output != null) output.accept("No repairs needed for task " + restic.tag());
+      return true;
+    }
+    Repair.Input resolved = input == null ? Repair.Input.EMPTY : input;
+    if (report.promptFix() != null && (resolved.password() == null || resolved.password().isEmpty())) {
+      if (output != null) {
+        output.accept("Repository password is required to complete repair for task " + restic.tag());
+      }
+      return false;
+    }
+    boolean ok = true;
+    if (report.promptFix() != null) {
+      ok = credentials.restoreCredentials(restic, resolved, dryRun, output);
+      if (!ok) return false;
+    }
+    for (Repair.Operation op : report.autoFixes()) {
+      boolean stepOk = switch (op.id()) {
+        case "restore-credentials" -> credentials.restoreCredentials(restic, resolved, dryRun, output);
+        case "repair-state" -> repository.repairState(restic, dryRun, output);
+        case "unlock-stale" -> repository.unlock(restic, false, dryRun, output);
+        case "repair-index" -> repository.repairIndex(restic, credentials, dryRun, output);
+        default -> true;
+      };
+      ok = ok && stepOk;
+    }
+    return ok;
+  }
+
   List<String> backupCommand(Backup backup) {
     return ResticCommands.backupCommand(backup);
   }
@@ -130,7 +181,7 @@ final class ResticExecutor {
     // The exit code 3 is tolerated: restic reports the snapshot written with some
     // source files unreadable - a partial success (the outright failure would skip
     // the maintenance recording and skew the backups_since_maintenance cadence)
-    Task.Outcome outcome = ExecutorSupport.execute(commandExecutor, manager, cmd, cwd, backup.processEnvironment(), backup.tag(), output, 3);
+    Task.Outcome outcome = ExecutorSupport.execute(commandExecutor, manager, cmd, cwd, resolveEnvironment(backup, repo, output), backup.tag(), output, 3);
     if (outcome == Task.Outcome.FAILURE) {
       // The stored token may have gone stale (the password rotated by a co-repository
       // task while this volume was absent): re-sync from a sibling and retry once
@@ -154,7 +205,7 @@ final class ResticExecutor {
   Task.Outcome serveBackup(Backup backup, Consumer<String> output) {
     Manager manager = backup.manager();
     String repo = backup.destination().processOpts();
-    Map<String, String> environment = backup.processEnvironment();
+    Map<String, String> environment = resolveEnvironment(backup, repo, output);
 
     ExecutorSupport.info(manager, output, () -> "Servicing the Restic repository " + repo);
 
@@ -211,6 +262,16 @@ final class ResticExecutor {
     return Task.Outcome.SUCCESS;
   }
 
+  private Map<String, String> resolveEnvironment(Restic restic, String repo, Consumer<String> output) {
+    try {
+      return restic.processEnvironment();
+    } catch (BitferryError e) {
+      if (!credentials.healStaleToken(restic, repo)) throw e;
+      if (output != null) output.accept("Recovered missing repository password from co-repository task");
+      return restic.processEnvironment();
+    }
+  }
+
   /// Execute one repository-authenticated service phase, healing a stale rotated password token
   /// once on the first failing command if Step 1 was skipped or stale.
   private boolean executeServiceStep(Backup backup, String repo, List<String> cmd,
@@ -230,7 +291,7 @@ final class ResticExecutor {
   Task.Outcome serveRestore(Restore restore, Consumer<String> output) {
     Manager manager = restore.manager();
     String repo = restore.source().processOpts();
-    Map<String, String> environment = restore.processEnvironment();
+    Map<String, String> environment = resolveEnvironment(restore, repo, output);
 
     ExecutorSupport.info(manager, output, () -> "Checking the Restic repository " + repo);
 
@@ -263,7 +324,7 @@ final class ResticExecutor {
     });
 
     List<String> cmd = restoreCommand(restore);
-    Task.Outcome outcome = ExecutorSupport.execute(commandExecutor, manager, cmd, null, restore.processEnvironment(), restore.tag(), output);
+    Task.Outcome outcome = ExecutorSupport.execute(commandExecutor, manager, cmd, null, resolveEnvironment(restore, repo, output), restore.tag(), output);
     if (!outcome.ok() && credentials.healStaleToken(restore, repo)) {
       outcome = ExecutorSupport.execute(commandExecutor, manager, cmd, null, restore.processEnvironment(), restore.tag(), output);
     }

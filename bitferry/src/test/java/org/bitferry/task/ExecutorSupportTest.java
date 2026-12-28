@@ -95,4 +95,24 @@ class ExecutorSupportTest {
       manager, cmd, null, Map.of(), "t", out3::add));
     assertTrue(out3.stream().noneMatch(line -> line.contains("repair action")));
   }
+
+  @Test
+  void enhancedRepairHintsClassifyCredentialsBisyncAndIndexErrors() {
+    Manager manager = new Manager();
+
+    List<String> pwOut = new ArrayList<>();
+    ExecutorSupport.execute(reporting(List.of("Fatal: wrong password or no key found"), 12),
+      manager, List.of("restic", "backup"), null, Map.of(), "t", pwOut::add);
+    assertTrue(pwOut.stream().anyMatch(l -> l.contains("restore-credentials")), () -> "missing password hint: " + pwOut);
+
+    List<String> bisyncOut = new ArrayList<>();
+    ExecutorSupport.execute(reporting(List.of("ERROR: Bisync aborted. Cannot find prior Path1 or Path2 listings"), 1),
+      manager, List.of("rclone", "bisync"), null, Map.of(), "t", bisyncOut::add);
+    assertTrue(bisyncOut.stream().anyMatch(l -> l.contains("bisync-cleanup")), () -> "missing bisync hint: " + bisyncOut);
+
+    List<String> idxOut = new ArrayList<>();
+    ExecutorSupport.execute(reporting(List.of("error: pack abcdef does not exist"), 1),
+      manager, List.of("restic", "backup"), null, Map.of(), "t", idxOut::add);
+    assertTrue(idxOut.stream().anyMatch(l -> l.contains("repair-index")), () -> "missing index hint: " + idxOut);
+  }
 }

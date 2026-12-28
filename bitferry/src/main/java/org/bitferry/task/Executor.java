@@ -4,6 +4,7 @@ import org.bitferry.Manager;
 import org.bitferry.endpoint.Endpoint;
 
 import java.lang.System.Logger.Level;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.*;
 
@@ -94,9 +95,45 @@ public interface Executor {
   /// backends providing the operations listed in [Repair#operationsFor] implement
   /// the dispatch.
   default boolean repair(Task task, Repair.Operation operation, boolean dryRun, Consumer<String> output) {
+    return repair(task, operation, Repair.Input.EMPTY, dryRun, output);
+  }
+
+  /// Execute the given repair operation ([Repair]) with optional user-supplied parameters
+  /// (passwords, keyring target, bisync resync mode). Dry-run and simulation modes avoid
+  /// mutating disk, keyring, or repository state while still validating inputs when possible.
+  default boolean repair(Task task, Repair.Operation operation, Repair.Input input, boolean dryRun, Consumer<String> output) {
     String message = "Repair operation " + operation.id() + " is not supported for task " + task.tag() + " (" + task.backend() + ")";
     if (output != null) output.accept(message);
     return false;
+  }
+
+  /// Run an automated read-only health check across credentials, locks, metadata,
+  /// and repository/bisync state without modifying persistent storage.
+  default Repair.HealthReport checkHealth(Task task, Consumer<String> output) {
+    Repair.Diagnosis diag = Repair.diagnose(task);
+    List<Repair.HealthCheck> checks = new ArrayList<>();
+    for (String finding : diag.findings()) {
+      checks.add(new Repair.HealthCheck("Task", false, finding,
+        diag.recommended().isEmpty() ? null : diag.recommended().getFirst()));
+    }
+    if (checks.isEmpty()) {
+      checks.add(new Repair.HealthCheck("Task", task.isIntact(),
+        task.isIntact() ? "Task is healthy" : "One or more task volumes are offline", null));
+    }
+    List<Repair.Operation> auto = diag.recommended().stream()
+      .filter(op -> !op.destructive() && op.prompt() == Repair.PromptKind.NONE && !diag.findings().isEmpty())
+      .toList();
+    Repair.Operation prompt = diag.recommended().stream()
+      .filter(op -> op.prompt() == Repair.PromptKind.RESTIC_PASSWORD || op.prompt() == Repair.PromptKind.RCLONE_CRYPT_PAIR)
+      .filter(op -> task.hasMissingCredentials())
+      .findFirst().orElse(null);
+    return new Repair.HealthReport(List.copyOf(checks), auto, prompt, List.of());
+  }
+
+  /// Execute all safe automated fixes identified by [checkHealth], respecting
+  /// dry-run and simulation modes. Returns true if the task is healthy or repaired.
+  default boolean autoRepair(Task task, Repair.Input input, boolean dryRun, Consumer<String> output) {
+    return checkHealth(task, output).isHealthy();
   }
 
   /// Return the command lines about to execute for the task.

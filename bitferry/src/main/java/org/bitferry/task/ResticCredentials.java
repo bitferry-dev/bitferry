@@ -1,6 +1,7 @@
 package org.bitferry.task;
 
 import org.bitferry.*;
+import org.bitferry.vault.*;
 import java.io.*;
 import java.lang.System.Logger.Level;
 import java.nio.ByteBuffer;
@@ -8,6 +9,7 @@ import java.nio.channels.FileChannel;
 import java.nio.file.*;
 import java.nio.file.attribute.*;
 import java.util.*;
+import java.util.function.Consumer;
 import tools.jackson.databind.JsonNode;
 
 /// Restic repository key management, password rotation, stale-token auto-healing, and
@@ -77,26 +79,119 @@ final class ResticCredentials {
     return updateRepositoryState(restic, repoDir, registered);
   }
 
-  /// Re-sync the stored repository token of a task when it went stale: the repository
-  /// password may have been rotated by a co-repository task while this task's volume
-  /// was absent. The adoption is conservative: the task's own password must fail the
-  /// repository first, and another registered co-repository task's password must
-  /// verifiably open it. Return true when the token was replaced (the caller retries
-  /// the failed invocation).
-  boolean healStaleToken(Restic task, String repo) {
-    Manager manager = task.manager();
-    if (manager.simulate) return false;
-    String own;
+  /// Restore missing or stale credentials for a Restic task without rotating repository
+  /// keys. Supports dry-run and simulation previews (verifies candidate or sibling
+  /// passwords read-only via `restic cat config` without modifying vaults or keyring).
+  boolean restoreCredentials(Restic restic, Repair.Input input, boolean dryRun, Consumer<String> output) {
+    Manager manager = restic.manager();
+    boolean simulated = dryRun || manager.simulate;
+    String repo = ResticCommands.repoPath(restic);
+    Path repoDir = Path.of(repo);
+    if (!Files.isDirectory(repoDir) || !ResticRepository.hasRepository(repo)) {
+      String msg = "Invalid Restic repository at " + repo;
+      if (output != null) output.accept(msg);
+      return false;
+    }
+    String candidate = input != null ? input.password() : null;
+    if (candidate == null || candidate.isEmpty()) {
+      // If the currently stored password already opens the repository, never ask for one
+      if (isStoredPasswordValid(restic)) {
+        if (output != null) {
+          output.accept("Stored repository password already opens " + repo + " (no change needed)");
+        }
+        return true;
+      }
+      SiblingMatch sibling = findSiblingPassword(restic, repo);
+      if (sibling != null) {
+        if (simulated) {
+          if (output != null) {
+            output.accept("Found valid repository password from co-repository task " + sibling.tag()
+              + "; would restore credentials for task " + restic.tag() + " (simulated - nothing was written)");
+          }
+          return true;
+        }
+        restic.restoreCredentials(sibling.password(), input != null ? input.keyring() : null, false);
+        manager.commit();
+        if (output != null) {
+          output.accept("Restored repository password for task " + restic.tag() + " from sibling task " + sibling.tag());
+        }
+        return true;
+      }
+      String msg = "No stored or co-repository password found; provide the repository password to restore credentials for task " + restic.tag();
+      if (output != null) output.accept(msg);
+      return false;
+    }
+
+    if (!testPassword(manager, repo, candidate)) {
+      String msg = "Restic repository at " + repo + " does not accept the provided password";
+      if (output != null) output.accept(msg);
+      return false;
+    }
+
+    Boolean targetKeyring = input.keyring();
+    if (Boolean.TRUE.equals(targetKeyring) && !KeyringVault.INSTANCE.available()) {
+      String msg = "No usable OS keyring on this host - password storage in the keyring is unavailable";
+      if (output != null) output.accept(msg);
+      return false;
+    }
+    String storeName = Boolean.TRUE.equals(targetKeyring) ? "the OS keyring"
+      : Boolean.FALSE.equals(targetKeyring) ? "the Bitferry volume vault"
+      : (restic.vaultProvider().orElse(Vault.volume()) == Vault.keyring() ? "the OS keyring" : "the Bitferry volume vault");
+
+    if (simulated) {
+      if (output != null) {
+        output.accept("Verified password against Restic repository " + repo + "; would store credentials in "
+          + storeName + " for task " + restic.tag() + " (simulated - nothing was written)");
+      }
+      return true;
+    }
+
+    restic.restoreCredentials(candidate, targetKeyring, false);
+    for (Task t : manager.liveTasks().values()) {
+      if (t == restic || !t.isIntact() || !(t instanceof Restic other)) continue;
+      if (!Restic.sameRepository(repo, ResticCommands.repoPath(other))) continue;
+      boolean needsHeal;
+      try {
+        needsHeal = other.hasMissingCredentials() || !testPassword(manager, repo, other.password());
+      } catch (BitferryError e) {
+        needsHeal = true;
+      }
+      if (needsHeal) {
+        other.restoreCredentials(candidate, null, false);
+        if (output != null) output.accept("Synchronized recovered password to co-repository task " + other.tag());
+      }
+    }
+    manager.commit();
+    if (output != null) {
+      output.accept("Verified password against Restic repository " + repo + " and stored in " + storeName);
+    }
+    return true;
+  }
+
+  boolean isStoredPasswordValid(Restic restic) {
+    if (restic.hasMissingCredentials()) return false;
     try {
-      own = task.password();
+      String own = restic.password();
+      return testPassword(restic.manager(), ResticCommands.repoPath(restic), own);
     } catch (BitferryError e) {
-      return false; // No token at all: the adoption cannot diagnose, let the failure stand
+      return false;
     }
-    if (testPassword(manager, repo, own)) {
-      return false; // The own token opens the repository: the failure is not an authentication one
-    }
-    // The live tasks only: the deletion tombstones are invisible for all the
-    // operations and must not donate their tokens
+  }
+
+  String findWorkingSiblingPassword(Restic restic) {
+    SiblingMatch match = findSiblingPassword(restic, ResticCommands.repoPath(restic));
+    return match != null ? match.password() : null;
+  }
+
+  String findWorkingSiblingTag(Restic restic) {
+    SiblingMatch match = findSiblingPassword(restic, ResticCommands.repoPath(restic));
+    return match != null ? match.tag() : null;
+  }
+
+  private record SiblingMatch(String tag, String password) {}
+
+  private SiblingMatch findSiblingPassword(Restic task, String repo) {
+    Manager manager = task.manager();
     for (Task t : manager.liveTasks().values()) {
       if (t == task || !(t.isIntact() && t instanceof Restic sibling)) continue;
       if (!Restic.sameRepository(repo, ResticCommands.repoPath(sibling))) continue;
@@ -104,14 +199,36 @@ final class ResticCredentials {
       try {
         candidate = sibling.password();
       } catch (BitferryError e) {
-        continue; // The sibling holds no token: skip it
+        continue; // Sibling holds no token
       }
       if (testPassword(manager, repo, candidate)) {
-        task.updatePassword(candidate);
-        LOG.log(Level.WARNING, () -> "Task " + task.tag() + " stored a stale Restic repository password (rotated by the Restic co-repository task "
-          + sibling.tag() + "); the token was re-synced automatically");
-        return true;
+        return new SiblingMatch(sibling.tag(), candidate);
       }
+    }
+    return null;
+  }
+
+  /// Re-sync the stored repository token of a task when it went stale or was deleted
+  /// from the keyring: the task's own password must fail or be absent first, and
+  /// another registered co-repository task's password must verifiably open it.
+  /// Never writes credentials in simulation mode.
+  boolean healStaleToken(Restic task, String repo) {
+    Manager manager = task.manager();
+    if (manager.simulate) return false;
+    try {
+      String own = task.password();
+      if (testPassword(manager, repo, own)) {
+        return false; // The own token opens the repository: not an auth or missing-token failure
+      }
+    } catch (BitferryError ignored) {
+      // Missing token (e.g. keyring deletion): attempt sibling recovery below
+    }
+    SiblingMatch match = findSiblingPassword(task, repo);
+    if (match != null) {
+      task.restoreCredentials(match.password(), null, false);
+      LOG.log(Level.WARNING, () -> "Task " + task.tag() + " recovered its Restic repository password from co-repository task "
+        + match.tag() + "; the stored token was updated automatically");
+      return true;
     }
     return false;
   }

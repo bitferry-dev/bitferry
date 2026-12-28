@@ -350,6 +350,237 @@ final class ResticRepository {
     return ExecutorSupport.execute(commandExecutor, manager, cmd, null, restic.processEnvironment(), restic.tag(), output).ok();
   }
 
+  /// Rebuild Bitferry's maintenance state file (`.bitferry.json`) from live intact tasks
+  /// sharing this repository. Dry-run and simulation inspect and report without writing.
+  boolean repairState(Restic restic, boolean dryRun, Consumer<String> output) {
+    Manager manager = restic.manager();
+    boolean simulated = dryRun || manager.simulate;
+    String repo = ResticCommands.repoPath(restic);
+    Path repoDir = Path.of(repo);
+    if (!Files.isDirectory(repoDir) || !hasRepository(repo)) {
+      String msg = "Invalid Restic repository at " + repo;
+      if (output != null) output.accept(msg);
+      return false;
+    }
+    List<String> coTags = new ArrayList<>();
+    for (Task t : manager.liveTasks().values()) {
+      if (t.isIntact() && t instanceof Restic other && Restic.sameRepository(repo, ResticCommands.repoPath(other))) {
+        coTags.add(other.tag());
+      }
+    }
+    ResticRepositoryState state = ResticRepositoryState.load(repoDir);
+    boolean corrupt = state.isCorruptOrMissing() && Files.exists(repoDir.resolve(ResticRepositoryState.FILENAME));
+    boolean changed = state.normalize(coTags);
+    if (simulated) {
+      if (output != null) {
+        output.accept((corrupt ? "Maintenance state file is unreadable/corrupt; " : "")
+          + "Would rebuild " + repoDir.resolve(ResticRepositoryState.FILENAME)
+          + " with task(s): " + (coTags.isEmpty() ? "(none)" : String.join(", ", coTags))
+          + " (simulated - nothing was written)");
+      }
+      return true;
+    }
+    if (changed || corrupt || !Files.exists(repoDir.resolve(ResticRepositoryState.FILENAME))) {
+      state.save(repoDir);
+      if (output != null) {
+        output.accept("Rebuilt repository maintenance state " + repoDir.resolve(ResticRepositoryState.FILENAME)
+          + " for task(s): " + (coTags.isEmpty() ? "(none)" : String.join(", ", coTags)));
+      }
+    } else if (output != null) {
+      output.accept("Repository maintenance state " + repoDir.resolve(ResticRepositoryState.FILENAME) + " is already up-to-date");
+    }
+    return true;
+  }
+
+  /// Rebuild the Restic repository index (`restic repair index`). Because `restic repair index`
+  /// offers no dry-run flag, dry-run/simulation executes a read-only `restic check` preview.
+  boolean repairIndex(Restic restic, ResticCredentials credentials, boolean dryRun, Consumer<String> output) {
+    Manager manager = restic.manager();
+    boolean simulated = dryRun || manager.simulate;
+    String repo = ResticCommands.repoPath(restic);
+    List<String> cmd = new ArrayList<>();
+    cmd.add(ResticCommands.resolveExecutable());
+    if (simulated) {
+      cmd.add("check");
+      if (output != null) {
+        output.accept("Dry run / simulation: verifying repository structure with 'restic check'; 'restic repair index' runs when executed for real");
+      }
+    } else {
+      cmd.add("repair");
+      cmd.add("index");
+    }
+    cmd.addAll(ResticCommands.commonOptions(manager));
+    cmd.add("-r");
+    cmd.add(repo);
+    return executeAuthenticatedRepair(restic, credentials, repo, cmd, output);
+  }
+
+  /// Run a read-only automated health check across credentials, maintenance state,
+  /// repository locks, and repository integrity. Never prompts for a password if
+  /// the stored or co-repository sibling password already opens the repository.
+  Repair.HealthReport checkHealth(Restic restic, ResticCredentials credentials, Consumer<String> output) {
+    Manager manager = restic.manager();
+    List<Repair.HealthCheck> checks = new ArrayList<>();
+    List<Repair.Operation> autoFixes = new ArrayList<>();
+    Repair.Operation promptFix = null;
+    List<Repair.Operation> destructiveFixes = new ArrayList<>(List.of(Repair.UNLOCK_ALL, Repair.REPAIR_SNAPSHOTS));
+
+    if (!restic.isIntact()) {
+      checks.add(new Repair.HealthCheck("Endpoints", false, "One or more task volumes are offline", null));
+      return new Repair.HealthReport(List.copyOf(checks), List.of(), null, List.of());
+    }
+    if (restic.isSimulatedPending()) {
+      checks.add(new Repair.HealthCheck("Repository", true, "Pending creation in simulation mode", null));
+      return new Repair.HealthReport(List.copyOf(checks), List.of(), null, List.of());
+    }
+
+    String repo = ResticCommands.repoPath(restic);
+    Path repoDir = Path.of(repo);
+    if (!Files.isDirectory(repoDir) || !hasRepository(repo)) {
+      checks.add(new Repair.HealthCheck("Repository", false, "No Restic repository found at " + repo, null));
+      return new Repair.HealthReport(List.copyOf(checks), List.of(), null, List.of());
+    }
+
+    // 1. Credentials check (stored password or co-repository sibling)
+    String workingPassword = null;
+    if (credentials.isStoredPasswordValid(restic)) {
+      workingPassword = restic.password();
+      checks.add(new Repair.HealthCheck("Credentials", true, "Repository password verified", null));
+    } else {
+      String siblingTag = credentials.findWorkingSiblingTag(restic);
+      if (siblingTag != null) {
+        workingPassword = credentials.findWorkingSiblingPassword(restic);
+        checks.add(new Repair.HealthCheck("Credentials", false,
+          "Password is missing or stale; can recover automatically from task " + siblingTag,
+          Repair.RESTORE_RESTIC_CREDENTIALS));
+        autoFixes.add(Repair.RESTORE_RESTIC_CREDENTIALS);
+      } else {
+        checks.add(new Repair.HealthCheck("Credentials", false,
+          "Stored repository password is missing or rejected by " + repo,
+          Repair.RESTORE_RESTIC_CREDENTIALS));
+        promptFix = Repair.RESTORE_RESTIC_CREDENTIALS;
+      }
+    }
+
+    // 2. Maintenance state check (.bitferry.json)
+    Path stateFile = repoDir.resolve(ResticRepositoryState.FILENAME);
+    if (Files.exists(stateFile) && ResticRepositoryState.load(repoDir).isCorruptOrMissing()) {
+      checks.add(new Repair.HealthCheck("Maintenance state", false,
+        "Maintenance state file (" + ResticRepositoryState.FILENAME + ") is unreadable", Repair.REPAIR_STATE));
+      autoFixes.add(Repair.REPAIR_STATE);
+    } else {
+      checks.add(new Repair.HealthCheck("Maintenance state", true, "Maintenance state is healthy", null));
+    }
+
+    // 3. Repository locks check (read-only via list locks --no-lock)
+    boolean hasLocks = false;
+    Map<String, String> lockEnv = workingPassword != null ? Map.of("RESTIC_PASSWORD", workingPassword) : Map.of();
+    try {
+      List<String> lockCmd = new ArrayList<>();
+      lockCmd.add(ResticCommands.resolveExecutable());
+      lockCmd.add("list");
+      lockCmd.add("locks");
+      lockCmd.add("--no-lock");
+      lockCmd.addAll(ResticCommands.commonOptions(manager));
+      lockCmd.add("-r");
+      lockCmd.add(repo);
+      CommandExecutor.Result lockResult = commandExecutor.capture(lockCmd, null, lockEnv);
+      if (lockResult.exitCode() == 0) {
+        hasLocks = !ResticCommands.nonEmptyLines(lockResult.stdout()).isEmpty();
+        if (hasLocks) {
+          checks.add(new Repair.HealthCheck("Locks", false,
+            "Active or stale lock(s) present in repository", Repair.UNLOCK_STALE));
+          autoFixes.add(Repair.UNLOCK_STALE);
+        } else {
+          checks.add(new Repair.HealthCheck("Locks", true, "No repository locks", null));
+        }
+      }
+    } catch (IOException | InterruptedException e) {
+      if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+    }
+
+    // 4. Integrity check (when a working password is available)
+    if (workingPassword != null) {
+      try {
+        List<String> checkCmd = new ArrayList<>();
+        checkCmd.add(ResticCommands.resolveExecutable());
+        checkCmd.add("check");
+        checkCmd.addAll(ResticCommands.commonOptions(manager));
+        checkCmd.add("-r");
+        checkCmd.add(repo);
+        CommandExecutor.Result checkResult = commandExecutor.capture(checkCmd, null, Map.of("RESTIC_PASSWORD", workingPassword));
+        if (checkResult.exitCode() == 0) {
+          checks.add(new Repair.HealthCheck("Repository integrity", true, "Repository structure and index verified", null));
+        } else {
+          List<String> diags = ResticCommands.diagnosticLines(checkResult);
+          String lower = String.join("\n", diags).toLowerCase(Locale.ROOT);
+          boolean lockFailure = lower.contains("already locked") || lower.contains("unable to create lock");
+          if (lockFailure) {
+            if (!hasLocks) {
+              checks.add(new Repair.HealthCheck("Locks", false,
+                "Repository is locked; stale lock cleanup recommended", Repair.UNLOCK_STALE));
+              autoFixes.add(Repair.UNLOCK_STALE);
+            }
+          } else {
+            String summary = ResticCommands.lastReport(diags);
+            checks.add(new Repair.HealthCheck("Repository integrity", false,
+              "Repository check failed" + (summary.isEmpty() ? "" : ": " + summary), Repair.REPAIR_INDEX));
+            autoFixes.add(Repair.REPAIR_INDEX);
+          }
+        }
+      } catch (IOException | InterruptedException e) {
+        if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+      }
+    }
+
+    if (output != null) {
+      for (Repair.HealthCheck check : checks) {
+        output.accept((check.healthy() ? "✓ " : "! ") + check.area() + ": " + check.summary());
+      }
+    }
+    return new Repair.HealthReport(List.copyOf(checks), List.copyOf(autoFixes), promptFix, List.copyOf(destructiveFixes));
+  }
+
+  /// Scan and repair broken Restic snapshots (`restic repair snapshots`), using Restic's
+  /// native `--dry-run` in preview and simulation modes.
+  boolean repairSnapshots(Restic restic, ResticCredentials credentials, boolean dryRun, Consumer<String> output) {
+    Manager manager = restic.manager();
+    boolean simulated = dryRun || manager.simulate;
+    String repo = ResticCommands.repoPath(restic);
+    List<String> cmd = new ArrayList<>();
+    cmd.add(ResticCommands.resolveExecutable());
+    cmd.add("repair");
+    cmd.add("snapshots");
+    if (simulated) {
+      cmd.add("--dry-run");
+    }
+    cmd.addAll(ResticCommands.commonOptions(manager));
+    cmd.add("-r");
+    cmd.add(repo);
+    return executeAuthenticatedRepair(restic, credentials, repo, cmd, output);
+  }
+
+  private boolean executeAuthenticatedRepair(Restic restic, ResticCredentials credentials, String repo,
+                                             List<String> cmd, Consumer<String> output) {
+    Manager manager = restic.manager();
+    Map<String, String> env;
+    try {
+      env = restic.processEnvironment();
+    } catch (BitferryError e) {
+      if (!credentials.healStaleToken(restic, repo)) {
+        if (output != null) output.accept(e.getMessage());
+        return false;
+      }
+      env = restic.processEnvironment();
+    }
+    Task.Outcome outcome = ExecutorSupport.execute(commandExecutor, manager, cmd, null, env, restic.tag(), output);
+    if (!outcome.ok() && credentials.healStaleToken(restic, repo)) {
+      if (output != null) output.accept("Retrying repair after restoring token from sibling task");
+      outcome = ExecutorSupport.execute(commandExecutor, manager, cmd, null, restic.processEnvironment(), restic.tag(), output);
+    }
+    return outcome.ok();
+  }
+
   // Whether the directory carries no entries at all (the ordinary-directory
   // misfire guard of the wipe)
   private static boolean isEmptyDirectory(Path directory) throws IOException {

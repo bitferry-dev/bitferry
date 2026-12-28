@@ -19,6 +19,7 @@ import org.junit.jupiter.api.*;
 import java.nio.file.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
@@ -1105,6 +1106,52 @@ class TasksControllerTest {
                     "Sidebar button '" + button.getText() + "' is narrower than its label prefWidth: width="
                         + button.getWidth() + ", pref=" + pref);
             }
+        });
+    }
+
+    @Test
+    void missingPasswordTaskDisplaysMissingStatusAndAllowsRepair() throws Exception {
+        Path root = Files.createTempDirectory("tasks-missing-pw-vol");
+        Path repoDir = Files.createTempDirectory("tasks-missing-pw-repo");
+        Manager setup = new Manager();
+        setup.backendExecutor(new SystemExecutor(new CommandExecutor() {
+            @Override
+            public int execute(List<String> command, Path workingDirectory, Map<String, String> environment, java.util.function.Consumer<String> output) {
+                return 0;
+            }
+
+            @Override
+            public Result capture(List<String> command, Path workingDirectory, Map<String, String> environment) {
+                return new Result(0, "[]", "");
+            }
+        }));
+        Volume vol = Volume.create(setup, root);
+        Backup backup = new Backup(setup, Endpoints.parse(setup, ":" + vol.tag() + ":"), Endpoints.parse(setup, "local:" + repoDir),
+            "secret", null, null, null, null, List.of());
+        setup.commit(backup);
+        vol.removeVault(backup.tag());
+        setup.commit();
+
+        Manager restored = new Manager().restore(List.of(root));
+        Task broken = restored.task(backup.tag());
+        assertTrue(broken.hasMissingCredentials());
+
+        onFx(() -> {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/tasks.fxml"));
+            loader.load();
+            TasksController controller = loader.getController();
+            controller.init(new AppContext(), new LogController(), (tags, serve) -> {});
+            controller.refresh(restored);
+
+            @SuppressWarnings("unchecked")
+            TableView<TasksController.Row> table = (TableView<TasksController.Row>) field(controller, "table");
+            assertEquals(1, table.getItems().size());
+            TasksController.Row row = table.getItems().getFirst();
+            assertEquals("⚠ missing password", row.status.get());
+
+            table.getSelectionModel().select(0);
+            Button repairBtn = (Button) field(controller, "repair");
+            assertFalse(repairBtn.isDisable(), "repair must stay enabled when password is missing");
         });
     }
 

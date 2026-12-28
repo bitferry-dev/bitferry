@@ -50,6 +50,10 @@ public final class Runner {
     }
 
     default void runAborted(int ok, int failed) {}
+
+    /// One or more tasks failed because stored credentials (e.g. keyring entries)
+    /// are missing while their vault volumes are reachable.
+    default void missingCredentials(List<Task> tasks) {}
   }
 
   private final AppContext context;
@@ -127,6 +131,7 @@ public final class Runner {
           output.accept("\u001B[33mSimulation mode; no on-disk changes will be made\u001B[0m");
         }
         int index = 0;
+        List<Task> missingCreds = new ArrayList<>();
         for (Task task : tasks) {
           // The abort request skips the remaining tasks (the running backend has
           // already been terminated eagerly by the abort())
@@ -140,6 +145,10 @@ public final class Runner {
             outcomeTask = serve ? task.serve(output) : task.process(output);
           } catch (BitferryError e) {
             output.accept("\u001B[31mError: " + e.getMessage() + "\u001B[0m");
+            if (task.hasMissingCredentials()) {
+              missingCreds.add(task);
+              output.accept("\u001B[33mHint: stored password is missing; use Repair -> restore password to recover it.\u001B[0m");
+            }
             outcomeTask = Task.Outcome.FAILURE;
           } catch (RuntimeException e) {
             output.accept("\u001B[31mUnexpected failure: " + e + "\u001B[0m");
@@ -199,6 +208,10 @@ public final class Runner {
           }
           output.accept(summary);
           done(listener, failed == 0 && partial == 0, ok, partial, failed);
+          if (!missingCreds.isEmpty()) {
+            List<Task> snapshot = List.copyOf(missingCreds);
+            Platform.runLater(() -> listener.missingCredentials(snapshot));
+          }
         }
       } catch (Throwable t) {
         // The runner must never wedge the toolbar: report and finish the run. The

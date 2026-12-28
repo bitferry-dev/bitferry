@@ -4,6 +4,7 @@ import org.bitferry.*;
 import org.bitferry.vault.*;
 import java.lang.System.Logger.Level;
 import java.util.*;
+import java.util.function.Supplier;
 
 /// Shared credential staging, lazy retrieval, commit/rollback transaction markers,
 /// provider resolution, and migration between the per-volume vault and OS keyring.
@@ -48,6 +49,65 @@ final class TaskCredentials {
 
   boolean hasPending() {
     return credentialsPending;
+  }
+
+  /// Return true when credentials are expected (task is not staging in-memory),
+  /// the hosting vault volume is reachable, and neither store holds an entry.
+  boolean isMissing() {
+    if (credentialsPending || cached) return false;
+    try {
+      owner.vaultVolume();
+    } catch (BitferryError e) {
+      // Offline vault volume makes the task stale rather than missing keyring credentials
+      return false;
+    }
+    return retrieve() == null;
+  }
+
+  /// Temporarily present candidate credentials in memory while running an action
+  /// (e.g. read-only backend verification) without mutating stored secrets.
+  <T> T withTemporary(String password, String salt, Supplier<T> action) {
+    validatePassword(password);
+    String prevPw = cachedPassword;
+    String prevPw2 = cachedPassword2;
+    boolean prevCached = cached;
+    Vault prevHolding = holding;
+    boolean prevPending = credentialsPending;
+    boolean prevAttempted = credentialWriteAttempted;
+    try {
+      cachedPassword = password;
+      cachedPassword2 = salt != null && !salt.isEmpty() ? salt : null;
+      cached = true;
+      return action.get();
+    } finally {
+      cachedPassword = prevPw;
+      cachedPassword2 = prevPw2;
+      cached = prevCached;
+      holding = prevHolding;
+      credentialsPending = prevPending;
+      credentialWriteAttempted = prevAttempted;
+    }
+  }
+
+  /// Restore verified credentials into the requested (or previously used) vault store.
+  /// When [simulate] is true, validates the target store without writing anything.
+  void restore(String password, String password2, Boolean toKeyring, boolean simulate) {
+    validatePassword(password);
+    Vault target = toKeyring != null ? (toKeyring ? Vault.keyring() : Vault.volume()) : provider();
+    if (target == Vault.keyring() && !KeyringVault.INSTANCE.available()) {
+      throw new BitferryError("No usable OS keyring on this host - password storage in the keyring is unavailable");
+    }
+    String normalizedSecond = password2 != null && !password2.isEmpty() ? password2 : null;
+    if (simulate) return;
+    target.store(owner, password, normalizedSecond);
+    if (target != Vault.volume()) Vault.volume().delete(owner);
+    if (target != Vault.keyring()) Vault.keyring().delete(owner);
+    holding = target;
+    cachedPassword = password;
+    cachedPassword2 = normalizedSecond;
+    cached = true;
+    credentialsPending = false;
+    credentialWriteAttempted = false;
   }
 
   /// Cache newly configured credentials without writing either credential provider.

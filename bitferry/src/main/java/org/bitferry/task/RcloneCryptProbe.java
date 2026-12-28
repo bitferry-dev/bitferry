@@ -19,6 +19,19 @@ final class RcloneCryptProbe {
     this.commandExecutor = commandExecutor;
   }
 
+  /// Return true if the encrypted-side directory exists and contains any non-Bitferry-storage entry
+  /// that can be probed for crypt credential verification.
+  boolean hasEncryptedContent(String encryptedSide) {
+    if (encryptedSide == null) return false;
+    Path encryptedDir = Path.of(encryptedSide);
+    if (!Files.isDirectory(encryptedDir)) return false;
+    try (Stream<Path> stream = Files.list(encryptedDir)) {
+      return stream.anyMatch(p -> !isStoragePath(encryptedDir.relativize(p)));
+    } catch (IOException e) {
+      return false;
+    }
+  }
+
   /// Conformance test of the candidate encryption options against existing backend data.
   /// Check top-level names first, then probe file contents, descending into
   /// subdirectories when the top level holds only directories.

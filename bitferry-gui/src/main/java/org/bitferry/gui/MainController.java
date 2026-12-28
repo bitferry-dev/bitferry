@@ -445,6 +445,11 @@ public final class MainController {
         status.setText(statusText);
         refreshPanes();
       }
+
+      @Override
+      public void missingCredentials(List<org.bitferry.task.Task> tasks) {
+        Dialogs.offerCredentialRecovery(context, logPaneController, tasks);
+      }
     };
   }
 

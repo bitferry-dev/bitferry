@@ -9,6 +9,7 @@ import javafx.application.*;
 import javafx.geometry.*;
 import javafx.scene.*;
 import javafx.scene.control.*;
+import javafx.scene.layout.*;
 import javafx.stage.*;
 
 import java.io.*;
@@ -942,33 +943,250 @@ final class Dialogs {
     context.reload();
   }
 
-  /// The repair dialog flow: pick one of the repair operations the task's backend
-  /// provides ([Repair#operationsFor] - the backend-neutral registry), preview the
-  /// operation's dry-run report, confirm, and execute for real. The unlock stays
-  /// explicit and informed: a blind repair would remove the locks of the legitimately
-  /// running clients defeating the very exclusion they provide.
+  /// Automated repair flow: runs a read-only health check first, offers one-click
+  /// automatic fixes for safe issues, only prompts for passwords when stored and
+  /// sibling passwords cannot open the backend, and tucks manual/destructive choices
+  /// behind an optional Advanced button.
   static void repairTask(AppContext context, LogController logs, Task task) {
+    runAsync(context, "Health check", () -> {
+      Repair.HealthReport report = context.manager().checkHealth(task, null);
+      Platform.runLater(() -> presentHealthReport(context, logs, task, report));
+    }, logs);
+  }
+
+  private static void presentHealthReport(AppContext context, LogController logs, Task task, Repair.HealthReport report) {
+    boolean sim = context.manager().simulate;
+    List<Repair.Operation> allOps = Repair.operationsFor(task);
+    ButtonType advanced = new ButtonType("Advanced…", ButtonBar.ButtonData.OTHER);
+
+    List<String> lines = report.checks().stream()
+      .map(c -> (c.healthy() ? "✓ " : "! ") + c.area() + ": " + c.summary())
+      .toList();
+
+    if (report.isHealthy()) {
+      MessageDialog.Builder builder = MessageDialog.create(Alert.AlertType.INFORMATION, "Health check")
+        .header("No issues found for task " + task.tag())
+        .owner(context)
+        .preview("Checks", lines, "(no checks)");
+      if (!allOps.isEmpty()) {
+        builder.buttons(ButtonType.CLOSE, advanced).defaultButton(ButtonType.CLOSE);
+      } else {
+        builder.buttons(ButtonType.CLOSE).defaultButton(ButtonType.CLOSE);
+      }
+      builder.showAndWait(dialogPrompter).ifPresent(choice -> {
+        if (advanced.equals(choice)) {
+          openAdvancedRepairPicker(context, logs, task);
+        }
+      });
+      return;
+    }
+
+    if (report.promptFix() != null) {
+      Repair.Operation promptOp = report.promptFix();
+      Optional<Repair.Input> maybeInput = promptCredentialRepairInput(context, task, promptOp);
+      if (maybeInput.isPresent()) {
+        previewAutoRepair(context, logs, task, maybeInput.get(), report);
+      }
+      return;
+    }
+
+    if (!report.autoFixes().isEmpty()) {
+      String planText = report.autoFixes().stream()
+        .map(Repair.Operation::label)
+        .collect(java.util.stream.Collectors.joining(", "));
+      ButtonType fixAuto = new ButtonType(sim ? "Simulate repair" : "Repair automatically", ButtonBar.ButtonData.OK_DONE);
+      MessageDialog.Builder builder = MessageDialog.create(Alert.AlertType.CONFIRMATION, "Repair task " + task.tag())
+        .header("Issues detected for task " + task.tag())
+        .owner(context)
+        .preview("Health check", lines, "(no checks)")
+        .paragraph(s -> s.text(sim ? "Simulated automated repair would run: " : "Bitferry can fix these automatically: ").bold(planText).text("."));
+      if (!allOps.isEmpty()) {
+        builder.buttons(fixAuto, advanced, ButtonType.CANCEL).defaultButton(fixAuto);
+      } else {
+        builder.buttons(fixAuto, ButtonType.CANCEL).defaultButton(fixAuto);
+      }
+      builder.showAndWait(dialogPrompter).ifPresent(choice -> {
+        if (fixAuto.equals(choice)) {
+          executeAutoRepair(context, logs, task, Repair.Input.EMPTY, planText);
+        } else if (advanced.equals(choice)) {
+          openAdvancedRepairPicker(context, logs, task);
+        }
+      });
+      return;
+    }
+
+    MessageDialog.Builder builder = MessageDialog.create(Alert.AlertType.WARNING, "Health check")
+      .header("Issues found for task " + task.tag())
+      .owner(context)
+      .preview("Health check", lines, "(no checks)");
+    if (!allOps.isEmpty()) {
+      builder.buttons(ButtonType.CLOSE, advanced).defaultButton(ButtonType.CLOSE);
+    } else {
+      builder.buttons(ButtonType.CLOSE).defaultButton(ButtonType.CLOSE);
+    }
+    builder.showAndWait(dialogPrompter).ifPresent(choice -> {
+      if (advanced.equals(choice)) {
+        openAdvancedRepairPicker(context, logs, task);
+      }
+    });
+  }
+
+  private static void previewAutoRepair(AppContext context, LogController logs, Task task, Repair.Input input, Repair.HealthReport report) {
+    boolean sim = context.manager().simulate;
+    runAsync(context, "Verifying repair", () -> {
+      List<String> preview = new ArrayList<>();
+      boolean ok = context.manager().autoRepair(task, input, true, preview::add);
+      Platform.runLater(() -> {
+        if (!ok) {
+          alert(context, Alert.AlertType.ERROR, "Repair verification failed", b -> {
+            b.paragraph(s -> s.text("Verification did not succeed for task ").bold(task.tag()).text("."));
+            if (!preview.isEmpty()) b.preview("Output", preview, "(no output)");
+          });
+          return;
+        }
+        String label = report.promptFix() != null ? report.promptFix().label() : "automated repair";
+        ButtonType proceed = new ButtonType(sim ? "Simulate" : "Apply repair", ButtonBar.ButtonData.OK_DONE);
+        MessageDialog.create(Alert.AlertType.CONFIRMATION, "Confirm repair")
+          .header((sim ? "Simulate repair for task " : "Apply repair for task ") + task.tag())
+          .owner(context)
+          .preview("Verification (dry run)", preview, "(no output)")
+          .buttons(proceed, ButtonType.CANCEL)
+          .defaultButton(proceed)
+          .showAndWait(dialogPrompter)
+          .filter(proceed::equals)
+          .ifPresent(x -> executeAutoRepair(context, logs, task, input, label));
+      });
+    }, logs);
+  }
+
+  private static void executeAutoRepair(AppContext context, LogController logs, Task task, Repair.Input input, String summary) {
+    boolean sim = context.manager().simulate;
+    runAsync(context, "Repair", () -> {
+      Consumer<String> sink = logs.openRun((sim ? "simulated repair " : "repair ") + task.tag());
+      boolean ok = context.manager().autoRepair(task, input, false, sink);
+      sink.accept(ok
+        ? "\u001B[32m" + (sim ? "Simulated repair completed." : "Repair completed successfully.") + "\u001B[0m"
+        : "\u001B[31mRepair failed.\u001B[0m");
+      logs.log((sim ? "Simulated repair " : "Repair ") + (ok ? "completed" : "failed") + " for task " + AnsiFormat.tag(task.tag()) + ": " + summary);
+      if (ok && !sim) {
+        context.fireModelChanged();
+      }
+    }, logs);
+  }
+
+  private static void openAdvancedRepairPicker(AppContext context, LogController logs, Task task) {
     List<Repair.Operation> operations = Repair.operationsFor(task);
     if (operations.isEmpty()) {
       alert(context, Alert.AlertType.INFORMATION, "Repair",
-        "No repair operations are available for " + task.backend() + " tasks.");
+        "No advanced repair operations are available for " + task.backend() + " tasks.");
       return;
     }
     ChoiceDialog<Repair.Operation> operationPicker = new ChoiceDialog<>(operations.getFirst(), operations);
     if (context.ownerWindow != null) operationPicker.initOwner(context.ownerWindow);
-    operationPicker.setTitle("Repair task " + task.tag());
-    operationPicker.setHeaderText("Select the repair operation");
+    operationPicker.setTitle("Advanced repair — " + task.tag());
+    operationPicker.setHeaderText("Select an explicit repair operation");
     operationPicker.setContentText("Operation:");
     centerOnScreen(operationPicker, context.ownerWindow);
-    operationPicker.showAndWait().ifPresent(operation -> previewRepair(context, logs, task, operation));
+    operationPicker.showAndWait().ifPresent(operation -> collectRepairInputAndPreview(context, logs, task, operation));
+  }
+
+  /// Prompt for missing credentials recovery after a run fails due to missing
+  /// keyring/vault passwords. Uses the test-interceptable [dialogPrompter].
+  static void offerCredentialRecovery(AppContext context, LogController logs, List<Task> tasks) {
+    if (tasks == null || tasks.isEmpty()) return;
+    Task target = tasks.getFirst();
+    Repair.Operation op = Repair.operationsFor(target).stream()
+      .filter(o -> "restore-credentials".equals(o.id()))
+      .findFirst()
+      .orElse(null);
+    if (op == null) return;
+    ButtonType restoreNow = new ButtonType("Restore password", ButtonBar.ButtonData.OK_DONE);
+    MessageDialog.create(Alert.AlertType.WARNING, "Missing password")
+      .header("Password missing for task " + target.tag())
+      .owner(context)
+      .paragraph(s -> s.text("Task ").bold(target.tag())
+        .text(" failed because its stored password is missing (for example, deleted from the OS keyring)."
+          + (tasks.size() > 1 ? " (" + tasks.size() + " tasks affected.)" : "")))
+      .paragraph(s -> s.muted("You can restore and verify the password now without recreating the task."))
+      .buttons(restoreNow, ButtonType.CANCEL)
+      .defaultButton(restoreNow)
+      .showAndWait(dialogPrompter)
+      .filter(restoreNow::equals)
+      .ifPresent(x -> collectRepairInputAndPreview(context, logs, target, op));
+  }
+
+  private static void collectRepairInputAndPreview(AppContext context, LogController logs, Task task, Repair.Operation operation) {
+    Optional<Repair.Input> maybeInput = switch (operation.prompt()) {
+      case NONE -> Optional.of(Repair.Input.EMPTY);
+      case RESTIC_PASSWORD, RCLONE_CRYPT_PAIR -> promptCredentialRepairInput(context, task, operation);
+      case RESYNC_MODE -> promptResyncModeInput(context, task);
+    };
+    maybeInput.ifPresent(input -> previewRepair(context, logs, task, operation, input));
+  }
+
+  private static Optional<Repair.Input> promptCredentialRepairInput(AppContext context, Task task, Repair.Operation operation) {
+    boolean withSalt = operation.prompt() == Repair.PromptKind.RCLONE_CRYPT_PAIR;
+    Dialog<Repair.Input> dialog = new Dialog<>();
+    if (context.ownerWindow != null) dialog.initOwner(context.ownerWindow);
+    dialog.setTitle("Restore password — " + task.tag());
+    dialog.setHeaderText("Enter the " + (withSalt ? "encryption credentials" : "repository password") + " for task " + task.tag());
+    dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+
+    PasswordField password = new PasswordField();
+    password.setPromptText("Password");
+    PasswordField salt = new PasswordField();
+    salt.setPromptText("Salt / filename password (optional)");
+
+    ToggleGroup vaultGroup = new ToggleGroup();
+    RadioButton volumeVault = new RadioButton("Bitferry volume vault");
+    RadioButton keyringVault = new RadioButton("OS keyring");
+    volumeVault.setToggleGroup(vaultGroup);
+    keyringVault.setToggleGroup(vaultGroup);
+    boolean keyringAvailable = KeyringVault.INSTANCE.available();
+    keyringVault.setDisable(!keyringAvailable);
+    boolean preferKeyring = keyringAvailable && task.vaultProvider().orElse(Vault.volume()) == Vault.keyring();
+    vaultGroup.selectToggle(preferKeyring ? keyringVault : volumeVault);
+
+    GridPane grid = new GridPane();
+    grid.setHgap(10);
+    grid.setVgap(8);
+    grid.addRow(0, new Label("Password:"), password);
+    int row = 1;
+    if (withSalt) {
+      grid.addRow(row++, new Label("Salt:"), salt);
+    }
+    HBox vaultBox = new HBox(12, volumeVault, keyringVault);
+    grid.addRow(row, new Label("Store in:"), vaultBox);
+    dialog.getDialogPane().setContent(grid);
+    Themes.attachStylesheet(dialog.getDialogPane());
+    centerOnScreen(dialog, context.ownerWindow);
+
+    dialog.setResultConverter(btn -> btn == ButtonType.OK
+      ? new Repair.Input(password.getText(), withSalt ? salt.getText() : null, keyringVault.isSelected(), null)
+      : null);
+    return dialog.showAndWait();
+  }
+
+  private static Optional<Repair.Input> promptResyncModeInput(AppContext context, Task task) {
+    List<String> modes = List.of("default (path1)", "newer", "path1", "path2", "older", "larger", "smaller");
+    ChoiceDialog<String> modePicker = new ChoiceDialog<>(modes.getFirst(), modes);
+    if (context.ownerWindow != null) modePicker.initOwner(context.ownerWindow);
+    modePicker.setTitle("Bisync --resync mode — " + task.tag());
+    modePicker.setHeaderText("Choose which side wins conflicts during --resync");
+    modePicker.setContentText("Conflict mode:");
+    centerOnScreen(modePicker, context.ownerWindow);
+    return modePicker.showAndWait().map(choice -> {
+      String mode = choice.startsWith("default") ? null : choice;
+      return new Repair.Input(null, null, null, mode);
+    });
   }
 
   // The dry-run preview continuation: the captured report informs the confirmation
   // below (the destructive operations show what they are about to remove).
-  private static void previewRepair(AppContext context, LogController logs, Task task, Repair.Operation operation) {
+  private static void previewRepair(AppContext context, LogController logs, Task task, Repair.Operation operation, Repair.Input input) {
     runAsync(context, "Repair preview", () -> {
       List<String> preview = new ArrayList<>();
-      boolean ok = context.manager().repair(task, operation, true, preview::add);
+      boolean ok = context.manager().repair(task, operation, input, true, preview::add);
       Platform.runLater(() -> {
         if (!ok) {
           alert(context, Alert.AlertType.ERROR, "Repair preview failed", b -> {
@@ -977,7 +1195,7 @@ final class Dialogs {
           });
           return;
         }
-        offerRepairExecution(context, logs, task, operation, preview);
+        offerRepairExecution(context, logs, task, operation, input, preview);
       });
     }, logs);
   }
@@ -985,10 +1203,12 @@ final class Dialogs {
   // The confirmation + execution continuation of the repair flow. The confirm alert
   // rides the prompter seam (the tests intercept it); the real run streams into a
   // dedicated run tab mirroring the runner UX.
-  private static void offerRepairExecution(AppContext context, LogController logs, Task task, Repair.Operation operation, List<String> preview) {
-    ButtonType proceed = new ButtonType("Proceed", ButtonBar.ButtonData.OK_DONE);
+  private static void offerRepairExecution(AppContext context, LogController logs, Task task,
+                                           Repair.Operation operation, Repair.Input input, List<String> preview) {
+    boolean sim = context.manager().simulate;
+    ButtonType proceed = new ButtonType(sim ? "Simulate" : "Proceed", ButtonBar.ButtonData.OK_DONE);
     MessageDialog.Builder builder = MessageDialog.create(Alert.AlertType.CONFIRMATION, "Confirm repair")
-      .header("Repair task " + task.tag() + ": " + operation.label())
+      .header((sim ? "Simulate repair for task " : "Repair task ") + task.tag() + ": " + operation.label())
       .owner(context)
       .detail(d -> d
         .row("Task", s -> s.bold(task.tag()))
@@ -1006,12 +1226,15 @@ final class Dialogs {
       .showAndWait(dialogPrompter)
       .filter(proceed::equals).ifPresent(x ->
         runAsync(context, "Repair", () -> {
-        Consumer<String> sink = logs.openRun("repair " + task.tag());
-        boolean ok = context.manager().repair(task, operation, false, sink);
+        Consumer<String> sink = logs.openRun((sim ? "simulated repair " : "repair ") + task.tag());
+        boolean ok = context.manager().repair(task, operation, input, false, sink);
         sink.accept(ok
-          ? "\u001B[32mRepair completed successfully.\u001B[0m"
+          ? "\u001B[32m" + (sim ? "Simulated repair completed." : "Repair completed successfully.") + "\u001B[0m"
           : "\u001B[31mRepair failed.\u001B[0m");
-        logs.log("Repair " + (ok ? "completed" : "failed") + " for task " + AnsiFormat.tag(task.tag()) + ": " + operation.label());
+        logs.log((sim ? "Simulated repair " : "Repair ") + (ok ? "completed" : "failed") + " for task " + AnsiFormat.tag(task.tag()) + ": " + operation.label());
+        if (ok && !sim) {
+          context.fireModelChanged();
+        }
       }, logs));
   }
 

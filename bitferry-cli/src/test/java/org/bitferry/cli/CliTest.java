@@ -3057,4 +3057,79 @@ class CliTest {
     assertEquals("repo-pw", restore.password());
     assertEquals(backup.tag(), restore.snapshotTag());
   }
+
+  @Test
+  void repairCommandSupportsDiagnoseOperationsAndCredentialRecovery() throws Exception {
+    Assumptions.assumeTrue(available("restic"), "restic not available for integration check");
+    Path volDir = tempDir.resolve("cli_enhanced_repair_vol");
+    Path repoDir = tempDir.resolve("cli_enhanced_repair_repo");
+    Path eqDst = tempDir.resolve("cli_enhanced_eq_dst");
+    Files.createDirectories(volDir);
+    Files.createDirectories(eqDst);
+
+    ProcessBuilder pb = new ProcessBuilder("restic", "init", "-r", repoDir.toString());
+    pb.environment().put("RESTIC_PASSWORD", "repairPw");
+    assertEquals(0, pb.start().waitFor());
+
+    assertEquals(0, run("create", "volume", volDir.toString()));
+    probeRoot(volDir);
+    String vtag = volumeTag(managerFor(volDir), volDir);
+
+    assertEquals(0, executeWithPassword("repairPw", "create", "task", "backup", ":" + vtag + ":", "local:" + repoDir));
+    assertEquals(0, run("create", "task", "equalize", ":" + vtag + ":", "local:" + eqDst));
+    Manager m = managerFor(volDir);
+    Backup backup = (Backup) m.tasks().values().stream().filter(t -> t instanceof Backup).findFirst().orElseThrow();
+    Equalize eq = (Equalize) m.tasks().values().stream().filter(t -> t instanceof Equalize).findFirst().orElseThrow();
+
+    // Create transient bisync lock file alongside baseline
+    Path wd = eq.workdir();
+    Files.createDirectories(wd);
+    String session = Equalize.rcloneSessionName(eq.source().processOpts(), eq.destination().processOpts());
+    Files.writeString(wd.resolve(session + ".path1.lst"), "baseline");
+    Files.writeString(wd.resolve(session + ".lck"), "lock");
+
+    // --diagnose inspects and recommends without mutating
+    assertEquals(0, run("repair", "--diagnose", eq.tag()), () -> "stderr: " + err);
+    assertTrue(out.toString().contains("bisync-cleanup"), () -> "out: " + out);
+    assertTrue(Files.exists(wd.resolve(session + ".lck")));
+
+    // -n (--dry-run) bisync-cleanup leaves .lck intact; real clears .lck and preserves baseline
+    assertEquals(0, run("-n", "repair", "-o", "bisync-cleanup", eq.tag()), () -> "stderr: " + err);
+    assertTrue(Files.exists(wd.resolve(session + ".lck")));
+    assertEquals(0, run("repair", "-o", "bisync-cleanup", eq.tag()), () -> "stderr: " + err);
+    assertFalse(Files.exists(wd.resolve(session + ".lck")));
+    assertTrue(Files.exists(wd.resolve(session + ".path1.lst")));
+
+    // Drop stored password from volume vault and recover via --operation restore-credentials
+    Manager reload = new Manager().restore(List.of(volDir));
+    reload.volume(vtag).removeVault(backup.tag());
+    reload.commit();
+
+    assertEquals(0, run("repair", "--diagnose", backup.tag()), () -> "stderr: " + err);
+    assertTrue(out.toString().contains("restore-credentials"), () -> "out: " + out);
+
+    // Wrong password fails; right password restores
+    assertNotEquals(0, executeWithPassword("wrongPw", "repair", "-o", "restore-credentials", backup.tag()));
+    assertEquals(0, executeWithPassword("repairPw", "repair", "-o", "restore-credentials", backup.tag()), () -> "stderr: " + err);
+
+    // Invalid resync mode & conflicting flags fail upfront
+    assertNotEquals(0, run("repair", "--all", "-o", "unlock-stale", backup.tag()));
+    assertNotEquals(0, run("repair", "-o", "resync", "--resync-mode", "bogus", "--force", eq.tag()));
+
+    // --auto runs health check and skips password prompt when credentials already pass
+    Files.writeString(wd.resolve(session + ".lck"), "lock2");
+    AtomicBoolean prompted = new AtomicBoolean();
+    Supplier<String> origPw = CliUtils.passwordSource;
+    try {
+      CliUtils.passwordSource = () -> { prompted.set(true); return "unexpected"; };
+      assertEquals(0, run("repair", "--auto", eq.tag(), backup.tag()), () -> "stderr: " + err);
+      // Explicit -o restore-credentials also skips prompt when stored password already opens repo
+      assertEquals(0, run("repair", "-o", "restore-credentials", backup.tag()), () -> "stderr: " + err);
+    } finally {
+      CliUtils.passwordSource = origPw;
+    }
+    assertFalse(prompted.get(), "auto/restore-credentials must not prompt when existing password passes");
+    assertFalse(Files.exists(wd.resolve(session + ".lck")));
+    assertTrue(Files.exists(wd.resolve(session + ".path1.lst")));
+  }
 }

@@ -481,7 +481,24 @@ public class Manager {
   /// output to the consumer (null for CLI pass-through). The dry-run form only
   /// reports what would be done. Return true on success.
   public boolean repair(Task task, Repair.Operation operation, boolean dryRun, Consumer<String> output) {
-    return backendExecutor().repair(task, operation, dryRun, output);
+    return repair(task, operation, Repair.Input.EMPTY, dryRun, output);
+  }
+
+  /// Execute the given repair operation ([Repair]) with explicit repair inputs
+  /// (e.g. restored password, salt, keyring placement, or bisync resync mode).
+  public boolean repair(Task task, Repair.Operation operation, Repair.Input input, boolean dryRun, Consumer<String> output) {
+    return backendExecutor().repair(task, operation, input == null ? Repair.Input.EMPTY : input, dryRun, output);
+  }
+
+  /// Run an automated read-only health check on the given task.
+  public Repair.HealthReport checkHealth(Task task, Consumer<String> output) {
+    return backendExecutor().checkHealth(task, output);
+  }
+
+  /// Execute automated non-destructive repairs identified by [checkHealth], respecting
+  /// dry-run and simulation modes.
+  public boolean autoRepair(Task task, Repair.Input input, boolean dryRun, Consumer<String> output) {
+    return backendExecutor().autoRepair(task, input == null ? Repair.Input.EMPTY : input, dryRun, output);
   }
 
   /// Process the intact tasks matched by the specified (partial) tags or all intact tasks with CLI pass-through.

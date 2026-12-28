@@ -340,6 +340,13 @@ public abstract class Task {
     return false;
   }
 
+  /// Whether a vault-backed task has lost its stored credentials while its vault volume
+  /// remains accessible (e.g. after the OS keyring entries were deleted).
+  @JsonIgnore
+  public boolean hasMissingCredentials() {
+    return false;
+  }
+
   /// The vault provider currently holding (or designated to hold) the task's token:
   /// the storage-selection source for the frontends (e.g. the password-storage radio
   /// pre-selection). Empty for the tasks that keep no vault token.

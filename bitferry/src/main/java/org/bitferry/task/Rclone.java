@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.file.*;
 import java.time.*;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.*;
 
 /// Rclone-backend task base. The task processing is optionally protected with the
@@ -120,6 +121,11 @@ public abstract class Rclone extends Task implements IncludeFilters {
   @Override
   public boolean usesVault() {
     return encryption != null && encryption.operation() != null;
+  }
+
+  @Override
+  public boolean hasMissingCredentials() {
+    return usesVault() && encryption.hasMissingCredentials();
   }
 
   /// The crypt token's provider (the encrypted tasks only).
@@ -453,6 +459,18 @@ public abstract class Rclone extends Task implements IncludeFilters {
 
     boolean hasPendingCredentials() {
       return credentials.hasPending();
+    }
+
+    boolean hasMissingCredentials() {
+      return credentials.isMissing();
+    }
+
+    <T> T withCandidateCredentials(String password, String salt, Supplier<T> action) {
+      return credentials.withTemporary(password, salt, action);
+    }
+
+    void restoreCredentials(String password, String salt, Boolean toKeyring, boolean simulate) {
+      credentials.restore(password, salt, toKeyring, simulate);
     }
 
     void publishCredentials(boolean simulate) {

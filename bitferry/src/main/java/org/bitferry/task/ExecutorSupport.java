@@ -169,7 +169,7 @@ public final class ExecutorSupport {
         LOG.log(Level.ERROR, () -> message);
         if (output != null) {
           output.accept(message);
-          String hint = lockConflictHint(tail);
+          String hint = repairHint(tail);
           if (hint != null) {
             LOG.log(Level.WARNING, () -> message + ": " + hint);
             output.accept(hint);
@@ -187,16 +187,28 @@ public final class ExecutorSupport {
     }
   }
 
-  /// The repair hint for a lock-conflict failure detected in the captured output
-  /// tail, or null when the failure is not a lock conflict.
-  private static String lockConflictHint(Deque<String> tail) {
+  /// Classify common backend failure lines into actionable repair guidance.
+  private static String repairHint(Deque<String> tail) {
     if (tail == null) return null;
     for (String line : tail) {
-      String l = line.toLowerCase(Locale.ROOT);
+      String l = AnsiFormat.strip(line).toLowerCase(Locale.ROOT);
       if (l.contains("already locked") || l.contains("unable to create lock")) {
         return "the repository is locked by another client, or the lock is stale "
           + "(e.g. left behind by a terminated run) - remove it via the repair action "
-          + "('Repair task' in the GUI menu, or 'bitferry repair' in the CLI)";
+          + "('Repair' in the GUI menu, or 'bitferry repair' in the CLI)";
+      }
+      if (l.contains("wrong password") || l.contains("no key found") || l.contains("no stored password")) {
+        return "the repository or encryption password is missing or rejected - restore it via "
+          + "'Repair' -> 'restore password' in the GUI or 'bitferry repair --operation restore-credentials' in the CLI";
+      }
+      if (l.contains("cannot find prior path1 or path2") || l.contains("bisync aborted")
+          || (l.contains("bisync") && l.contains("--resync")) || l.contains("too many deletes")) {
+        return "bisync could not resume from its prior baseline - try 'Repair' -> 'clear bisync lock/crash files' "
+          + "(bisync-cleanup) first, or rebuild the baseline with 'bisync --resync'";
+      }
+      if (l.contains("pack ") && l.contains("does not exist") || l.contains("index") && l.contains("corrupt")) {
+        return "repository index metadata may be damaged - run 'Repair' -> 'rebuild index' "
+          + "('bitferry repair --operation repair-index') first";
       }
     }
     return null;
