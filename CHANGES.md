@@ -1,21 +1,21 @@
-#
-
-### Upgrade notes
-
-- Honor include filters for Rclone
-- Preview Equalize tasks with `bitferry -n execute <tag>`
-- Guard against deleting too many files on equalize task repair
-- Back up Biferry volume file before replacing
-- Deleting an unmatched task or volume now exits with status 1
+# 0.5.0
 
 ### Fixes
 
 - Safer Restic repository wipes
+- Honor include filters for Rclone
+- Guard against deleting too many files on equalize task repair
+- Back up Biferry volume file before replacing
 - Simulated wipes can no longer run later
 - Deleted tasks stay deleted after interrupted commits
 - Restore rejects mixed filters and protects Bitferry metadata
 - Restic keeps the old key until new credentials are saved
+
+### CLI
+
 - Rclone `--force` limited to bisync
+- Preview Equalize tasks with `bitferry -n execute <tag>`
+- Deleting an unmatched task or volume now exits with status 1
 
 ### GUI
 
