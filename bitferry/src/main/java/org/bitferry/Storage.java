@@ -12,6 +12,16 @@ import tools.jackson.databind.*;
 import tools.jackson.databind.cfg.*;
 import tools.jackson.databind.json.*;
 import tools.jackson.databind.module.*;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.UserPrincipal;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
 
 /// Volume storage I/O helpers: the shared Jackson mapper, the atomic file writer
 /// mirroring the reference implementation's `atomic_writer` and the JSON utilities.
@@ -150,12 +160,12 @@ public final class Storage {
   }
 
   private static FileChannel openOwnerOnly(Path file) throws IOException {
-    java.util.Set<StandardOpenOption> opts = java.util.Set.of(
+    Set<StandardOpenOption> opts = Set.of(
       StandardOpenOption.CREATE_NEW,
       StandardOpenOption.WRITE);
     try {
-      var perms = java.nio.file.attribute.PosixFilePermissions.fromString("rw-------");
-      return FileChannel.open(file, opts, java.nio.file.attribute.PosixFilePermissions.asFileAttribute(perms));
+      var perms = PosixFilePermissions.fromString("rw-------");
+      return FileChannel.open(file, opts, PosixFilePermissions.asFileAttribute(perms));
     } catch (UnsupportedOperationException e) {
       return FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
     }
@@ -169,27 +179,27 @@ public final class Storage {
   /// the hardening simply applies where the platform can represent it.
   private static void restrictToOwner(Path file) {
     try {
-      Files.setPosixFilePermissions(file, java.util.Set.of(
-        java.nio.file.attribute.PosixFilePermission.OWNER_READ,
-        java.nio.file.attribute.PosixFilePermission.OWNER_WRITE));
+      Files.setPosixFilePermissions(file, Set.of(
+        PosixFilePermission.OWNER_READ,
+        PosixFilePermission.OWNER_WRITE));
       return;
     } catch (UnsupportedOperationException | IOException ignored) {
       // Not a POSIX file system (e.g. Windows), or the chmod was refused: fall
       // through to the ACL handling
     }
     try {
-      java.nio.file.attribute.AclFileAttributeView view =
-        Files.getFileAttributeView(file, java.nio.file.attribute.AclFileAttributeView.class);
+      AclFileAttributeView view =
+        Files.getFileAttributeView(file, AclFileAttributeView.class);
       if (view == null) return; // No ACL support (e.g. FAT): keep the defaults
-      java.nio.file.attribute.UserPrincipal owner = view.getOwner();
+      UserPrincipal owner = view.getOwner();
       // The single allowed entry: the owner gets the full control; every other
       // account (and the inherited entries) gets nothing
-      java.nio.file.attribute.AclEntry ownerEntry = java.nio.file.attribute.AclEntry.newBuilder()
-        .setType(java.nio.file.attribute.AclEntryType.ALLOW)
+      AclEntry ownerEntry = AclEntry.newBuilder()
+        .setType(AclEntryType.ALLOW)
         .setPrincipal(owner)
-        .setPermissions(java.util.EnumSet.allOf(java.nio.file.attribute.AclEntryPermission.class))
+        .setPermissions(EnumSet.allOf(AclEntryPermission.class))
         .build();
-      view.setAcl(java.util.List.of(ownerEntry));
+      view.setAcl(List.of(ownerEntry));
     } catch (IOException | SecurityException ignored) {
       // The best-effort hardening must never fail the storage write
     }

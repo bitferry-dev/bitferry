@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.*;
 import tools.jackson.databind.*;
 import tools.jackson.databind.node.*;
+import java.time.temporal.ChronoUnit;
 
 /// Data processing task referring the source and destination endpoints. Tasks are stored
 /// redundantly in the storages of all the volumes they refer to, with the newest
@@ -209,7 +210,7 @@ public abstract class Task {
   }
 
   public List<String> exclude() {
-    return java.util.Collections.unmodifiableList(exclude);
+    return Collections.unmodifiableList(exclude);
   }
 
   public void setExclude(Collection<String> exclude) {
@@ -342,8 +343,8 @@ public abstract class Task {
   /// The vault provider currently holding (or designated to hold) the task's token:
   /// the storage-selection source for the frontends (e.g. the password-storage radio
   /// pre-selection). Empty for the tasks that keep no vault token.
-  public java.util.Optional<org.bitferry.vault.Vault> vaultProvider() {
-    return java.util.Optional.empty();
+  public Optional<Vault> vaultProvider() {
+    return Optional.empty();
   }
 
   /// Move the stored token to the requested provider (the volume vault or the OS
@@ -370,8 +371,8 @@ public abstract class Task {
   /// The encryption summary for the breakdown listings (empty for the tasks without
   /// encryption). The rclone tasks override with the crypt mode and the options.
   @JsonIgnore
-  public java.util.Optional<String> encryptionSummary() {
-    return java.util.Optional.empty();
+  public Optional<String> encryptionSummary() {
+    return Optional.empty();
   }
 
   /// Whether the task supports altering its operation type.
@@ -441,99 +442,21 @@ public abstract class Task {
   /// Pre-mutation cleanup on old endpoints before endpoints swap (skipped in simulation mode).
   protected void prepareRelocation() {}
 
-  private record RelocationPlan(
-    boolean sourceChanged,
-    boolean destinationChanged,
-    List<Volume> previousVolumes,
-    Volume oldVaultVolume,
-    Volume newVaultVolume,
-    VaultCredentials volumeVaultCredentials
-  ) {}
-
-  private RelocationPlan planRelocation(Endpoint newSource, Endpoint newDestination) {
-    if (newSource == null || newDestination == null) {
-      throw new BitferryError("Source and destination endpoints must be specified");
-    }
-    boolean sourceChanged = !newSource.serialize().equals(source.serialize());
-    boolean destinationChanged = !newDestination.serialize().equals(destination.serialize());
-    if (!sourceChanged && !destinationChanged) {
-      return null;
-    }
-    if (!isIntact()) {
-      throw new BitferryError("Cannot modify endpoints of stale task " + tag + ": all referred volumes must be online");
-    }
-    validateEndpointChange(sourceChanged, destinationChanged);
-
-    Task conflict = manager.findTask(newSource, newDestination);
-    if (conflict != null && conflict != this) {
-      throw new BitferryError("Task " + conflict.tag() + " already covers " + conflict.describe());
-    }
-    boolean persistsOnVolume = manager.volumes().values().stream()
-      .anyMatch(v -> v.isLive() && (newSource.refersVolume(v.tag()) || newDestination.refersVolume(v.tag())));
-    if (!persistsOnVolume) {
-      throw new BitferryError("Task " + tag + " does not belong to any registered volume; it cannot be persisted");
-    }
-
-    Volume oldVaultVol = null;
-    Volume newVaultVol = null;
-    VaultCredentials creds = null;
-    if (usesVault()) {
-      newVaultVol = resolveVaultVolume(newSource, newDestination);
-      if (!hasPendingCredentials() && vaultProvider().orElse(Vault.volume()) == Vault.volume()) {
-        oldVaultVol = resolveVaultVolume(source, destination);
-        if (!oldVaultVol.tag().equals(newVaultVol.tag())) {
-          creds = Vault.volume().retrieve(this);
-          if (creds == null) {
-            throw new BitferryError("No stored password token for task " + tag);
-          }
-        }
-      }
-    }
-
-    validateRelocation(newSource, newDestination, sourceChanged, destinationChanged);
-
-    List<Volume> prevVols = new ArrayList<>();
-    for (String vtag : referredVolumes()) {
-      Volume v = manager.volume(vtag);
-      if (v != null && v.isLive()) prevVols.add(v);
-    }
-    return new RelocationPlan(sourceChanged, destinationChanged, prevVols, oldVaultVol, newVaultVol, creds);
-  }
-
   /// Validate proposed endpoint changes without mutating task state or disk metadata.
   public void validateEndpoints(Endpoint newSource, Endpoint newDestination) {
-    planRelocation(newSource, newDestination);
+    TaskRelocation.validate(this, newSource, newDestination);
   }
 
   /// Atomically relocate this task's source and/or destination endpoints, validating
   /// persistence, uniqueness, vault, and backend invariants up front.
   public void setEndpoints(Endpoint newSource, Endpoint newDestination) {
-    RelocationPlan plan = planRelocation(newSource, newDestination);
-    if (plan == null) return;
-
-    prepareRelocation();
-    this.source = newSource;
-    this.destination = newDestination;
-    touch();
-
-    if (!manager.simulate && plan.volumeVaultCredentials() != null) {
-      Vault.volume().store(this, plan.volumeVaultCredentials().password(), plan.volumeVaultCredentials().salt());
-      plan.oldVaultVolume().removeVault(tag);
-      plan.oldVaultVolume().touch();
-    }
-
-    Set<String> currentVtags = new HashSet<>(referredVolumes());
-    for (Volume prev : plan.previousVolumes()) {
-      if (!currentVtags.contains(prev.tag())) {
-        prev.touch();
-      }
-    }
+    TaskRelocation.apply(this, newSource, newDestination);
   }
 
   /// Mark the task out-of-date: the generation is set to exceed the generations of
   /// the source/destination volumes it might refer to to flag those volumes out-of-date.
   public final void touch() {
-    mtime = OffsetDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+    mtime = OffsetDateTime.now().truncatedTo(ChronoUnit.MICROS);
     generation = Math.max(source.generation(), destination.generation()) + 1;
   }
 
@@ -578,7 +501,7 @@ public abstract class Task {
 
   /// Return the resolved backend processing options.
   public List<String> processOptions() {
-    return processOptions == null ? List.of() : java.util.Collections.unmodifiableList(processOptions);
+    return processOptions == null ? List.of() : Collections.unmodifiableList(processOptions);
   }
 
   /// Re-resolve the backend processing options against the task's profile route.

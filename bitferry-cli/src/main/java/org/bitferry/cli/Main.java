@@ -19,10 +19,10 @@ public final class Main {
   private Main() {}
 
   /// Check whether the debug flag was matched at any command level of the parse result.
-  public static boolean isDebug(picocli.CommandLine.ParseResult parseResult) {
+  public static boolean isDebug(CommandLine.ParseResult parseResult) {
     if (parseResult == null) return false;
     for (CommandLine cl : parseResult.asCommandLineList()) {
-      picocli.CommandLine.ParseResult pr = cl.getParseResult();
+      CommandLine.ParseResult pr = cl.getParseResult();
       if (pr != null && pr.hasMatchedOption("--debug")) {
         return true;
       }
@@ -64,7 +64,7 @@ public final class Main {
         .build());
     }
     String[] description = cmd.getCommandSpec().usageMessage().description();
-    String[] descriptionWithProjectHome = java.util.Arrays.copyOf(description, description.length + 1);
+    String[] descriptionWithProjectHome = Arrays.copyOf(description, description.length + 1);
     descriptionWithProjectHome[description.length] = "Project home: " + Bitferry.PROJECT_HOME;
     cmd.getCommandSpec().usageMessage().description(descriptionWithProjectHome);
     cmd.setHelpFactory(VerboseHelp.INSTANCE);
@@ -97,7 +97,7 @@ public final class Main {
   /// The fully qualified name of the command line's command (e.g. "bitferry create task
   /// backup"); the root command line is named after the program.
   private static String commandPath(CommandLine cmd) {
-    java.util.Deque<String> names = new java.util.ArrayDeque<>();
+    Deque<String> names = new ArrayDeque<>();
     for (CommandLine c = cmd; c != null; c = c.getParent()) {
       names.addFirst(c.getCommandName().isEmpty() ? "bitferry" : c.getCommandName());
     }

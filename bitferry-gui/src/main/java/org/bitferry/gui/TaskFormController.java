@@ -528,7 +528,7 @@ public final class TaskFormController implements TaskDraft {
     // ScrollPaneSkin adds its own border/padding insets instead of squeezing the grid
     // by a few pixels and triggering accidental scrollbars. Cap height to 75% of the
     // primary screen so large-font setups still fit on screen.
-    double maxHeight = Math.max(480, javafx.stage.Screen.getPrimary().getVisualBounds().getHeight() * 0.75);
+    double maxHeight = Math.max(480, Screen.getPrimary().getVisualBounds().getHeight() * 0.75);
     double immediateWidth = Math.max(Math.ceil(grid.prefWidth(-1)), 440);
     double immediateHeight = Math.ceil(grid.prefHeight(immediateWidth));
     scroller.setPrefViewportWidth(immediateWidth);
@@ -578,7 +578,7 @@ public final class TaskFormController implements TaskDraft {
     if (field.isDisable()) return;
     List<Volume> volumes = new ArrayList<>(context.manager().liveVolumes().values());
     if (volumes.isEmpty()) {
-      Dialogs.alert(context, javafx.scene.control.Alert.AlertType.WARNING, "No Bitferry volumes",
+      Dialogs.alert(context, Alert.AlertType.WARNING, "No Bitferry volumes",
         "No Bitferry volumes are registered. Reload, or create one in the Volumes tab first.");
       return;
     }
@@ -592,7 +592,7 @@ public final class TaskFormController implements TaskDraft {
     if (specifier != null) {
       field.setText(specifier);
     } else {
-      Dialogs.alert(context, javafx.scene.control.Alert.AlertType.WARNING, "Outside Bitferry volume", b -> b
+      Dialogs.alert(context, Alert.AlertType.WARNING, "Outside Bitferry volume", b -> b
         .paragraph("The selected directory does not belong to the chosen Bitferry volume.")
         .detail(d -> d
           .row("Volume", s -> s.volumeTag(volume.tag()))
@@ -917,7 +917,7 @@ public final class TaskFormController implements TaskDraft {
     } catch (Exception e) {
       if (srcText.startsWith("/") || srcText.matches("^[a-zA-Z]:[/\\\\].*")) {
         try {
-          return new LocalEndpoint(java.nio.file.Path.of(srcText));
+          return new LocalEndpoint(Path.of(srcText));
         } catch (Exception ignored) {
           return null;
         }
@@ -968,7 +968,7 @@ public final class TaskFormController implements TaskDraft {
     if (snapshotScopeControl.isDisable()) return;
     Endpoint repo = resolveRepositoryEndpoint();
     if (repo == null) {
-      Dialogs.alert(context, javafx.scene.control.Alert.AlertType.WARNING,
+      Dialogs.alert(context, Alert.AlertType.WARNING,
         "Repository missing", "Specify a valid repository endpoint before selecting snapshot tags.");
       return;
     }

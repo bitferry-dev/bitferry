@@ -10,6 +10,8 @@ import javafx.stage.*;
 
 import java.io.*;
 import java.util.*;
+import java.util.function.BiFunction;
+import javafx.application.Platform;
 
 /// The item list editor controller (items.fxml): per-argument entry edition,
 /// reordering, and profile loading shared by the include patterns, the exclude
@@ -64,7 +66,7 @@ public final class ItemListController {
   private String directoryChooserTitle;
 
   /// Seam for directory chooser dialog in tests
-  static java.util.function.BiFunction<Window, File, File> directoryPicker = (window, startDir) -> {
+  static BiFunction<Window, File, File> directoryPicker = (window, startDir) -> {
     DirectoryChooser chooser = new DirectoryChooser();
     if (startDir != null && startDir.isDirectory()) {
       chooser.setInitialDirectory(startDir);
@@ -256,7 +258,7 @@ public final class ItemListController {
       listView.getSelectionModel().select(newIdx);
       listView.scrollTo(newIdx);
       updateButtonStates();
-      javafx.application.Platform.runLater(() -> listView.edit(newIdx));
+      Platform.runLater(() -> listView.edit(newIdx));
     }
   }
 
@@ -330,7 +332,7 @@ public final class ItemListController {
   }
 
   private static Map<String, List<String>> filterProfiles(Map<String, List<String>> profiles) {
-    Map<String, List<String>> result = new java.util.LinkedHashMap<>();
+    Map<String, List<String>> result = new LinkedHashMap<>();
     if (profiles == null) return result;
     for (Map.Entry<String, List<String>> entry : profiles.entrySet()) {
       if (entry.getKey() == null) continue;

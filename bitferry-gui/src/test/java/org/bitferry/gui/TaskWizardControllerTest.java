@@ -72,11 +72,11 @@ class TaskWizardControllerTest {
             for (TaskWizardController wizard : loadedWizards) runFx(wizard::close);
         } finally {
             loadedWizards.clear();
-            Dialogs.dialogPrompter = javafx.scene.control.Dialog::showAndWait;
-            Dialogs.discoveryPrompter = javafx.scene.control.Dialog::showAndWait;
+            Dialogs.dialogPrompter = Dialog::showAndWait;
+            Dialogs.discoveryPrompter = Dialog::showAndWait;
             Dialogs.chainPrompter = null;
-            Dialogs.alertSink = javafx.scene.control.Alert::show;
-            TaskWizard.dialogPrompter = javafx.scene.control.Dialog::showAndWait;
+            Dialogs.alertSink = Alert::show;
+            TaskWizard.dialogPrompter = Dialog::showAndWait;
         }
     }
 
@@ -1151,7 +1151,7 @@ class TaskWizardControllerTest {
         runFx(wizard::next); // on SOURCE step with default "Do not encrypt"
 
         Dialogs.chainPrompter = choices -> choices.stream()
-            .filter(c -> c.donor() == donor && c.donorSide() == org.bitferry.endpoint.EndpointChain.Side.DESTINATION)
+            .filter(c -> c.donor() == donor && c.donorSide() == EndpointChain.Side.DESTINATION)
             .findFirst();
         runFx(() -> invoke(wizard, "onChainLocation"));
 

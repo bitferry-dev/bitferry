@@ -5,6 +5,7 @@ import java.nio.file.attribute.FileAttributeView;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import static org.junit.jupiter.api.Assertions.*;
+import java.nio.file.attribute.FileStoreAttributeView;
 
 /// The mounted file system probing helpers: the mount point extraction out of the
 /// file store's textual form and the mount points enumeration.
@@ -20,7 +21,7 @@ class ManagerMountsTest {
       public long getUnallocatedSpace() { throw new UnsupportedOperationException(); }
       public boolean supportsFileAttributeView(String attributeView) { return false; }
       public boolean supportsFileAttributeView(Class<? extends FileAttributeView> attributeView) { return false; }
-      public <V extends java.nio.file.attribute.FileStoreAttributeView> V getFileStoreAttributeView(Class<V> attributeView) { return null; }
+      public <V extends FileStoreAttributeView> V getFileStoreAttributeView(Class<V> attributeView) { return null; }
       public boolean isReadOnly() { return false; }
       public Object getAttribute(String attribute) { throw new UnsupportedOperationException(); }
       public Map<String, Object> readAttributes(String attribute) { throw new UnsupportedOperationException(); }

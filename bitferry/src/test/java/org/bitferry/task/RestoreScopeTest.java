@@ -1,12 +1,14 @@
 package org.bitferry.task;
 
 import org.bitferry.*;
+import org.bitferry.Tags;
 import org.bitferry.endpoint.*;
 import java.nio.file.*;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.*;
 import static org.junit.jupiter.api.Assertions.*;
+import java.io.IOException;
 
 /// The restore snapshot scoping: the selection must never be the bare repo-wide
 /// 'latest' - on a shared (co-repository) repository that would restore whichever
@@ -42,7 +44,7 @@ class RestoreScopeTest {
     List<String> cmd = new ResticExecutor(null).restoreCommand(restore(null));
     int at = cmd.indexOf("--tag");
     assertNotEquals(-1, at);
-    assertEquals(org.bitferry.Tags.MARKER, cmd.get(at + 1));
+    assertEquals(Tags.MARKER, cmd.get(at + 1));
   }
 
   // The scope resolution: the unique co-repository match derives automatically, the
@@ -89,7 +91,7 @@ class RestoreScopeTest {
     Path symlinkRepo = dir.resolve("symlinkRepo");
     try {
       Files.createSymbolicLink(symlinkRepo, realRepo);
-    } catch (java.io.IOException | UnsupportedOperationException e) {
+    } catch (IOException | UnsupportedOperationException e) {
       Assumptions.assumeTrue(false, "symbolic links are not available: " + e);
     }
 

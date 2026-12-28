@@ -10,6 +10,7 @@ import javafx.scene.layout.BorderPane;
 import javafx.stage.WindowEvent;
 
 import java.util.List;
+import javafx.application.HostServices;
 
 /// The main window controller: the global toolbar actions, the status bar with the
 /// run progress and the coordination of the embedded volumes/tasks/log controllers.
@@ -61,7 +62,7 @@ public final class MainController {
 
   /// The host services opening the home site in the system browser (injected by
   /// the Application; null in the headless tests - the click degrades to the log).
-  private javafx.application.HostServices hostServices;
+  private HostServices hostServices;
 
   @FXML
   private CheckBox verbose;
@@ -163,7 +164,7 @@ public final class MainController {
     init(context, settings, null);
   }
 
-  public void init(AppContext context, WindowSettings settings, javafx.application.HostServices hostServices) {
+  public void init(AppContext context, WindowSettings settings, HostServices hostServices) {
     this.hostServices = hostServices;
     this.context = context;
     this.settings = settings;
@@ -293,10 +294,10 @@ public final class MainController {
     alert.setHeaderText("Run in progress");
     // The abort is the destructive answer: the confirmation rides the prompter seam
     // and Enter/Escape land on keeping the run
-    javafx.scene.control.Button abortAndExit = (javafx.scene.control.Button) alert.getDialogPane().lookupButton(ButtonType.OK);
+    Button abortAndExit = (Button) alert.getDialogPane().lookupButton(ButtonType.OK);
     abortAndExit.setText("Abort and exit");
     abortAndExit.setDefaultButton(false);
-    ((javafx.scene.control.Button) alert.getDialogPane().lookupButton(ButtonType.CANCEL)).setDefaultButton(true);
+    ((Button) alert.getDialogPane().lookupButton(ButtonType.CANCEL)).setDefaultButton(true);
     if (context.ownerWindow != null) alert.initOwner(context.ownerWindow);
     Dialogs.centerOnScreen(alert, context.ownerWindow);
     Dialogs.dialogPrompter.apply(alert).filter(ButtonType.OK::equals).ifPresent(x -> {

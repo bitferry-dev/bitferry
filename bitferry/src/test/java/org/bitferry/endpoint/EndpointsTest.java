@@ -6,6 +6,8 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.*;
 import tools.jackson.databind.node.*;
 import static org.junit.jupiter.api.Assertions.*;
+import java.io.IOException;
+import java.util.List;
 
 class EndpointsTest {
 
@@ -165,7 +167,7 @@ class EndpointsTest {
 
   @Test
   void invalidDescriptorsAreRejected() {
-    var factory = tools.jackson.databind.node.JsonNodeFactory.instance;
+    var factory = JsonNodeFactory.instance;
     // The pre-annotation descriptor shapes (without the 'endpoint' discriminator) are rejected
     var two = factory.objectNode();
     two.set("local", factory.objectNode().put("root", "/x"));
@@ -179,8 +181,8 @@ class EndpointsTest {
 
   @Test
   void escapingPathsAreRejectedOnCreationAndRestoration() throws Exception {
-    var factory = tools.jackson.databind.node.JsonNodeFactory.instance;
-    for (String badPath : java.util.List.of(
+    var factory = JsonNodeFactory.instance;
+    for (String badPath : List.of(
       "..", "../outside", "sub/../../outside", "..\\..\\outside", "sub\\..\\..\\outside",
       "/etc/passwd", "\\Windows\\System32", "C:escape", "C:/escape", "C:\\escape"
     )) {
@@ -205,7 +207,7 @@ class EndpointsTest {
     Path linkInVol = volume.root().resolve("escape-link");
     try {
       Files.createSymbolicLink(linkInVol, outsideDir);
-    } catch (UnsupportedOperationException | java.io.IOException e) {
+    } catch (UnsupportedOperationException | IOException e) {
       Assumptions.assumeTrue(false, "symbolic links are not available: " + e);
     }
     assertThrows(BitferryError.class, () -> Endpoints.parse(manager, ":" + volume.tag() + ":escape-link"));

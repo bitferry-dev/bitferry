@@ -7,6 +7,7 @@ import java.util.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.*;
 import static org.junit.jupiter.api.Assertions.*;
+import java.util.function.Consumer;
 
 /// Tests for Restic repository formatting and initialization under forced/normal modes.
 class ResticFormatTest {
@@ -125,7 +126,7 @@ class ResticFormatTest {
   private static CommandExecutor recording(List<List<String>> executedCommands) {
     return new CommandExecutor() {
       @Override
-      public int execute(List<String> cmd, Path workDir, Map<String, String> env, java.util.function.Consumer<String> output) {
+      public int execute(List<String> cmd, Path workDir, Map<String, String> env, Consumer<String> output) {
         executedCommands.add(cmd);
         return 0;
       }

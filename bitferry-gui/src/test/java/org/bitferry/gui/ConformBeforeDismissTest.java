@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.*;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
+import javafx.scene.Scene;
 
 /// The async conformance guard in [Dialogs#conformBeforeDismiss]: when a task dialog
 /// is showing, backend probes run off the FX thread while disabling the dialog and
@@ -115,12 +116,12 @@ class ConformBeforeDismissTest {
     assertTrue(probeStarted.await(10, TimeUnit.SECONDS), "probe must start off FX thread");
     assertFalse(ranOnFx.get(), "conform() must not run on the FX Application Thread");
 
-    AtomicReference<javafx.scene.Scene> sceneRef = new AtomicReference<>();
+    AtomicReference<Scene> sceneRef = new AtomicReference<>();
     runFx(() -> {
       Dialog<ButtonType> dialog = dialogRef.get();
       assertTrue(dialog.isShowing(), "dialog stays open while probe is in flight");
       assertTrue(dialog.getDialogPane().isDisable(), "dialog pane is disabled while probing");
-      javafx.scene.Scene scene = dialog.getDialogPane().getScene();
+      Scene scene = dialog.getDialogPane().getScene();
       sceneRef.set(scene);
       assertEquals(Cursor.WAIT, scene.getCursor());
     });

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.*;
 import tools.jackson.databind.*;
 import static org.junit.jupiter.api.Assertions.*;
+import java.util.function.Consumer;
 
 class VaultTest {
 
@@ -17,7 +18,7 @@ class VaultTest {
   // tasks hermetic: the vault tests exercise the token storage, not the restic backend
   private static final CommandExecutor NOOP = new CommandExecutor() {
     @Override
-    public int execute(List<String> command, Path workingDirectory, Map<String, String> environment, java.util.function.Consumer<String> output) {
+    public int execute(List<String> command, Path workingDirectory, Map<String, String> environment, Consumer<String> output) {
       return 0;
     }
 

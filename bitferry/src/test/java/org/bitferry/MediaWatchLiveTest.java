@@ -11,6 +11,8 @@ import org.freedesktop.dbus.interfaces.*;
 import org.freedesktop.dbus.types.*;
 import org.junit.jupiter.api.*;
 import static org.junit.jupiter.api.Assertions.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /// The live udisks2 event path (the Linux hosts with the real system bus): a loop
 /// device is set up and torn down through udisksctl - the very ObjectManager signal
@@ -45,7 +47,7 @@ class MediaWatchLiveTest {
       int before = reports.get();
       // The media change: the fake snapshot moves alongside the (fabricated) udisks
       // signal announcing the new block device object
-      mounts.set(new TreeSet<>(java.util.Arrays.asList("a", "b", "loop-probe")));
+      mounts.set(new TreeSet<>(Arrays.asList("a", "b", "loop-probe")));
       Map<String, Map<String, Variant<?>>> interfaces = Map.of("org.freedesktop.UDisks2.Loop", Map.of());
       conn.sendMessage(new ObjectManager.InterfacesAdded("/org/freedesktop/UDisks2",
         new DBusPath("/org/freedesktop/UDisks2/block_devices/probe"), interfaces));
@@ -85,7 +87,7 @@ class MediaWatchLiveTest {
       if (setup.contains("NotAuthorized")) {
         Assumptions.assumeTrue(false, "loop-setup is polkit-restricted on this host");
       }
-      java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("/dev/loop\\d+").matcher(setup);
+      Matcher matcher = Pattern.compile("/dev/loop\\d+").matcher(setup);
       assertTrue(matcher.find(), () -> "loop-setup output: " + setup);
       loopDevice = matcher.group();
 

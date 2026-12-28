@@ -11,6 +11,8 @@ import org.junit.jupiter.api.io.*;
 import tools.jackson.databind.*;
 import tools.jackson.databind.node.*;
 import static org.junit.jupiter.api.Assertions.*;
+import java.time.OffsetDateTime;
+import java.util.function.Consumer;
 
 class TaskTest {
 
@@ -247,7 +249,7 @@ class TaskTest {
 
   private static List<String> sortedNames(JsonNode node) {
     List<String> names = keyNames(node);
-    java.util.Collections.sort(names);
+    Collections.sort(names);
     return names;
   }
 
@@ -291,15 +293,15 @@ class TaskTest {
 
   @Test
   void emptyCommandOptionsListOnRestoreDoesNotTriggerDefaultList() {
-    tools.jackson.databind.node.ObjectNode data = Storage.mapper().createObjectNode();
+    ObjectNode data = Storage.mapper().createObjectNode();
     data.put("operation", "copy");
     data.put("task", "test-tag-empty-exec");
-    data.put("modified", java.time.OffsetDateTime.now().toString());
+    data.put("modified", OffsetDateTime.now().toString());
     data.set("source", Endpoints.parse(manager, "local:/src").serialize());
     data.set("destination", Endpoints.parse(manager, "local:/dst").serialize());
 
     // 1. Explicit empty execute list []
-    tools.jackson.databind.node.ObjectNode rclone = Storage.mapper().createObjectNode();
+    ObjectNode rclone = Storage.mapper().createObjectNode();
     rclone.putArray("execute");
     data.set("rclone", rclone);
     Task t1 = Task.restore(manager, data);
@@ -351,7 +353,7 @@ class TaskTest {
     // The backend executor whose repository initialization (the format) fails - e.g.
     // the restic init over the existing repository
     manager.backendExecutor(new Executor() {
-      public Task.Outcome run(Task task, java.util.function.Consumer<String> output) { return Task.Outcome.FAILURE; }
+      public Task.Outcome run(Task task, Consumer<String> output) { return Task.Outcome.FAILURE; }
       public void format(Task task) { throw new BitferryError("repository initialization failure"); }
     });
     Backup backup = new Backup(manager, volumeSource(), destination(), "secret", null, null, null, null, List.of());
@@ -370,7 +372,7 @@ class TaskTest {
   @Test
   void failedConformanceAbortsTheRegistration() {
     manager.backendExecutor(new Executor() {
-      public Task.Outcome run(Task task, java.util.function.Consumer<String> output) { return Task.Outcome.FAILURE; }
+      public Task.Outcome run(Task task, Consumer<String> output) { return Task.Outcome.FAILURE; }
       public void conform(Task task) { throw new BitferryError("encryption conformance failure"); }
     });
     Backup backup = new Backup(manager, volumeSource(), destination(), "secret", null, null, null, null, List.of());
@@ -418,7 +420,7 @@ class TaskTest {
     // The successful run establishes the baseline (rclone creates listings in workdir):
     // following runs execute plain bisync without mutating task descriptor or touching volume
     manager.backendExecutor(new Executor() {
-      public Task.Outcome run(Task t, java.util.function.Consumer<String> output) {
+      public Task.Outcome run(Task t, Consumer<String> output) {
         try {
           Files.createDirectories(task.workdir());
           Files.createFile(task.workdir().resolve("test.path1.lst"));
@@ -682,7 +684,7 @@ class TaskTest {
     try {
       Files.createSymbolicLink(alias, one);
     } catch (UnsupportedOperationException | IOException e) {
-      org.junit.jupiter.api.Assumptions.assumeTrue(false, "symbolic links are not available: " + e);
+      Assumptions.assumeTrue(false, "symbolic links are not available: " + e);
     }
     assertTrue(Restic.sameRepository(alias.toString(), one.toString()));
 
@@ -704,7 +706,7 @@ class TaskTest {
     // The restic task's repository password rides the volume vault after its commit
     manager.backendExecutor(Executor.system(new CommandExecutor() {
       @Override
-      public int execute(List<String> command, Path workingDirectory, Map<String, String> environment, java.util.function.Consumer<String> output) {
+      public int execute(List<String> command, Path workingDirectory, Map<String, String> environment, Consumer<String> output) {
         return 0;
       }
 

@@ -6,6 +6,7 @@ import javafx.scene.control.*;
 import javafx.stage.*;
 
 import java.util.*;
+import java.util.function.Function;
 
 /// The encryption and vault dialog shell: the FXML-backed form (encryption.fxml +
 /// EncryptionDialogController) wrapped in a plain dialog shell carrying the title,
@@ -14,7 +15,7 @@ import java.util.*;
 final class EncryptionDialog {
 
   /// The dialog prompter seam (swappable by the tests).
-  static java.util.function.Function<Dialog<ButtonType>, Optional<ButtonType>> dialogPrompter = Dialog::showAndWait;
+  static Function<Dialog<ButtonType>, Optional<ButtonType>> dialogPrompter = Dialog::showAndWait;
 
   private EncryptionDialog() {}
 

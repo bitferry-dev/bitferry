@@ -2,6 +2,7 @@ package org.bitferry;
 
 import org.bitferry.endpoint.*;
 import org.bitferry.task.Task;
+import java.util.Map;
 
 /// Terminal formatting utilities for colorizing Bitferry log messages, tags,
 /// paths, operations, endpoints, and intact/stale statuses. The structured
@@ -148,7 +149,7 @@ public final class AnsiFormat {
   /// intact count uncolored).
   public static String tasksSummary(Manager manager) {
     if (manager == null) return "0 tasks";
-    java.util.Map<String, Task> live = manager.liveTasks();
+    Map<String, Task> live = manager.liveTasks();
     int total = live.size();
     if (total == 0) return "0 tasks";
     long intact = live.values().stream().filter(Task::isIntact).count();

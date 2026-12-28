@@ -12,6 +12,7 @@ import javafx.scene.layout.*;
 import java.io.*;
 import java.util.*;
 import java.util.function.BooleanSupplier;
+import javafx.stage.Window;
 
 /// The security dialog form controller (encryption.fxml): the encryption mode and
 /// options (the rclone family), the password entry (the crypt password for the
@@ -292,7 +293,7 @@ public final class EncryptionDialogController {
         current = Rclone.PROFILE.get(rawKey);
       }
     }
-    javafx.stage.Window window = profile.getScene() != null ? profile.getScene().getWindow() : null;
+    Window window = profile.getScene() != null ? profile.getScene().getWindow() : null;
     ItemListDialog.show(window, "Encryption options",
       "Edit encryption options (the crypt filename encoding profiles or the raw comma-separated options)", current, Rclone.PROFILE)
       .ifPresent(list -> profile.setText(String.join(", ", list)));

@@ -8,6 +8,7 @@ import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import picocli.CommandLine.Help.Ansi;
+import java.util.function.Supplier;
 
 /// Formatter that produces a complete, structured breakdown of a task.
 public final class TaskBreakdown {
@@ -268,7 +269,7 @@ public final class TaskBreakdown {
     }
   }
 
-  private static void appendCommands(StringBuilder sb, String header, java.util.function.Supplier<List<List<String>>> supplier) {
+  private static void appendCommands(StringBuilder sb, String header, Supplier<List<List<String>>> supplier) {
     try {
       List<List<String>> cmds = supplier.get();
       if (cmds != null && !cmds.isEmpty()) {

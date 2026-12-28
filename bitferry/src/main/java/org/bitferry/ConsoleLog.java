@@ -3,6 +3,8 @@ package org.bitferry;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.util.logging.*;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 
 /// The compact console logging setup: the default JUL handler prints every record
 /// as a verbose two-line block ('Nov 13, 2026 9:35:50 AM org.bitferry.gui.Main start'
@@ -21,9 +23,9 @@ public final class ConsoleLog {
   /// Re-format the console handlers of the root logger into the compact form; the
   /// non-console (file etc.) handlers are left alone.
   public static void compact() {
-    java.util.logging.Logger root = java.util.logging.LogManager.getLogManager().getLogger("");
-    for (java.util.logging.Handler handler : root.getHandlers()) {
-      if (handler instanceof java.util.logging.ConsoleHandler) handler.setFormatter(new Compact());
+    Logger root = LogManager.getLogManager().getLogger("");
+    for (Handler handler : root.getHandlers()) {
+      if (handler instanceof ConsoleHandler) handler.setFormatter(new Compact());
     }
   }
 
@@ -48,8 +50,8 @@ public final class ConsoleLog {
         .append(": ")
         .append(singleLine(formatMessage(record)));
       if (record.getThrown() != null) {
-        java.io.StringWriter trace = new java.io.StringWriter();
-        record.getThrown().printStackTrace(new java.io.PrintWriter(trace));
+        StringWriter trace = new StringWriter();
+        record.getThrown().printStackTrace(new PrintWriter(trace));
         line.append(System.lineSeparator()).append(trace);
       }
       return line.append(System.lineSeparator()).toString();

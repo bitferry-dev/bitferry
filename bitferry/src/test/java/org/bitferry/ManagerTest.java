@@ -107,10 +107,10 @@ class ManagerTest {
     replicateTask();
     manager.commit();
     Path storage = dir.resolve("first").resolve(Bitferry.STORAGE);
-    long stamp = java.nio.file.Files.getLastModifiedTime(storage).toMillis();
+    long stamp = Files.getLastModifiedTime(storage).toMillis();
     manager.commit();
     // The unmodified storage is not rewritten
-    assertEquals(stamp, java.nio.file.Files.getLastModifiedTime(storage).toMillis());
+    assertEquals(stamp, Files.getLastModifiedTime(storage).toMillis());
   }
 
   @Test
@@ -133,7 +133,7 @@ class ManagerTest {
 
   @Test
   void processingFailsGracefullyWithTheStubExecutor() {
-    manager.backendExecutor(org.bitferry.task.Executor.stub());
+    manager.backendExecutor(Executor.stub());
     replicateTask();
     // The foundational-port stub executor fails the processing without exceptions
     assertFalse(manager.process());

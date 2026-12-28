@@ -10,6 +10,7 @@ import java.time.*;
 import java.util.*;
 import java.util.stream.*;
 import tools.jackson.databind.*;
+import java.time.temporal.ChronoUnit;
 
 /// Bitferry volume: a data file (.bitferry) placed in the volume root directory which
 /// denotes the root of the directory hierarchy. The volume converts the full (absolute)
@@ -324,7 +325,7 @@ public final class Volume {
   public void touch() {
     synchronized (sentinel) {
       modified = true;
-      mtime = OffsetDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+      mtime = OffsetDateTime.now().truncatedTo(ChronoUnit.MICROS);
       var ts = tasks();
       generation = ts.isEmpty() ? 0 : ts.values().stream().mapToInt(Task::generation).min().orElseThrow() - 1;
     }
@@ -502,7 +503,7 @@ public final class Volume {
                 LOG.log(Level.INFO, () -> "Simulated Bitferry volume " + tag + " save to " + storage);
               } else {
                 // The actual storage writing time is stored, not the in-memory modification time
-                mtime = OffsetDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+                mtime = OffsetDateTime.now().truncatedTo(ChronoUnit.MICROS);
                 String contents = Storage.toJson(this);
                 Storage.writeText(storage, contents);
                 // Refresh persisted tombstone set to reflect what was written to disk
@@ -627,53 +628,7 @@ public final class Volume {
 
   // Classify the directory's hosting file system per the platform conventions
   static boolean isFixedStore(Path directory) {
-    String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
-    try {
-      if (os.contains("windows")) return isFixedWindows(directory);
-      if (os.contains("mac os") || os.contains("darwin")) {
-        Files.getFileStore(directory);
-        return !directory.startsWith("/Volumes");
-      }
-      return isFixedLinux(directory);
-    } catch (IOException | RuntimeException e) {
-      LOG.log(Level.DEBUG, () -> "Storage fixedness classification failed for " + directory + ": " + e);
-      return false;
-    }
-  }
-
-  // Linux: a block device source is fixed when the kernel's removable flag is unset;
-  // the network/virtual sources (nfs, cifs, fuse, tmpfs...) are not fixed, and the
-  // sources without the resolvable block device (the plain file-backed stores) are
-  // not fixed either
-  private static boolean isFixedLinux(Path directory) throws IOException {
-    FileStore store = Files.getFileStore(directory);
-    String source = store.name();
-    if (!source.startsWith("/dev/")) return false;
-    try {
-      // The real block device name: the device nodes are symlinks for the mapper
-      // stacks (/dev/mapper/vg-root -> ../dm-0), so the name-based sysfs lookup must
-      // ride the resolved node - the LUKS/LVM volumes are classified by their dm-N
-      // device, not misread as removable through the missing 'mapper' path
-      String device = Path.of(source).toRealPath().getFileName().toString();
-      // The removable flag rides on the whole disk only: resolve the partition to its
-      // holding disk exactly via the sysfs layout (the partition's real directory is
-      // a child of its disk's one - nvme0n1p1 under nvme0n1, sda1 under sda), immune
-      // to the kernel naming schemes (the multiplexing 'p' separator, sdp, sdaa...)
-      Path sysdev = Path.of("/sys/class/block", device).toRealPath();
-      if (Files.exists(sysdev.resolve("partition"))) sysdev = sysdev.getParent();
-      return Files.readString(sysdev.resolve("removable")).trim().equals("0");
-    } catch (IOException e) {
-      LOG.log(Level.DEBUG, () -> "No sysfs removable flag for " + source);
-      return false;
-    }
-  }
-
-  // Windows: the fixed drive type of the root's drive letter (the removable, network,
-  // optical and ram drives are not fixed)
-  private static boolean isFixedWindows(Path directory) {
-    String root = directory.getRoot() != null ? directory.getRoot().toString() : directory.toString();
-    return com.sun.jna.platform.win32.Kernel32.INSTANCE.GetDriveType(root)
-      == com.sun.jna.platform.win32.Kernel32.DRIVE_FIXED;
+    return VolumeFixedness.isFixedStore(directory);
   }
 
   /// Detect the disappeared volume: the root resolving to a different (or no) file

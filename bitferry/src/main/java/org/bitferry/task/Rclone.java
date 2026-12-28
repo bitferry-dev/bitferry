@@ -124,8 +124,8 @@ public abstract class Rclone extends Task implements IncludeFilters {
 
   /// The crypt token's provider (the encrypted tasks only).
   @Override
-  public java.util.Optional<org.bitferry.vault.Vault> vaultProvider() {
-    return usesVault() ? java.util.Optional.of(encryption.vaultProvider()) : java.util.Optional.empty();
+  public Optional<Vault> vaultProvider() {
+    return usesVault() ? Optional.of(encryption.vaultProvider()) : Optional.empty();
   }
 
   /// Move the stored crypt token to the requested provider (the encrypted tasks only).
@@ -271,11 +271,11 @@ public abstract class Rclone extends Task implements IncludeFilters {
   /// The encryption summary for the breakdown listings: the crypt mode and the
   /// options from the Encryption hierarchy.
   @Override
-  public java.util.Optional<String> encryptionSummary() {
+  public Optional<String> encryptionSummary() {
     var enc = encryption;
-    if (enc == null || enc.operation() == null) return java.util.Optional.of("none");
+    if (enc == null || enc.operation() == null) return Optional.of("none");
     String opts = encryption.options() == null || encryption.options().isEmpty() ? "" : " (options: " + String.join(" ", encryption.options()) + ")";
-    return java.util.Optional.of(encryption.operation() + opts);
+    return Optional.of(encryption.operation() + opts);
   }
 
   @Override
@@ -391,18 +391,9 @@ public abstract class Rclone extends Task implements IncludeFilters {
   /// obscured password pair stored with the vault provider.
   public abstract static class Encryption {
 
-    private static final System.Logger LOG = System.getLogger(Rclone.class.getName());
-
     protected final List<String> options;
-    // The selected (creation-time) and holding (retrieval-resolved) vault providers
-    private Vault vault = Vault.volume();
-    private Vault holding;
-    private String cachedPassword;
-    private String cachedPassword2;
-    private boolean cached;
-    // Newly configured encryption stays memory-only until the surrounding real commit.
-    private boolean credentialsPending;
-    private boolean credentialWriteAttempted;
+    private final TaskCredentials credentials = new TaskCredentials("credentials", "Password");
+    private Rclone task;
 
     protected Encryption(List<String> options) {
       this.options = options;
@@ -429,7 +420,7 @@ public abstract class Rclone extends Task implements IncludeFilters {
 
     /// The crypt options to be appended to the rclone command line.
     public List<String> options() {
-      return options == null ? List.of() : java.util.Collections.unmodifiableList(options);
+      return options == null ? List.of() : Collections.unmodifiableList(options);
     }
 
     /// The command line tail placing the ':crypt:' remote against the endpoints.
@@ -457,94 +448,34 @@ public abstract class Rclone extends Task implements IncludeFilters {
 
     /// Cache a newly configured password pair without writing either credential provider.
     void stagePasswords(String password, String password2) {
-      if (password == null || password.isEmpty()) throw new BitferryError("Password must be specified for task " + task().tag());
-      cachedPassword = password;
-      cachedPassword2 = password2 != null && !password2.isEmpty() ? password2 : null;
-      cached = true;
-      credentialsPending = true;
-    }
-
-    /// The target provider is the one currently holding the credentials, falling back
-    /// to the creation-time selection; stale entries in the other provider are dropped.
-    private void writePasswords() {
-      resolveHolding();
-      Vault target = holding != null ? holding : vault;
-      target.store(task(), cachedPassword, cachedPassword2);
-      if (target != Vault.volume()) Vault.volume().delete(task());
-      if (target != Vault.keyring()) Vault.keyring().delete(task());
-      holding = target;
+      credentials.stage(password, password2);
     }
 
     boolean hasPendingCredentials() {
-      return credentialsPending;
+      return credentials.hasPending();
     }
 
     void publishCredentials(boolean simulate) {
-      if (!credentialsPending || credentialWriteAttempted || simulate) return;
-      credentialWriteAttempted = true;
-      writePasswords();
+      credentials.publish(simulate);
     }
 
     void credentialsCommitted() {
-      if (!credentialsPending || !credentialWriteAttempted) return;
-      credentialsPending = false;
-      credentialWriteAttempted = false;
+      credentials.committed();
     }
 
     void rollbackCredentials() {
-      if (!credentialsPending || !credentialWriteAttempted) return;
-      for (Vault provider : List.of(Vault.volume(), Vault.keyring())) {
-        try {
-          provider.delete(task());
-        } catch (RuntimeException e) {
-          LOG.log(System.Logger.Level.WARNING, () -> "Failed to roll back the credentials of task " + task().tag() + ": " + e.getMessage());
-        }
-      }
-      credentialWriteAttempted = false;
+      credentials.rollback();
     }
 
     /// Return the task's crypt password, retrieving and caching it from the vault
     /// upon the first request (e.g. after the task has been restored from the storage).
     public String password() {
-      cache();
-      return cachedPassword;
+      return credentials.password();
     }
 
     /// Return the task's second crypt password (the filename encryption one) or null.
     public String password2() {
-      cache();
-      return cachedPassword2;
-    }
-
-    // Retrieve and cache the password pair from the vault upon the first request
-    private void cache() {
-      if (!cached) {
-        VaultCredentials creds = retrieveCredentials();
-        if (creds == null) throw new BitferryError("No stored password credentials for task " + task().tag());
-        cachedPassword = creds.password();
-        cachedPassword2 = creds.salt();
-        cached = true;
-      }
-    }
-
-    /// Retrieve the credentials trying the providers in turn: the creation-time
-    /// selection first, then the other one — the classification drift and the
-    /// pre-keyring tasks keep resolving.
-    private VaultCredentials retrieveCredentials() {
-      VaultCredentials creds = vault.retrieve(task());
-      if (creds != null) {
-        holding = vault;
-        return creds;
-      }
-      for (Vault other : new Vault[]{Vault.volume(), Vault.keyring()}) {
-        if (other == vault) continue;
-        creds = other.retrieve(task());
-        if (creds != null) {
-          holding = other;
-          return creds;
-        }
-      }
-      return null;
+      return credentials.password2();
     }
 
     /// Return the environment variables to be set for the task processing.
@@ -561,71 +492,38 @@ public abstract class Rclone extends Task implements IncludeFilters {
       return task;
     }
 
-    private Rclone task;
-
     Encryption bind(Rclone task) {
       this.task = task;
+      this.credentials.bind(task);
       return this;
     }
 
     /// Select the storage provider: the keyring when requested and usable (the
     /// vault volume fixed), the per-volume vault otherwise. Creation-time only.
     void selectVault(boolean keyringRequested) {
-      this.vault = Vault.select(task(), keyringRequested);
-      // Preserve creation-time endpoint validation without writing credentials.
-      task().vaultVolume();
+      credentials.selectVault(keyringRequested);
     }
 
     void copySecretsFrom(Encryption other) {
-      this.vault = other.vault;
-      this.holding = other.holding;
-      this.cachedPassword = other.cachedPassword;
-      this.cachedPassword2 = other.cachedPassword2;
-      this.cached = other.cached;
-      this.credentialsPending = other.credentialsPending;
-      this.credentialWriteAttempted = other.credentialWriteAttempted;
+      credentials.copyFrom(other.credentials);
     }
 
     Vault vault() {
-      return vault;
-    }
-
-    private void resolveHolding() {
-      if (holding != null || credentialsPending) return;
-      try {
-        retrieveCredentials();
-      } catch (BitferryError ignored) {
-        if (KeyringVault.INSTANCE.available() && Vault.keyring().retrieve(task()) != null) {
-          holding = Vault.keyring();
-        }
-      }
+      return credentials.vault();
     }
 
     /// The provider currently holding (or, when the token is not yet resolved, the
     /// creation-time designated one).
     Vault vaultProvider() {
-      resolveHolding();
-      return holding != null ? holding : vault;
+      return credentials.provider();
     }
 
     /// Move the stored crypt credentials to the requested provider (the volume vault or
     /// the OS keyring): credentials are read from the provider holding them, stored with
-    /// the target one, and the stale entry is dropped from the other (mirroring the
-    /// writePasswords stale-drop). The already-there request is a no-op; migrating
-    /// to the keyring requires a usable OS keyring.
+    /// the target one, and the stale entry is dropped from the other. The already-there
+    /// request is a no-op; migrating to the keyring requires a usable OS keyring.
     void migrateVault(boolean toKeyring) {
-      Vault target = toKeyring ? Vault.keyring() : Vault.volume();
-      if (target == vaultProvider()) return;
-      if (target == Vault.keyring() && !KeyringVault.INSTANCE.available()) {
-        throw new BitferryError("No usable OS keyring on this host - the password storage cannot be migrated");
-      }
-      VaultCredentials creds = retrieveCredentials();
-      if (creds == null) throw new BitferryError("No stored password credentials for task " + task().tag());
-      if (task().manager().simulate) return;
-      target.store(task(), creds.password(), creds.salt());
-      if (target != Vault.volume()) Vault.volume().delete(task());
-      if (target != Vault.keyring()) Vault.keyring().delete(task());
-      holding = target;
+      credentials.migrate(toKeyring);
     }
   }
 

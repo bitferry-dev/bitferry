@@ -16,7 +16,7 @@ import org.freedesktop.dbus.messages.*;
 final class UdisksEventSource implements MediaWatch.EventSource {
 
   private static final String UDISKS2_ROOT = "/org/freedesktop/UDisks2";
-  private static final java.lang.System.Logger LOG = java.lang.System.getLogger(UdisksEventSource.class.getName());
+  private static final System.Logger LOG = System.getLogger(UdisksEventSource.class.getName());
 
   private volatile DBusConnection connection;
 
@@ -40,7 +40,7 @@ final class UdisksEventSource implements MediaWatch.EventSource {
         try {
           onChange.run();
         } catch (RuntimeException e) {
-          LOG.log(java.lang.System.Logger.Level.WARNING, "Media change consumer failed: " + e);
+          LOG.log(System.Logger.Level.WARNING, "Media change consumer failed: " + e);
         }
       };
       // The ObjectManager signals: InterfacesAdded and InterfacesRemoved on /org/freedesktop/UDisks2
@@ -60,7 +60,7 @@ final class UdisksEventSource implements MediaWatch.EventSource {
       connection.addSigHandler(propRule, handler);
       return true;
     } catch (Throwable e) {
-      LOG.log(java.lang.System.Logger.Level.DEBUG, () -> "udisks2 media events unavailable: " + e);
+      LOG.log(System.Logger.Level.DEBUG, () -> "udisks2 media events unavailable: " + e);
       close();
       return false;
     }

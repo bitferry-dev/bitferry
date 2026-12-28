@@ -5,6 +5,7 @@ import java.nio.file.*;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import static org.junit.jupiter.api.Assertions.*;
+import java.nio.charset.StandardCharsets;
 
 /// The CLI pass-through plumbing of the system command executor: the Windows-path
 /// stderr pump forwards the child's stderr decoded as UTF-8 through System.err
@@ -26,7 +27,7 @@ public class SystemCommandExecutorPassThroughTest {
     }
     if (args.length > 0 && "surrogate-boundary".equals(args[0])) {
       String payload = "a".repeat(511) + "\uD83D\uDCE6" + "наименование";
-      System.err.write(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      System.err.write(payload.getBytes(StandardCharsets.UTF_8));
       System.err.flush();
       return;
     }
@@ -70,7 +71,7 @@ public class SystemCommandExecutorPassThroughTest {
       lines.forEach(System.out::println);
       return;
     }
-    System.err.write("наименование файла".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    System.err.write("наименование файла".getBytes(StandardCharsets.UTF_8));
     System.err.flush();
   }
 
@@ -89,13 +90,13 @@ public class SystemCommandExecutorPassThroughTest {
   void stderrPumpForwardsUtf8DecodedThroughSystemErr() throws Exception {
     PrintStream originalErr = System.err;
     ByteArrayOutputStream captured = new ByteArrayOutputStream();
-    System.setErr(new PrintStream(captured, true, java.nio.charset.StandardCharsets.UTF_8));
+    System.setErr(new PrintStream(captured, true, StandardCharsets.UTF_8));
     try {
       // The child writes a unicode filename to its stderr and exits successfully
       List<String> command = javaCommand();
       int code = SystemCommandExecutor.INSTANCE.execute(command, null, null, null, true);
       assertEquals(0, code);
-      String errText = captured.toString(java.nio.charset.StandardCharsets.UTF_8);
+      String errText = captured.toString(StandardCharsets.UTF_8);
       assertTrue(errText.contains("наименование файла"), "Expected text not in captured: [" + errText + "]");
     } finally {
       System.setErr(originalErr);
@@ -106,12 +107,12 @@ public class SystemCommandExecutorPassThroughTest {
   void stderrPumpPreservesSurrogatePairAcross512CharChunkBoundary() throws Exception {
     PrintStream originalErr = System.err;
     ByteArrayOutputStream captured = new ByteArrayOutputStream();
-    System.setErr(new PrintStream(captured, true, java.nio.charset.StandardCharsets.UTF_8));
+    System.setErr(new PrintStream(captured, true, StandardCharsets.UTF_8));
     try {
       List<String> command = javaCommand("surrogate-boundary");
       int code = SystemCommandExecutor.INSTANCE.execute(command, null, null, null, true);
       assertEquals(0, code);
-      String errText = captured.toString(java.nio.charset.StandardCharsets.UTF_8);
+      String errText = captured.toString(StandardCharsets.UTF_8);
       assertEquals("a".repeat(511) + "\uD83D\uDCE6" + "наименование", errText);
     } finally {
       System.setErr(originalErr);
@@ -194,7 +195,7 @@ public class SystemCommandExecutorPassThroughTest {
       pb.environment().put(name, "ambient-" + name);
     }
     Process process = pb.start();
-    String output = new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+    String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
     assertEquals(0, process.waitFor(), "relay-env failed: " + output);
     Map<String, String> observed = new LinkedHashMap<>();
     for (String line : output.lines().toList()) {

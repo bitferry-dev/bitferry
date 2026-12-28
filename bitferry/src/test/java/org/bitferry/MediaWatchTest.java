@@ -18,7 +18,7 @@ class MediaWatchTest {
   private static final long DEADLINE_MS = 5000;
 
   private static SortedSet<String> sig(String... mounts) {
-    return new TreeSet<>(java.util.Arrays.asList(mounts));
+    return new TreeSet<>(Arrays.asList(mounts));
   }
 
   // Poll the assertion until it holds (the watcher threads deliver asynchronously)

@@ -127,8 +127,8 @@ public final class MediaWatch {
   // The source setup travels through a dedicated thread: the D-Bus connection does
   // socket I/O, which must not jank the caller (the GUI application thread).
   private void startEventSource() {
-    String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
-    java.util.function.BooleanSupplier setup = os.contains("linux") ? this::startUdisksSource
+    String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+    BooleanSupplier setup = os.contains("linux") ? this::startUdisksSource
       : os.contains("windows") ? this::startWindowsSource
       : null;
     if (setup == null) return;
@@ -140,7 +140,7 @@ public final class MediaWatch {
       } catch (Throwable t) {
         // The source setup failure degrades to the polling quietly
         System.getLogger(MediaWatch.class.getName())
-          .log(java.lang.System.Logger.Level.DEBUG, "media event source unavailable: " + t);
+          .log(System.Logger.Level.DEBUG, "media event source unavailable: " + t);
       }
     }, "bitferry-media-events");
     setupThread.setDaemon(true);
@@ -186,7 +186,7 @@ public final class MediaWatch {
     if (!closed) {
       try {
         scheduler.schedule(this::eventCheck, coalesceMs, TimeUnit.MILLISECONDS);
-      } catch (java.util.concurrent.RejectedExecutionException ignored) {}
+      } catch (RejectedExecutionException ignored) {}
     }
   }
 
@@ -199,7 +199,7 @@ public final class MediaWatch {
     } catch (RuntimeException e) {
       // The snapshot failures must not vanish into the discarded scheduled future
       System.getLogger(MediaWatch.class.getName())
-        .log(java.lang.System.Logger.Level.WARNING, "media event check failed: " + e);
+        .log(System.Logger.Level.WARNING, "media event check failed: " + e);
     }
   }
 
@@ -215,7 +215,7 @@ public final class MediaWatch {
         if (source == null || !source.isAlive()) {
           sourceAlive = false;
           System.getLogger(MediaWatch.class.getName())
-            .log(java.lang.System.Logger.Level.DEBUG, "media event source died; falling back to the polling");
+            .log(System.Logger.Level.DEBUG, "media event source died; falling back to the polling");
         } else {
           // The safety net: no stability requirement (the events already rode out
           // the flurries; the missed ones are caught raw)
@@ -238,12 +238,12 @@ public final class MediaWatch {
       // The snapshot failures (e.g. a mount enumeration error on an exotic host)
       // must not kill the watcher silently: log and keep ticking
       System.getLogger(MediaWatch.class.getName())
-        .log(java.lang.System.Logger.Level.WARNING, "media watch tick failed: " + e);
+        .log(System.Logger.Level.WARNING, "media watch tick failed: " + e);
     } finally {
       if (!closed) {
         try {
           scheduler.schedule(this::tick, sourceAlive ? slowTickMs : fastTickMs, TimeUnit.MILLISECONDS);
-        } catch (java.util.concurrent.RejectedExecutionException ignored) {}
+        } catch (RejectedExecutionException ignored) {}
       }
     }
   }
@@ -263,7 +263,7 @@ public final class MediaWatch {
       // The consumer failure must not kill the watcher thread - and must not consume
       // the change either: it stays outstanding and re-fires on the next tick
       System.getLogger(MediaWatch.class.getName())
-        .log(java.lang.System.Logger.Level.WARNING, "Media change consumer failed: " + e);
+        .log(System.Logger.Level.WARNING, "Media change consumer failed: " + e);
       return;
     }
     lastReported = sig;

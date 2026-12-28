@@ -5,6 +5,7 @@ import java.nio.charset.*;
 import java.nio.file.*;
 import java.util.*;
 import java.util.function.*;
+import java.util.concurrent.TimeUnit;
 
 /// ProcessBuilder-based command executor. The CLI pass-through mode inherits stdout
 /// (the interactive progress display and the backend colors need the raw handle);
@@ -213,7 +214,7 @@ public final class SystemCommandExecutor implements CommandExecutor {
           // child (it keeps writing into the unread pipe and may hang forever): tear
           // it down before propagating, escalating when the graceful signal is ignored
           process.destroy();
-          if (!process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) {
+          if (!process.waitFor(5, TimeUnit.SECONDS)) {
             process.destroyForcibly();
           }
           throw e;

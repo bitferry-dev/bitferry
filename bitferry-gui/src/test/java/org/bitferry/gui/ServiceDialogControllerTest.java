@@ -226,7 +226,7 @@ class ServiceDialogControllerTest {
         });
     }
 
-    private static <T> T runFxResult(java.util.concurrent.Callable<T> action) throws Exception {
+    private static <T> T runFxResult(Callable<T> action) throws Exception {
         CountDownLatch done = new CountDownLatch(1);
         AtomicReference<T> result = new AtomicReference<>();
         AtomicReference<Throwable> failure = new AtomicReference<>();

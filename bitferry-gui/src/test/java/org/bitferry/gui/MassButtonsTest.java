@@ -16,6 +16,8 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 
 import static org.junit.jupiter.api.Assertions.*;
+import java.util.ArrayList;
+import org.bitferry.endpoint.Endpoints;
 
 /// Drives the real tasks.fxml controller: the mass buttons must flip the tasks'
 /// mass-run participation, and the Execute column must render the checkboxes
@@ -27,7 +29,7 @@ class MassButtonsTest {
     private static AppContext context;
     private static TasksController controller;
     private static Manager manager;
-    private static final List<Task> tasks = new java.util.ArrayList<>();
+    private static final List<Task> tasks = new ArrayList<>();
     private static volatile String phase = "startup";
 
     @BeforeAll
@@ -48,8 +50,8 @@ class MassButtonsTest {
                 Volume volume = Volume.create(manager, Files.createTempDirectory("bitferry-mass-probe").resolve("volume"));
                 for (int i = 0; i < 2; i++) {
                     Replicate task = new Replicate(manager,
-                        org.bitferry.endpoint.Endpoints.parse(manager, "local:" + Files.createTempDirectory("bitferry-mass-data-" + i)),
-                        org.bitferry.endpoint.Endpoints.parse(manager, ":" + volume.tag() + ":t" + i),
+                        Endpoints.parse(manager, "local:" + Files.createTempDirectory("bitferry-mass-data-" + i)),
+                        Endpoints.parse(manager, ":" + volume.tag() + ":t" + i),
                         null, List.of(), List.of());
                     task.setRunnable(false);
                     manager.commit(task);
@@ -213,7 +215,7 @@ class MassButtonsTest {
         return field(name);
     }
 
-    private static javafx.scene.control.TableView<?> table() throws Exception {
+    private static TableView<?> table() throws Exception {
         return field("table");
     }
 

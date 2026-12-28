@@ -134,11 +134,11 @@ public class Backup extends Restic {
   }
 
   public List<String> forget() {
-    return forget == null ? null : java.util.Collections.unmodifiableList(forget);
+    return forget == null ? null : Collections.unmodifiableList(forget);
   }
 
   public List<String> prune() {
-    return prune == null ? null : java.util.Collections.unmodifiableList(prune);
+    return prune == null ? null : Collections.unmodifiableList(prune);
   }
 
   public Cadence cadence() {

@@ -16,6 +16,18 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
+import java.io.IOException;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.Region;
+import javafx.scene.text.Font;
+import javafx.scene.text.FontWeight;
+import org.bitferry.endpoint.LocalEndpoint;
+import org.bitferry.task.Backup;
+import org.bitferry.task.Restore;
 
 class MessageDialogTest {
 
@@ -56,13 +68,13 @@ class MessageDialogTest {
         assertTrue(alert.getContentText().contains("line 1\nline 2"));
         assertTrue(alert.getDialogPane().getContent() instanceof VBox);
         VBox wrapper = (VBox) alert.getDialogPane().getContent();
-        assertEquals(javafx.geometry.Pos.CENTER_LEFT, wrapper.getAlignment());
-        javafx.scene.layout.GridPane grid = (javafx.scene.layout.GridPane) wrapper.getChildren().getFirst();
-        assertEquals(new javafx.geometry.Insets(14, 18, 10, 18), grid.getPadding());
+        assertEquals(Pos.CENTER_LEFT, wrapper.getAlignment());
+        GridPane grid = (GridPane) wrapper.getChildren().getFirst();
+        assertEquals(new Insets(14, 18, 10, 18), grid.getPadding());
         assertNull(alert.getDialogPane().getGraphic());
         alert.getDialogPane().applyCss();
         assertNull(alert.getDialogPane().getGraphic(), "subsequent CSS pass must not recreate DialogPane graphic");
-        javafx.scene.Scene scene = alert.getDialogPane().getScene();
+        Scene scene = alert.getDialogPane().getScene();
         scene.getRoot().applyCss();
         scene.getRoot().layout();
         double pw = alert.getDialogPane().prefWidth(-1);
@@ -74,10 +86,10 @@ class MessageDialogTest {
         alert.getDialogPane().resizeRelocate(0, 0, 820, 480);
         alert.getDialogPane().layout();
         assertTrue(grid.getWidth() > 750, "grid container should expand with dialog width, was " + grid.getWidth());
-        javafx.scene.Node detailCard = grid.lookup(".dialog-detail-card");
+        Node detailCard = grid.lookup(".dialog-detail-card");
         assertNotNull(detailCard);
-        javafx.scene.Node g = grid.getChildren().stream()
-          .filter(n -> javafx.scene.layout.GridPane.getColumnIndex(n) == 0)
+        Node g = grid.getChildren().stream()
+          .filter(n -> GridPane.getColumnIndex(n) == 0)
           .findFirst().orElseThrow();
         double gCenterY = g.getBoundsInParent().getMinY() + g.getBoundsInParent().getHeight() / 2.0;
         double cardCenterY = detailCard.getBoundsInParent().getMinY() + detailCard.getBoundsInParent().getHeight() / 2.0;
@@ -94,12 +106,12 @@ class MessageDialogTest {
         Text okText = texts.stream().filter(t -> "intact".equals(t.getText())).findFirst().orElseThrow();
         assertEquals(Color.web("#2e7d32"), okText.getFill());
 
-        String expectedPath = java.nio.file.Path.of("/tmp/example").toString();
+        String expectedPath = Path.of("/tmp/example").toString();
         Text pathText = texts.stream().filter(t -> expectedPath.equals(t.getText())).findFirst().orElseThrow();
         assertEquals(Color.web("#222222"), pathText.getFill());
         assertEquals(
-          javafx.scene.text.Font.font("Monospace", javafx.scene.text.FontWeight.NORMAL,
-            javafx.scene.text.Font.getDefault().getSize()).getFamily(),
+          Font.font("Monospace", FontWeight.NORMAL,
+            Font.getDefault().getSize()).getFamily(),
           pathText.getFont().getFamily());
 
         assertTrue(((Button) alert.getDialogPane().lookupButton(ButtonType.CANCEL)).isDefaultButton());
@@ -152,8 +164,8 @@ class MessageDialogTest {
     try {
       Platform.runLater(() -> {
         try {
-          var src = new org.bitferry.endpoint.LocalEndpoint(Path.of("/tmp/src-plain"));
-          var dst = new org.bitferry.endpoint.LocalEndpoint(Path.of("/tmp/dst-plain"));
+          var src = new LocalEndpoint(Path.of("/tmp/src-plain"));
+          var dst = new LocalEndpoint(Path.of("/tmp/dst-plain"));
           Dialogs.showValidationError(new AppContext(), new Dialogs.UnstorableTaskError(src, dst));
           assertEquals(1, captured.size());
           Alert alert = captured.getFirst();
@@ -167,14 +179,14 @@ class MessageDialogTest {
           var badges = alert.getDialogPane().getContent().lookupAll(".dialog-button-ref");
           assertEquals(2, badges.size(), "Smart and Volume should render as inline button badges");
           assertTrue(badges.stream().allMatch(b -> b.lookup(".label") != null));
-          assertTrue(badges.stream().allMatch(b -> b.getBaselineOffset() < ((javafx.scene.layout.Region) b).getHeight()),
+          assertTrue(badges.stream().allMatch(b -> b.getBaselineOffset() < ((Region) b).getHeight()),
             "badge should align by its label baseline rather than its bottom edge");
           captured.clear();
-          Dialogs.showValidationError(new AppContext(), new Dialogs.UnstorableTaskError(org.bitferry.task.Backup.OPERATION, src, dst));
+          Dialogs.showValidationError(new AppContext(), new Dialogs.UnstorableTaskError(Backup.OPERATION, src, dst));
           assertTrue(captured.getFirst().getContentText().contains("Repository: local:" + dst.root()));
           assertTrue(captured.getFirst().getContentText().contains("(source or repository)"));
           captured.clear();
-          Dialogs.showValidationError(new AppContext(), new Dialogs.UnstorableTaskError(org.bitferry.task.Restore.OPERATION, src, dst));
+          Dialogs.showValidationError(new AppContext(), new Dialogs.UnstorableTaskError(Restore.OPERATION, src, dst));
           assertTrue(captured.getFirst().getContentText().contains("Repository: local:" + src.root()));
           assertTrue(captured.getFirst().getContentText().contains("(repository or destination)"));
           double pw = alert.getDialogPane().prefWidth(-1);
@@ -280,7 +292,7 @@ class MessageDialogTest {
       Platform.runLater(() -> {
         try {
           BitferryError error = BitferryError.structured("Bitferry volume storage could not be saved",
-              new java.io.IOException("Read-only file system"))
+              new IOException("Read-only file system"))
             .volumeTag("Volume", "media")
             .path("Storage", "/mnt/media/.bitferry")
             .message("Bitferry volume media storage saving failure: Read-only file system")
@@ -315,7 +327,7 @@ class MessageDialogTest {
       for (Node child : tf.getChildren()) out.addAll(collectTexts(child));
     } else if (root instanceof ScrollPane sp && sp.getContent() != null) {
       out.addAll(collectTexts(sp.getContent()));
-    } else if (root instanceof javafx.scene.Parent p) {
+    } else if (root instanceof Parent p) {
       for (Node child : p.getChildrenUnmodifiable()) out.addAll(collectTexts(child));
     }
     return out;

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.*;
 import tools.jackson.databind.*;
 import static org.junit.jupiter.api.Assertions.*;
+import tools.jackson.databind.node.ObjectNode;
 
 class RcloneEncryptionTest {
 
@@ -129,7 +130,7 @@ class RcloneEncryptionTest {
     Replicate task = new Replicate(manager, volumeSource(), volumeEncrypted(), null, List.of(), List.of());
     task.encrypt("secret", null, Rclone.Encryption.options("@default"));
     JsonNode data = task.serialize();
-    ((tools.jackson.databind.node.ObjectNode) data.get("rclone")).set("decrypt", data.get("rclone").get("encrypt").deepCopy());
+    ((ObjectNode) data.get("rclone")).set("decrypt", data.get("rclone").get("encrypt").deepCopy());
     assertThrows(BitferryError.class, () -> Task.restore(manager, data));
   }
 

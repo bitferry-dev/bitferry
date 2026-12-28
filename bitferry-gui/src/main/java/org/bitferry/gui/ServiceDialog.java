@@ -6,13 +6,14 @@ import javafx.scene.control.*;
 import javafx.stage.*;
 
 import java.util.Optional;
+import java.util.function.Function;
 
 /// Modal dialog shell for editing backup repository service configuration ([ServiceSettings]):
 /// wraps [ServiceDialogController] with OK/Cancel buttons and pre-close validation.
 final class ServiceDialog {
 
   /// Dialog prompter seam (swappable by tests).
-  static java.util.function.Function<Dialog<ButtonType>, Optional<ButtonType>> dialogPrompter = Dialog::showAndWait;
+  static Function<Dialog<ButtonType>, Optional<ButtonType>> dialogPrompter = Dialog::showAndWait;
 
   private ServiceDialog() {}
 

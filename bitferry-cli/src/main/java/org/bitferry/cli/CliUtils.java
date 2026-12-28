@@ -1,6 +1,7 @@
 package org.bitferry.cli;
 
 import org.bitferry.*;
+import org.bitferry.Paths;
 import org.bitferry.endpoint.*;
 import org.bitferry.task.*;
 import org.bitferry.vault.KeyringVault;
@@ -13,6 +14,8 @@ import java.util.regex.*;
 import org.fusesource.jansi.AnsiPrintStream;
 import picocli.CommandLine.Help.*;
 import picocli.CommandLine.Model.*;
+import java.util.function.Supplier;
+import picocli.CommandLine;
 
 /// Shared helpers for Picocli command implementations.
 public final class CliUtils {
@@ -29,10 +32,10 @@ public final class CliUtils {
   }
 
   /// The terminal password acquisition seam (swappable by the tests).
-  static java.util.function.Supplier<String> passwordSource = CliUtils::readPasswordFromTerminal;
+  static Supplier<String> passwordSource = CliUtils::readPasswordFromTerminal;
 
   /// The terminal salt acquisition seam (swappable by the tests).
-  static java.util.function.Supplier<String> saltSource = CliUtils::readSaltFromTerminal;
+  static Supplier<String> saltSource = CliUtils::readSaltFromTerminal;
 
   /// Probe whether the console encoding can carry the unicode glyphs (the direction
   /// arrows, the status marks). Windows consoles write UTF-16 via WriteConsoleW (see
@@ -49,8 +52,8 @@ public final class CliUtils {
     String encoding = System.getProperty("stdout.encoding");
     if (encoding == null || encoding.isBlank()) encoding = System.getProperty("file.encoding", "UTF-8");
     try {
-      return java.nio.charset.Charset.forName(encoding).newEncoder().canEncode('\u2192');
-    } catch (java.nio.charset.IllegalCharsetNameException | java.nio.charset.UnsupportedCharsetException e) {
+      return Charset.forName(encoding).newEncoder().canEncode('\u2192');
+    } catch (IllegalCharsetNameException | UnsupportedCharsetException e) {
       return false;
     }
   }
@@ -116,7 +119,7 @@ public final class CliUtils {
   /// Surface the keyring storage outcome as a faint advisory note: the explicit
   /// request demoted by the missing keyring, or the removable-media portability
   /// tradeoff of the honored request.
-  public static void noteKeyringStorage(picocli.CommandLine.Model.CommandSpec spec, Task task, boolean keyring) {
+  public static void noteKeyringStorage(CommandLine.Model.CommandSpec spec, Task task, boolean keyring) {
     if (!keyring) return;
     PrintWriter err = spec != null ? spec.commandLine().getErr() : new PrintWriter(System.err, true);
     if (!KeyringVault.INSTANCE.available()) {
@@ -239,17 +242,17 @@ public final class CliUtils {
     List<Path> roots = explicit.isEmpty() ? new ArrayList<>() : new ArrayList<>(explicit);
     String env = System.getenv("BITFERRY_PATH");
     if (env != null && !env.isBlank()) {
-      roots.addAll(org.bitferry.Paths.parseEntries(env));
+      roots.addAll(Paths.parseEntries(env));
     }
-    roots.addAll(org.bitferry.Paths.parseEntries(System.getProperty("bitferry.path")));
-    for (String entry : org.bitferry.Paths.load()) {
+    roots.addAll(Paths.parseEntries(System.getProperty("bitferry.path")));
+    for (String entry : Paths.load()) {
       try {
         roots.add(Path.of(entry));
       } catch (InvalidPathException ignored) {
         // Skip invalid path entries
       }
     }
-    roots.addAll(org.bitferry.Paths.implicitRoots());
+    roots.addAll(Paths.implicitRoots());
     return m.restore(roots);
   }
 

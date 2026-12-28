@@ -41,8 +41,8 @@ class NewVolumeDialogTest {
 
   @AfterEach
   void resetPrompter() {
-    Dialogs.dialogPrompter = javafx.scene.control.Dialog::showAndWait;
-    Dialogs.discoveryPrompter = javafx.scene.control.Dialog::showAndWait;
+    Dialogs.dialogPrompter = Dialog::showAndWait;
+    Dialogs.discoveryPrompter = Dialog::showAndWait;
   }
 
   private void runFx(Runnable action) throws Exception {
@@ -257,7 +257,7 @@ class NewVolumeDialogTest {
     // mount root): the discovery tri-choice fires - "Create and add" creates the
     // volume AND puts the location onto the per-site scanned locations list
     Path tempDir = Files.createTempDirectory("bitferry-discovery-add-test-");
-    Preferences node = Preferences.userNodeForPackage(org.bitferry.Bitferry.class);
+    Preferences node = Preferences.userNodeForPackage(Bitferry.class);
     String savedRoots = node.get(Paths.key(), null);
 
     try {
@@ -300,7 +300,7 @@ class NewVolumeDialogTest {
   @Test
   void creationOutsideTheScannedLocations_cancelledCreatesNothing() throws Exception {
     Path tempDir = Files.createTempDirectory("bitferry-discovery-cancel-test-");
-    Preferences node = Preferences.userNodeForPackage(org.bitferry.Bitferry.class);
+    Preferences node = Preferences.userNodeForPackage(Bitferry.class);
     String savedRoots = node.get(Paths.key(), null);
 
     try {

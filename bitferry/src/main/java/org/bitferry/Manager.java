@@ -48,7 +48,7 @@ public class Manager {
   /// immutable snapshot: a subsequent registry mutation does not change it.
   public Map<String, Volume> volumes() {
     synchronized (sentinel) {
-      return java.util.Collections.unmodifiableMap(new LinkedHashMap<>(volumes));
+      return Collections.unmodifiableMap(new LinkedHashMap<>(volumes));
     }
   }
 
@@ -56,7 +56,7 @@ public class Manager {
   /// immutable snapshot: a subsequent registry mutation does not change it.
   public Map<String, Task> tasks() {
     synchronized (sentinel) {
-      return java.util.Collections.unmodifiableMap(new LinkedHashMap<>(tasks));
+      return Collections.unmodifiableMap(new LinkedHashMap<>(tasks));
     }
   }
 
@@ -82,8 +82,8 @@ public class Manager {
   /// The comparable snapshot of the current mount set (the sorted mount-point
   /// strings): the media change watcher diff is the equality of two consecutive
   /// snapshots. Every call re-reads the live OS mount table ([mountPoints]).
-  public static java.util.SortedSet<String> mountSetSignature() {
-    return new java.util.TreeSet<>(mountPoints().stream().map(java.lang.String::valueOf).toList());
+  public static SortedSet<String> mountSetSignature() {
+    return MountPoints.signature();
   }
 
   /// Return the task matched by the exact tag or null.
@@ -118,7 +118,7 @@ public class Manager {
     // Volumes are probed in the longest root first order so that the nested volumes are matched before the enclosing ones
     List<Volume> sorted = volumes().values().stream()
       .filter(Volume::isLive)
-        .sorted(java.util.Comparator.comparing((Volume v) -> v.root().getNameCount()).reversed())
+        .sorted(Comparator.comparing((Volume v) -> v.root().getNameCount()).reversed())
       .toList();
     for (Volume v : sorted) {
       try {
@@ -234,7 +234,7 @@ public class Manager {
     for (Volume volume : registered) {
       if (volume.isLive()) live.put(volume.tag(), volume);
     }
-    return java.util.Collections.unmodifiableMap(live);
+    return Collections.unmodifiableMap(live);
   }
 
   /// Return the registered live tasks. The deletion tombstones are excluded: they are
@@ -347,7 +347,7 @@ public class Manager {
         // The probe no longer declares IOException (the modern JDK convenience probes
         // resolve the access errors into the false return), so the guard is the
         // unchecked SecurityException only
-        if (!java.nio.file.Files.isRegularFile(root.resolve(Bitferry.STORAGE))) {
+        if (!Files.isRegularFile(root.resolve(Bitferry.STORAGE))) {
           LOG.log(Level.DEBUG, () -> "No Bitferry volume storage found in " + root);
           continue;
         }
@@ -391,73 +391,15 @@ public class Manager {
   }
 
   /// The mount points of the presently mounted file systems — the
-  /// psutil.disk_partitions() equivalent built upon the module file stores. The
-  /// file store's textual form carries the mount point as {@code mount (source)}.
-  /// No filtering is applied: the skip lists are operating system specific, while
-  /// the probe itself is a single stat per mount - the false positives are next
-  /// to free and the false negatives lose the volumes.
+  /// psutil.disk_partitions() equivalent built upon the module file stores.
   public static List<Path> mountPoints() {
-    List<Path> mounts = new ArrayList<>();
-    for (Path root : FileSystems.getDefault().getRootDirectories()) {
-      mounts.add(root);
-    }
-    for (FileStore store : FileSystems.getDefault().getFileStores()) {
-      Path mount = mountPoint(store);
-      if (mount != null && !mounts.contains(mount)) mounts.add(mount);
-    }
-    return mounts;
+    return MountPoints.mountPoints();
   }
 
   /// Extract the mount point out of the file store's textual {@code mount (source)} or
   /// Windows {@code [label ](drive:)} form.
   static Path mountPoint(FileStore store) {
-    String text = store.toString();
-    if (!text.endsWith(")")) return null;
-    // The mount is the prefix before the final parenthesized group (the file store
-    // name); the name may itself carry parentheses (a bind-mount or a network source
-    // with a paren in the path), so the opening paren is located by matching the
-    // bracket depth backward from the end - a plain lastIndexOf(" (") would split
-    // inside the name and truncate the mount ("​/mnt/data (/mnt/other (x))" used to
-    // yield "/mnt/data (/mnt/other")
-    int open = trailingGroupOpenParen(text);
-    if (open > 0) {
-      if (text.startsWith("/")) {
-        return Path.of(text.substring(0, open));
-      }
-      String inside = text.substring(open + 2, text.length() - 1);
-      if (inside.matches("^[A-Za-z]:.*")) {
-        return Path.of(inside.endsWith("\\") ? inside : inside + "\\");
-      }
-      return Path.of(text.substring(0, open));
-    }
-    if (text.startsWith("(") && text.endsWith(")")) {
-      String inside = text.substring(1, text.length() - 1);
-      if (inside.matches("^[A-Za-z]:.*")) {
-        return Path.of(inside.endsWith("\\") ? inside : inside + "\\");
-      }
-    }
-    return null;
-  }
-
-  /// The index of the " (" separator opening the final balanced group (the one
-  /// closed by the trailing ')'), or -1 when the text carries no such group in the
-  /// expected form. The zero index is reported for the unlabeled "(drive:)" form.
-  private static int trailingGroupOpenParen(String text) {
-    int depth = 1; // Scanning starts inside the group closed by the trailing ')'
-    for (int i = text.length() - 2; i >= 0; i--) {
-      char c = text.charAt(i);
-      if (c == ')') depth++;
-      else if (c == '(') {
-        depth--;
-        if (depth == 0) {
-          // The separator is the " (" form (the caller skips both characters);
-          // the leading paren of the unlabeled Windows form reports zero
-          if (i > 0 && text.charAt(i - 1) == ' ') return i - 1;
-          return i == 0 ? 0 : -1;
-        }
-      }
-    }
-    return -1;
+    return MountPoints.mountPoint(store);
   }
 
   /// Probe the specified roots for the volumes restoring the discovered ones.
@@ -496,13 +438,13 @@ public class Manager {
 
   /// Process the intact tasks matched by the specified (partial) tags or all intact tasks
   /// forwarding output to the consumer (null for CLI pass-through). Return true on complete success.
-  public boolean process(List<String> tags, java.util.function.Consumer<String> output) {
+  public boolean process(List<String> tags, Consumer<String> output) {
     return processOutcome(tags, output) == Task.Outcome.SUCCESS;
   }
 
   /// Process the intact tasks matched by the specified (partial) tags or all intact tasks
   /// forwarding output to the consumer, returning the three-way outcome.
-  public Task.Outcome processOutcome(List<String> tags, java.util.function.Consumer<String> output) {
+  public Task.Outcome processOutcome(List<String> tags, Consumer<String> output) {
     Task.Outcome outcome = Task.Outcome.SUCCESS;
     for (Task t : selectTasks(tags).values()) {
       try {
@@ -521,7 +463,7 @@ public class Manager {
   }
 
   /// Process the intact tasks with captured output.
-  public boolean process(java.util.function.Consumer<String> output, String... tags) {
+  public boolean process(Consumer<String> output, String... tags) {
     return process(Arrays.asList(tags), output);
   }
 
@@ -538,7 +480,7 @@ public class Manager {
   /// Execute the given repair operation ([Repair]) on the task forwarding the backend
   /// output to the consumer (null for CLI pass-through). The dry-run form only
   /// reports what would be done. Return true on success.
-  public boolean repair(Task task, Repair.Operation operation, boolean dryRun, java.util.function.Consumer<String> output) {
+  public boolean repair(Task task, Repair.Operation operation, boolean dryRun, Consumer<String> output) {
     return backendExecutor().repair(task, operation, dryRun, output);
   }
 
@@ -549,13 +491,13 @@ public class Manager {
 
   /// Service the intact tasks matched by the specified (partial) tags or all intact tasks
   /// forwarding output to the consumer (null for CLI pass-through). Return true on complete success.
-  public boolean serve(List<String> tags, java.util.function.Consumer<String> output) {
+  public boolean serve(List<String> tags, Consumer<String> output) {
     return serveOutcome(tags, output) == Task.Outcome.SUCCESS;
   }
 
   /// Service the intact tasks matched by the specified (partial) tags or all intact tasks
   /// forwarding output to the consumer, returning the three-way outcome.
-  public Task.Outcome serveOutcome(List<String> tags, java.util.function.Consumer<String> output) {
+  public Task.Outcome serveOutcome(List<String> tags, Consumer<String> output) {
     Task.Outcome outcome = Task.Outcome.SUCCESS;
     for (Task t : selectTasks(tags).values()) {
       try {
@@ -574,7 +516,7 @@ public class Manager {
   }
 
   /// Service the intact tasks with captured output.
-  public boolean serve(java.util.function.Consumer<String> output, String... tags) {
+  public boolean serve(Consumer<String> output, String... tags) {
     return serve(Arrays.asList(tags), output);
   }
 

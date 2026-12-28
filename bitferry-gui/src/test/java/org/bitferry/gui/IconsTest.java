@@ -11,6 +11,9 @@ import org.junit.jupiter.api.*;
 import java.util.concurrent.*;
 
 import static org.junit.jupiter.api.Assertions.*;
+import java.lang.reflect.Field;
+import java.util.concurrent.atomic.AtomicReference;
+import javafx.fxml.FXMLLoader;
 
 class IconsTest {
 
@@ -82,7 +85,7 @@ class IconsTest {
         Icons.applyAppIcon((Dialog<?>) null);
 
         CountDownLatch done = new CountDownLatch(1);
-        java.util.concurrent.atomic.AtomicReference<Throwable> failure = new java.util.concurrent.atomic.AtomicReference<>();
+        AtomicReference<Throwable> failure = new AtomicReference<>();
         Platform.runLater(() -> {
             try {
                 Stage stage = new Stage();
@@ -109,12 +112,12 @@ class IconsTest {
     @Test
     void controllersHaveButtonsEquippedWithIcons() throws Exception {
         CountDownLatch done = new CountDownLatch(1);
-        java.util.concurrent.atomic.AtomicReference<Throwable> failure = new java.util.concurrent.atomic.AtomicReference<>();
+        AtomicReference<Throwable> failure = new AtomicReference<>();
 
         Platform.runLater(() -> {
             try {
                 // 1. main.fxml (Toolbar)
-                javafx.fxml.FXMLLoader mainLoader = new javafx.fxml.FXMLLoader(getClass().getResource("/org/bitferry/gui/main.fxml"));
+                FXMLLoader mainLoader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/main.fxml"));
                 mainLoader.load();
                 MainController mainCtrl = mainLoader.getController();
                 assertButtonGraphic(mainCtrl, "executeAll", Icons.Symbol.PLAY);
@@ -123,7 +126,7 @@ class IconsTest {
                 assertButtonGraphic(mainCtrl, "exit", Icons.Symbol.EXIT);
 
                 // 2. tasks.fxml (Tasks sidebar)
-                javafx.fxml.FXMLLoader tasksLoader = new javafx.fxml.FXMLLoader(getClass().getResource("/org/bitferry/gui/tasks.fxml"));
+                FXMLLoader tasksLoader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/tasks.fxml"));
                 tasksLoader.load();
                 TasksController tasksCtrl = tasksLoader.getController();
                 assertButtonGraphic(tasksCtrl, "wizard", Icons.Symbol.WAND);
@@ -138,14 +141,14 @@ class IconsTest {
                 assertButtonGraphic(tasksCtrl, "delete", Icons.Symbol.DELETE);
 
                 // 3. volumes.fxml (Volumes sidebar)
-                javafx.fxml.FXMLLoader volumesLoader = new javafx.fxml.FXMLLoader(getClass().getResource("/org/bitferry/gui/volumes.fxml"));
+                FXMLLoader volumesLoader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/volumes.fxml"));
                 volumesLoader.load();
                 VolumesController volumesCtrl = volumesLoader.getController();
                 assertButtonGraphic(volumesCtrl, "create", Icons.Symbol.DRIVE);
                 assertButtonGraphic(volumesCtrl, "delete", Icons.Symbol.DELETE);
 
                 // 4. items.fxml (Item list editor)
-                javafx.fxml.FXMLLoader itemsLoader = new javafx.fxml.FXMLLoader(getClass().getResource("/org/bitferry/gui/items.fxml"));
+                FXMLLoader itemsLoader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/items.fxml"));
                 itemsLoader.load();
                 ItemListController itemsCtrl = itemsLoader.getController();
                 assertButtonGraphic(itemsCtrl, "loadBtn", Icons.Symbol.LOAD);
@@ -158,7 +161,7 @@ class IconsTest {
                 assertButtonGraphic(itemsCtrl, "applyBtn", Icons.Symbol.APPLY);
 
                 // 5. task.fxml (Task creation/edit form)
-                javafx.fxml.FXMLLoader taskLoader = new javafx.fxml.FXMLLoader(getClass().getResource("/org/bitferry/gui/task.fxml"));
+                FXMLLoader taskLoader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/task.fxml"));
                 taskLoader.load();
                 TaskFormController taskCtrl = taskLoader.getController();
                 assertButtonGraphic(taskCtrl, "browseSourceSmart", Icons.Symbol.WAND);
@@ -176,7 +179,7 @@ class IconsTest {
                 assertButtonGraphic(taskCtrl, "editServe", Icons.Symbol.EDIT);
 
                 // 6. service.fxml (Unified repository service editor)
-                javafx.fxml.FXMLLoader serviceLoader = new javafx.fxml.FXMLLoader(getClass().getResource("/org/bitferry/gui/service.fxml"));
+                FXMLLoader serviceLoader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/service.fxml"));
                 serviceLoader.load();
                 ServiceDialogController serviceCtrl = serviceLoader.getController();
                 assertButtonGraphic(serviceCtrl, "loadBtn", Icons.Symbol.LOAD);
@@ -185,7 +188,7 @@ class IconsTest {
                 assertButtonGraphic(serviceCtrl, "editPrune", Icons.Symbol.EDIT);
 
                 // 7. task_wizard.fxml (Task creation wizard)
-                javafx.fxml.FXMLLoader wizardLoader = new javafx.fxml.FXMLLoader(getClass().getResource("/org/bitferry/gui/task_wizard.fxml"));
+                FXMLLoader wizardLoader = new FXMLLoader(getClass().getResource("/org/bitferry/gui/task_wizard.fxml"));
                 wizardLoader.load();
                 TaskWizardController wizardCtrl = wizardLoader.getController();
                 assertButtonGraphic(wizardCtrl, "browseLocation", Icons.Symbol.BROWSE);
@@ -202,7 +205,7 @@ class IconsTest {
     }
 
     private static void assertButtonGraphic(Object controller, String fieldName, Icons.Symbol expected) throws Exception {
-        java.lang.reflect.Field field = controller.getClass().getDeclaredField(fieldName);
+        Field field = controller.getClass().getDeclaredField(fieldName);
         field.setAccessible(true);
         Button button = (Button) field.get(controller);
         assertNotNull(button, fieldName + " button should be injected");

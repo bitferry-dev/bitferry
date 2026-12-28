@@ -1,12 +1,15 @@
 package org.bitferry.gui;
 
 import org.bitferry.*;
+import org.bitferry.Paths;
 import java.io.File;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
 import java.util.regex.*;
+import java.util.function.BooleanSupplier;
+import javafx.stage.Window;
 
 /// Shared GUI state: the manager instance with its probing policy, the single-threaded
 /// executor serializing all the core (blocking) operations off the JavaFX application
@@ -32,11 +35,11 @@ public final class AppContext {
   // the UI parts re-dispatch to the application thread on their own. Copy-on-write:
   // the registrations (the application thread) must not race the fan-out iterations
   // (the operations thread).
-  private final List<Runnable> listeners = new java.util.concurrent.CopyOnWriteArrayList<>();
+  private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
 
   /// The owner window the dialogs and alerts parent to (set by the main window upon
   /// its assembly); null until then - the ownerless dialogs remain the fallback.
-  public volatile javafx.stage.Window ownerWindow;
+  public volatile Window ownerWindow;
 
   /// The log sink receiving the GUI-level messages (the task output travels through
   /// the processing runner instead). Configured by the main window upon its assembly.
@@ -55,7 +58,7 @@ public final class AppContext {
 
   /// The run-in-progress gate consulted by the media watcher (wired by the main
   /// window once the runner exists; the default keeps the watcher ungated).
-  public volatile java.util.function.BooleanSupplier busy = () -> false;
+  public volatile BooleanSupplier busy = () -> false;
 
   /// The media change watcher handle (null until [startMediaWatcher]).
   private MediaWatch mediaWatch;
@@ -195,7 +198,7 @@ public final class AppContext {
           && current.selectTasks().keySet().equals(restored.selectTasks().keySet())
           // The load errors compare as sets: the message set identifies the model
           // state, the ordering is the probing accident
-          && java.util.Set.copyOf(current.loadErrors()).equals(java.util.Set.copyOf(restored.loadErrors()))) {
+          && Set.copyOf(current.loadErrors()).equals(Set.copyOf(restored.loadErrors()))) {
           return;
         }
         for (String err : restored.loadErrors()) {
@@ -213,14 +216,14 @@ public final class AppContext {
   }
 
   // The extra roots (tested/injected roots) included in probing
-  final List<Path> extraRoots = new java.util.concurrent.CopyOnWriteArrayList<>();
+  final List<Path> extraRoots = new CopyOnWriteArrayList<>();
 
   // The shared restore: the probing policy roots + the verbosity carry-over.
   private Manager restoreNow() {
     List<Path> roots = new ArrayList<>();
-    roots.addAll(org.bitferry.Paths.parseEntries(System.getenv("BITFERRY_PATH")));
-    roots.addAll(org.bitferry.Paths.parseEntries(System.getProperty("bitferry.path")));
-    for (String entry : org.bitferry.Paths.load()) {
+    roots.addAll(Paths.parseEntries(System.getenv("BITFERRY_PATH")));
+    roots.addAll(Paths.parseEntries(System.getProperty("bitferry.path")));
+    for (String entry : Paths.load()) {
       try {
         roots.add(Path.of(entry));
       } catch (InvalidPathException ignored) {
@@ -228,7 +231,7 @@ public final class AppContext {
       }
     }
     roots.addAll(extraRoots);
-    roots.addAll(org.bitferry.Paths.implicitRoots());
+    roots.addAll(Paths.implicitRoots());
     Manager restored = new Manager().restore(roots);
     restored.verbose(verbose);
     restored.simulate(manager.simulate());

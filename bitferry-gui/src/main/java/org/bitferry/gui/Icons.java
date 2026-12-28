@@ -9,6 +9,8 @@ import javafx.stage.Stage;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 
 /// Centralized vector and window icon factory for the GUI.
 /// Button glyphs use built-in JavaFX [SVGPath] nodes with vector coordinates normalized to a 16x16 grid,
@@ -167,8 +169,8 @@ public final class Icons {
           throw new IllegalStateException("Failed to decode application icon resource: " + resource, image.getException());
         }
         icons.add(image);
-      } catch (java.io.IOException e) {
-        throw new java.io.UncheckedIOException("Failed to read application icon resource: " + resource, e);
+      } catch (IOException e) {
+        throw new UncheckedIOException("Failed to read application icon resource: " + resource, e);
       }
     }
     return List.copyOf(icons);

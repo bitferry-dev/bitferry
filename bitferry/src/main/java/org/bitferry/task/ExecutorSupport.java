@@ -7,6 +7,7 @@ import java.lang.System.Logger.*;
 import java.nio.file.*;
 import java.util.*;
 import java.util.function.*;
+import java.util.stream.Collectors;
 
 /// Shared plumbing for the backend executors: the command line echo, the command
 /// execution through the executor seam with the outcome mapping, and the backend
@@ -41,7 +42,7 @@ public final class ExecutorSupport {
   /// echoed line stays unambiguous and pasteable into a shell - the filter patterns
   /// ('+ *.png' style) and the spaced paths are everyday occurrences.
   public static String displayCommandLine(List<String> command) {
-    return displayCommand(command).stream().map(ExecutorSupport::displayToken).collect(java.util.stream.Collectors.joining(" "));
+    return displayCommand(command).stream().map(ExecutorSupport::displayToken).collect(Collectors.joining(" "));
   }
 
   /// Quote a single display token when it cannot survive a bare join with spaces.

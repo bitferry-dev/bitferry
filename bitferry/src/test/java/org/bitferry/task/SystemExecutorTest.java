@@ -1,6 +1,7 @@
 package org.bitferry.task;
 
 import org.bitferry.*;
+import org.bitferry.Tags;
 import org.bitferry.endpoint.*;
 import org.bitferry.vault.Passwords;
 import java.io.*;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.*;
 import tools.jackson.databind.*;
 import static org.junit.jupiter.api.Assertions.*;
+import java.util.stream.Collectors;
 
 class SystemExecutorTest {
 
@@ -382,7 +384,7 @@ class SystemExecutorTest {
     assertEquals("original path2 baseline", Files.readString(path2));
     try (var files = Files.list(real)) {
       assertEquals(Set.of(path1.getFileName().toString(), path2.getFileName().toString()),
-        files.map(p -> p.getFileName().toString()).collect(java.util.stream.Collectors.toSet()),
+        files.map(p -> p.getFileName().toString()).collect(Collectors.toSet()),
         "Session-name preparation must rename only the copied listings");
     }
     assertFalse(Files.exists(temporary), "The copied baseline must be removed after the run");
@@ -2167,7 +2169,7 @@ class SystemExecutorTest {
     Files.writeString(Files.createDirectory(src.resolve(".bitferry-data")).resolve("secret"), "reserved");
     Files.writeString(src.resolve("data"), "payload");
     assertEquals(0, restic(repo, src, "secret", "init"));
-    assertEquals(0, restic(repo, src, "secret", "backup", ".", "--tag", org.bitferry.Tags.MARKER));
+    assertEquals(0, restic(repo, src, "secret", "backup", ".", "--tag", Tags.MARKER));
     Path target = Files.createDirectories(Path.of(volumeRestored().processOpts()));
     Files.writeString(target.resolve(".bitferry"), "original");
     Restore restore = new Restore(manager, destination(), volumeRestored(), "secret", null, List.of("*"), List.of());

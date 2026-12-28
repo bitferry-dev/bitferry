@@ -10,6 +10,8 @@ import java.util.*;
 import java.util.concurrent.*;
 
 import static org.junit.jupiter.api.Assertions.*;
+import java.io.File;
+import java.util.prefs.Preferences;
 
 /// Tests for SearchRoots preferences persistence and AppContext volume discovery merge.
 class SearchRootsTest {
@@ -37,9 +39,9 @@ class SearchRootsTest {
 
   @Test
   void saveDirectlyWritesPathKeyUnderBitferryNode() {
-    java.util.prefs.Preferences prefs = java.util.prefs.Preferences.userNodeForPackage(Bitferry.class);
+    Preferences prefs = Preferences.userNodeForPackage(Bitferry.class);
     Paths.save(List.of("/test/dir1", "/test/dir2"));
-    assertEquals(String.join(java.io.File.pathSeparator, "/test/dir1", "/test/dir2"), prefs.get("path", null));
+    assertEquals(String.join(File.pathSeparator, "/test/dir1", "/test/dir2"), prefs.get("path", null));
 
     Paths.save(List.of());
     assertNull(prefs.get("path", null));

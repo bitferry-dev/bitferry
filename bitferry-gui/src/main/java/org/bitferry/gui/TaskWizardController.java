@@ -13,6 +13,9 @@ import javafx.scene.layout.*;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
+import javafx.animation.Animation;
+import javafx.animation.PauseTransition;
+import javafx.util.Duration;
 
 /// The task creation wizard controller (task_wizard.fxml): the guided way to a new
 /// task for the users the advanced form does not serve - one page per entity to set
@@ -268,8 +271,8 @@ public final class TaskWizardController implements TaskDraft {
   // The guards against the listener feedback while the controls are populated
   // programmatically
   private boolean updatingLocation;
-  private final javafx.animation.PauseTransition locationDelay =
-    new javafx.animation.PauseTransition(javafx.util.Duration.millis(300));
+  private final PauseTransition locationDelay =
+    new PauseTransition(Duration.millis(300));
   private boolean updatingScope;
 
   /// The shell's follower notified on every page change (the buttons follow the step).
@@ -477,7 +480,7 @@ public final class TaskWizardController implements TaskDraft {
   }
 
   String validationProblem() {
-    if (locationDelay.getStatus() == javafx.animation.Animation.Status.RUNNING) return "Checking location…";
+    if (locationDelay.getStatus() == Animation.Status.RUNNING) return "Checking location…";
     try {
       validate(steps.get(stepIndex));
       return null;

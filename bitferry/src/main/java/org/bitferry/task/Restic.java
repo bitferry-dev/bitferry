@@ -6,6 +6,10 @@ import org.bitferry.vault.*;
 import com.fasterxml.jackson.annotation.*;
 import java.time.*;
 import java.util.*;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 
 /// Restic-backend task base. The repository password is obtained upon the task creation,
 /// obscured and stored within the vault of the volume hosting the unencrypted end of
@@ -29,19 +33,8 @@ public abstract class Restic extends Task {
 
   // The process options and the route ride the TaskBase (the hoisted plumbing)
 
-  private static final System.Logger LOG = System.getLogger(Restic.class.getName());
-
-  private final Vault vault;
-  // The provider currently holding the token (resolved upon the retrieval); guides
-  // the password updates back into the store the token lives in
-  private Vault holding;
-  private String cachedPassword;
-  private boolean cached;
+  private final TaskCredentials credentials = new TaskCredentials("token", "password");
   private boolean conformed;
-  // New tasks stage their token in memory until validation and the surrounding commit
-  // succeed. The attempted marker includes partial writes so rollback covers them too.
-  private boolean credentialsPending;
-  private boolean credentialWriteAttempted;
 
   // The transient runtime flag (the probe-conformance state): not a part of the
   // storage descriptor
@@ -74,25 +67,24 @@ public abstract class Restic extends Task {
   @SuppressWarnings("this-escape")
   protected Restic(Manager manager, Endpoint source, Endpoint destination, String password, String process, Map<String, List<String>> processRoute, Collection<String> exclude, boolean keyring) {
     super(manager, source, destination, exclude);
-    this.vault = Vault.select(this, keyring);
+    this.credentials.bind(this);
+    this.credentials.selectVault(keyring);
     this.processRoute = processRoute;
     this.processOptions = optional(process, processRoute);
-    // Preserve creation-time endpoint validation without touching either provider.
-    vaultVolume();
-    stagePassword(password);
+    this.credentials.stage(password, null);
   }
 
   /// Constructor for restoring an existing task from the descriptor's fields;
   /// serves the concrete subclasses' Jackson creators. The password is not a part
   /// of the descriptor and is retrieved from the vault lazily upon the processing.
+  @SuppressWarnings("this-escape")
   protected Restic(Manager manager, Endpoint source, Endpoint destination, String tag, OffsetDateTime modified, List<String> exclude, Backend backend, Map<String, List<String>> processRoute) {
     super(manager, source, destination, tag, modified, exclude);
     // The retrieval chain resolves the token regardless of the provider holding it
-    this.vault = Vault.volume();
+    this.credentials.bind(this);
     this.processRoute = processRoute;
     this.processOptions = optional(backend == null ? null : backend.execute(), processRoute);
     this.check = backend == null ? null : backend.check();
-    this.cached = false;
   }
 
   @Override
@@ -121,7 +113,7 @@ public abstract class Restic extends Task {
 
   @Override
   boolean hasPendingCredentials() {
-    return credentialsPending;
+    return credentials.hasPending();
   }
 
   /// The restic tasks keep the repository password within the vault.
@@ -157,144 +149,45 @@ public abstract class Restic extends Task {
   }
 
   public void updatePassword(String newPassword) {
-    setPassword(newPassword);
+    credentials.setImmediate(newPassword, null);
     touch();
-  }
-
-  private void validatePassword(String password) {
-    if (password == null || password.isEmpty()) throw new BitferryError("password must be specified for task " + tag);
-  }
-
-  /// Cache a newly created task's password without writing either credential provider.
-  private void stagePassword(String password) {
-    validatePassword(password);
-    cachedPassword = password;
-    cached = true;
-    credentialsPending = true;
-  }
-
-  /// Store the password with the vault provider caching the plain value.
-  /// The target provider is the one currently holding the credentials (the password updates
-  /// and the key rotations keep the storage kind), falling back to the creation-time
-  /// selection; the stale entries in the other provider are dropped.
-  private void setPassword(String password) {
-    validatePassword(password);
-    writePassword(password);
-    cachedPassword = password;
-    cached = true;
-    credentialsPending = false;
-    credentialWriteAttempted = false;
-  }
-
-  private void writePassword(String password) {
-    resolveHolding();
-    Vault target = holding != null ? holding : vault;
-    target.store(this, password, null);
-    if (target != Vault.volume()) Vault.volume().delete(this);
-    if (target != Vault.keyring()) Vault.keyring().delete(this);
-    holding = target;
   }
 
   @Override
   public void publishCredentials() {
-    if (!credentialsPending || credentialWriteAttempted || manager.simulate) return;
-    credentialWriteAttempted = true;
-    writePassword(cachedPassword);
+    credentials.publish(manager.simulate);
   }
 
   @Override
   public void credentialsCommitted() {
-    if (!credentialsPending || !credentialWriteAttempted) return;
-    credentialsPending = false;
-    credentialWriteAttempted = false;
+    credentials.committed();
   }
 
   @Override
   public void rollbackCredentials() {
-    if (!credentialsPending || !credentialWriteAttempted) return;
-    for (Vault provider : List.of(Vault.volume(), Vault.keyring())) {
-      try {
-        provider.delete(this);
-      } catch (RuntimeException e) {
-        LOG.log(System.Logger.Level.WARNING, () -> "Failed to roll back the credentials of task " + tag + ": " + e.getMessage());
-      }
-    }
-    // Keep the plain value cached and pending so a corrected commit can retry.
-    credentialWriteAttempted = false;
+    credentials.rollback();
   }
 
   /// Return the task's repository password, retrieving and caching it from the vault
   /// upon the first request (e.g. after the task has been restored from the storage).
   public String password() {
-    if (!cached) {
-      VaultCredentials creds = retrieveCredentials();
-      if (creds == null) throw new BitferryError("No stored password token for task " + tag);
-      cachedPassword = creds.password();
-      cached = true;
-    }
-    return cachedPassword;
-  }
-
-  /// Retrieve the credentials trying the providers in turn: the creation-time
-  /// selection first, then the other one — the classification drift (the volume
-  /// moving between the media kinds) and the pre-keyring tasks keep resolving.
-  private VaultCredentials retrieveCredentials() {
-    VaultCredentials creds = vault.retrieve(this);
-    if (creds != null) {
-      holding = vault;
-      return creds;
-    }
-    for (Vault other : new Vault[]{Vault.volume(), Vault.keyring()}) {
-      if (other == vault) continue;
-      creds = other.retrieve(this);
-      if (creds != null) {
-        holding = other;
-        return creds;
-      }
-    }
-    return null;
-  }
-
-  /// Probe which vault provider currently holds a restored task's credentials,
-  /// tolerating absent volumes so stale tasks still resolve keyring entries.
-  private void resolveHolding() {
-    if (holding != null || credentialsPending) return;
-    try {
-      retrieveCredentials();
-    } catch (BitferryError ignored) {
-      if (KeyringVault.INSTANCE.available() && Vault.keyring().retrieve(this) != null) {
-        holding = Vault.keyring();
-      }
-    }
+    return credentials.password();
   }
 
   /// The provider currently holding (or, when the token is not yet resolved, the
   /// creation-time designated one).
   @Override
-  public java.util.Optional<Vault> vaultProvider() {
-    resolveHolding();
-    return java.util.Optional.ofNullable(holding != null ? holding : vault);
+  public Optional<Vault> vaultProvider() {
+    return Optional.ofNullable(credentials.provider());
   }
 
   /// Move the stored repository credentials to the requested provider (the volume vault
   /// or the OS keyring): credentials are read from the provider holding them, stored
-  /// with the target one, and the stale entry is dropped from the other (mirroring
-  /// the setPassword stale-drop). The already-there request is a no-op; migrating
-  /// to the keyring requires a usable OS keyring.
+  /// with the target one, and the stale entry is dropped from the other. The
+  /// already-there request is a no-op; migrating to the keyring requires a usable OS keyring.
   @Override
   public void migrateVault(boolean toKeyring) {
-    Vault target = toKeyring ? Vault.keyring() : Vault.volume();
-    if (target == vaultProvider().orElse(null)) return;
-    if (target == Vault.keyring() && !KeyringVault.INSTANCE.available()) {
-      throw new BitferryError("No usable OS keyring on this host - the password storage cannot be migrated");
-    }
-    VaultCredentials creds = retrieveCredentials();
-    if (creds == null) throw new BitferryError("No stored password token for task " + tag);
-    if (manager.simulate) return;
-    target.store(this, creds.password(), creds.salt());
-    if (target != Vault.volume()) Vault.volume().delete(this);
-    if (target != Vault.keyring()) Vault.keyring().delete(this);
-    holding = target;
+    credentials.migrate(toKeyring);
   }
 
   /// Return the environment variables to be set for the task processing.
@@ -345,13 +238,13 @@ public abstract class Restic extends Task {
   /// that wipes it). The endpoints whose path cannot be resolved (their volume
   /// is absent) report false.
   public static boolean isRepository(Endpoint repository) {
-    java.nio.file.Path repo;
+    Path repo;
     try {
-      repo = java.nio.file.Path.of(repository.processOpts());
+      repo = Path.of(repository.processOpts());
     } catch (BitferryError e) {
       return false;
     }
-    return java.nio.file.Files.isRegularFile(repo.resolve("config"));
+    return Files.isRegularFile(repo.resolve("config"));
   }
 
   /// Whether the two repo path strings denote the same repository: when both paths
@@ -369,21 +262,21 @@ public abstract class Restic extends Task {
     String nb = normalizeRepoPath(b);
     if (na == null || nb == null) return a.equals(b);
     try {
-      if (java.nio.file.Files.exists(java.nio.file.Path.of(na)) && java.nio.file.Files.exists(java.nio.file.Path.of(nb))) {
-        return java.nio.file.Files.isSameFile(java.nio.file.Path.of(na), java.nio.file.Path.of(nb));
+      if (Files.exists(Path.of(na)) && Files.exists(Path.of(nb))) {
+        return Files.isSameFile(Path.of(na), Path.of(nb));
       }
-    } catch (java.io.IOException e) {
+    } catch (IOException e) {
       // The stat failure (an unreadable parent, a broken mount): the textual form decides
     }
-    String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
+    String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
     boolean caseInsensitive = os.contains("windows") || os.contains("mac os") || os.contains("darwin");
     return caseInsensitive ? na.equalsIgnoreCase(nb) : na.equals(nb);
   }
 
   private static String normalizeRepoPath(String path) {
     try {
-      return java.nio.file.Path.of(path).toAbsolutePath().normalize().toString();
-    } catch (java.nio.file.InvalidPathException e) {
+      return Path.of(path).toAbsolutePath().normalize().toString();
+    } catch (InvalidPathException e) {
       return null;
     }
   }

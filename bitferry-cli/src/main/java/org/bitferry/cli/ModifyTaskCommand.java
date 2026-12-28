@@ -9,6 +9,7 @@ import java.util.concurrent.*;
 import picocli.CommandLine.*;
 import picocli.CommandLine.Help.Ansi;
 import picocli.CommandLine.Model.*;
+import org.bitferry.vault.KeyringVault;
 
 /// Modify parameters of an existing task.
 @Command(name = "task", aliases = {"t"}, description = "Modify parameters of an existing task.")
@@ -227,7 +228,7 @@ public class ModifyTaskCommand implements Callable<Integer>, HasCommonOptions {
     if (hasSource || hasDestination) {
       task.validateEndpoints(nextSource, nextDestination);
     }
-    if (hasVault && targetKeyring && !org.bitferry.vault.KeyringVault.INSTANCE.available()) {
+    if (hasVault && targetKeyring && !KeyringVault.INSTANCE.available()) {
       throw new BitferryError("No usable OS keyring on this host - the password storage cannot be migrated");
     }
 

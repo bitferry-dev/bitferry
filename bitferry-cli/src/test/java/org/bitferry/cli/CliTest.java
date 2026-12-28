@@ -1,6 +1,7 @@
 package org.bitferry.cli;
 
 import org.bitferry.*;
+import org.bitferry.Paths;
 import org.bitferry.endpoint.*;
 import org.bitferry.task.*;
 import org.bitferry.vault.*;
@@ -14,6 +15,9 @@ import picocli.*;
 import tools.jackson.databind.*;
 
 import static org.junit.jupiter.api.Assertions.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 class CliTest {
 
@@ -77,8 +81,8 @@ class CliTest {
   // production restoreManager plumbing reads)
   private void probeRoot(Path... dirs) {
     String current = System.getProperty("bitferry.path");
-    String addition = java.util.Arrays.stream(dirs).map(Path::toString)
-      .collect(java.util.stream.Collectors.joining(File.pathSeparator));
+    String addition = Arrays.stream(dirs).map(Path::toString)
+      .collect(Collectors.joining(File.pathSeparator));
     System.setProperty("bitferry.path", current == null || current.isBlank()
       ? addition
       : current + File.pathSeparator + addition);
@@ -86,7 +90,7 @@ class CliTest {
 
   // Execute the command with the terminal password acquisition seam serving the specified password
   private int executeWithPassword(String password, String... args) {
-    java.util.function.Supplier<String> original = CliUtils.passwordSource;
+    Supplier<String> original = CliUtils.passwordSource;
     CliUtils.passwordSource = () -> password;
     try {
       return cmd.execute(args);
@@ -889,7 +893,7 @@ class CliTest {
     assertEquals(0, executeWithPassword("alias-pass", "c", "t", "r", ":" + vtag + ":repo", ":" + vtag + ":restored"), () -> "stderr: " + err.toString());
 
     Manager reloaded = managerFor(volDir);
-    Set<String> operations = reloaded.tasks().values().stream().map(Task::operation).collect(java.util.stream.Collectors.toSet());
+    Set<String> operations = reloaded.tasks().values().stream().map(Task::operation).collect(Collectors.toSet());
     assertTrue(operations.contains("backup"));
     assertTrue(operations.contains("restore"));
   }
@@ -1404,7 +1408,7 @@ class CliTest {
   @Test
   void verboseHelpEnablesPicocliAutoWidth() {
     var spec = Main.createCommandLine().getCommandSpec();
-    var colorScheme = new picocli.CommandLine.Help.ColorScheme.Builder().build();
+    var colorScheme = new CommandLine.Help.ColorScheme.Builder().build();
     VerboseHelp.INSTANCE.create(spec, colorScheme);
     assertTrue(spec.usageMessage().autoWidth());
   }
@@ -2075,19 +2079,19 @@ class CliTest {
 
   @Test
   void restoreManagerProbesSearchRootsPreferences() throws IOException {
-    List<String> original = org.bitferry.Paths.load();
+    List<String> original = Paths.load();
     Path volDir = tempDir.resolve("prefs_vol");
     Files.createDirectories(volDir);
     assertEquals(0, cmd.execute("create", "volume", volDir.toString()));
     probeRoot(volDir);
 
-    org.bitferry.Paths.save(List.of(volDir.toString()));
+    Paths.save(List.of(volDir.toString()));
     try {
       Manager m = CliUtils.restoreManager(null, new CommonOptions());
       assertTrue(m.volumes().values().stream()
         .anyMatch(v -> v.root().equals(Bitferry.canonicalize(volDir))), () -> "volumes: " + m.volumes().keySet());
     } finally {
-      org.bitferry.Paths.save(original);
+      Paths.save(original);
     }
   }
 
@@ -2633,8 +2637,8 @@ class CliTest {
     // The rejected option is detected before the password is even prompted for:
     // the rotation used to run first, leaving the repository re-keyed with the new
     // password that was never stored
-    java.util.concurrent.atomic.AtomicBoolean prompted = new java.util.concurrent.atomic.AtomicBoolean();
-    java.util.function.Supplier<String> original = CliUtils.passwordSource;
+    AtomicBoolean prompted = new AtomicBoolean();
+    Supplier<String> original = CliUtils.passwordSource;
     try {
       CliUtils.passwordSource = () -> {
         prompted.set(true);
@@ -2975,8 +2979,8 @@ class CliTest {
     String decTag = volumeTag(managerFor(decVol), decVol);
 
     // 1. Create an encrypted replicate task (encrypting dstVol:enc with @extended + custom salt)
-    java.util.function.Supplier<String> origPw = CliUtils.passwordSource;
-    java.util.function.Supplier<String> origSalt = CliUtils.saltSource;
+    Supplier<String> origPw = CliUtils.passwordSource;
+    Supplier<String> origSalt = CliUtils.saltSource;
     try {
       CliUtils.passwordSource = () -> "chain-pass";
       CliUtils.saltSource = () -> "chain-salt";
@@ -2989,7 +2993,7 @@ class CliTest {
     Rclone encTask = (Rclone) new Manager().restore(srcVol, dstVol).selectTasks().values().iterator().next();
 
     // 2. Chain @<encTask>:dst as the source of a new copy task without prompting for password/salt
-    java.util.concurrent.atomic.AtomicBoolean prompted = new java.util.concurrent.atomic.AtomicBoolean();
+    AtomicBoolean prompted = new AtomicBoolean();
     try {
       CliUtils.passwordSource = () -> { prompted.set(true); return "unexpected"; };
       CliUtils.saltSource = () -> { prompted.set(true); return "unexpected"; };
@@ -3038,8 +3042,8 @@ class CliTest {
       () -> "stderr: " + err);
     Backup backup = (Backup) managerFor(srcVol).selectTasks().values().iterator().next();
 
-    java.util.concurrent.atomic.AtomicBoolean prompted = new java.util.concurrent.atomic.AtomicBoolean();
-    java.util.function.Supplier<String> origPw = CliUtils.passwordSource;
+    AtomicBoolean prompted = new AtomicBoolean();
+    Supplier<String> origPw = CliUtils.passwordSource;
     try {
       CliUtils.passwordSource = () -> { prompted.set(true); return "unexpected"; };
       assertEquals(0, run("create", "task", "restore", "@" + backup.tag() + ":dst", ":" + dstTag + ":restored"),

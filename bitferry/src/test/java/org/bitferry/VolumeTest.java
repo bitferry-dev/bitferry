@@ -8,6 +8,8 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.*;
 import tools.jackson.databind.*;
 import static org.junit.jupiter.api.Assertions.*;
+import java.time.OffsetDateTime;
+import org.bitferry.endpoint.VolumeEndpoint;
 
 class VolumeTest {
 
@@ -142,7 +144,7 @@ class VolumeTest {
     assertFalse(Files.exists(dir.resolve("volume").resolve(Bitferry.STORAGE)));
     // The simulation leaves the write pending: a following real commit materializes it
     assertTrue(volume.isModified());
-    java.time.OffsetDateTime simulated = volume.mtime();
+    OffsetDateTime simulated = volume.mtime();
     // The microsecond-truncated mtimes: a clock step guarantees the real commit
     // lands on a distinguishable timestamp on the fast machines
     Thread.sleep(2);
@@ -235,7 +237,7 @@ class VolumeTest {
   void endpointResolutionCoversTheVolumeScopeOnly() {
     Manager manager = new Manager();
     Volume volume = Volume.create(manager, dir.resolve("volume"));
-    var endpoint = assertInstanceOf(org.bitferry.endpoint.VolumeEndpoint.class,
+    var endpoint = assertInstanceOf(VolumeEndpoint.class,
       volume.endpoint(dir.resolve("volume").resolve("sub")));
     assertEquals(volume.tag(), endpoint.vtag());
     assertThrows(BitferryError.class, () -> volume.endpoint(dir.resolve("elsewhere")));

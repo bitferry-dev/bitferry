@@ -11,6 +11,8 @@ import javafx.util.*;
 import java.io.*;
 import java.util.*;
 import java.util.logging.*;
+import javafx.scene.control.Alert;
+import org.bitferry.endpoint.EndpointChain;
 
 /// JavaFX frontend entry point.
 ///
@@ -108,10 +110,10 @@ public final class Main extends Application {
         for (Themes.Preset preset : Themes.Preset.values()) Themes.apply(preset);
         Themes.apply(settings.theme());
         VolumePickerController.load(List.of());
-        ChainPickerController.load(List.of(), org.bitferry.endpoint.EndpointChain.Side.SOURCE);
+        ChainPickerController.load(List.of(), EndpointChain.Side.SOURCE);
         ServiceDialogController.load(ServiceSettings.DEFAULTS);
         FXMLLoader.load(Main.class.getResource("snapshot_tag.fxml"));
-        MessageDialog.create(javafx.scene.control.Alert.AlertType.INFORMATION, "Bitferry").paragraph("Ready").build();
+        MessageDialog.create(Alert.AlertType.INFORMATION, "Bitferry").paragraph("Ready").build();
       } catch (Throwable t) {
         log.log(Level.WARNING, "Dialog forms training warmup failure", t);
       }

@@ -8,6 +8,14 @@ import javafx.stage.*;
 import java.lang.System.Logger.*;
 import java.util.*;
 import java.util.prefs.*;
+import javafx.animation.PauseTransition;
+import javafx.beans.value.ChangeListener;
+import javafx.beans.value.ObservableValue;
+import javafx.collections.ListChangeListener;
+import javafx.event.EventHandler;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.util.Duration;
 
 /// The persisted window status: the placement, the size, the maximized flag plus
 /// the log split divider position and the backend verbosity switch. Backed by the
@@ -104,7 +112,7 @@ final class WindowSettings {
     // On Linux (GTK/XWayland), setting maximized before the window has mapped and settled
     // its frame extents causes unmaximizing to leave a titlebar-height black strip at the
     // top and clip the bottom; defer maximizing until after the first pulse once mapped.
-    javafx.event.EventHandler<WindowEvent> restore = new javafx.event.EventHandler<>() {
+    EventHandler<WindowEvent> restore = new EventHandler<>() {
       @Override
       public void handle(WindowEvent event) {
         stage.removeEventHandler(WindowEvent.WINDOW_SHOWN, this);
@@ -139,10 +147,10 @@ final class WindowSettings {
       maximize.run();
       return;
     }
-    javafx.animation.PauseTransition fallback = new javafx.animation.PauseTransition(javafx.util.Duration.millis(100));
-    javafx.beans.value.ChangeListener<Number> listener = new javafx.beans.value.ChangeListener<>() {
+    PauseTransition fallback = new PauseTransition(Duration.millis(100));
+    ChangeListener<Number> listener = new ChangeListener<>() {
       @Override
-      public void changed(javafx.beans.value.ObservableValue<? extends Number> obs, Number was, Number now) {
+      public void changed(ObservableValue<? extends Number> obs, Number was, Number now) {
         if (now.doubleValue() > 0) {
           scene.yProperty().removeListener(this);
           fallback.stop();
@@ -260,7 +268,7 @@ final class WindowSettings {
 
   /// Restore any persisted sort order for `table` under `key` (`"volumesSort"` or
   /// `"tasksSort"`) and persist subsequent column-header clicks immediately.
-  void bindSortOrder(javafx.scene.control.TableView<?> table, String key) {
+  void bindSortOrder(TableView<?> table, String key) {
     if (table == null || key == null) return;
     String saved = "volumesSort".equals(key) ? volumesSort : "tasksSort".equals(key) ? tasksSort : "";
     boolean[] restoring = {true};
@@ -276,15 +284,15 @@ final class WindowSettings {
       else if ("tasksSort".equals(key)) tasksSort = encoded;
       save();
     };
-    table.getSortOrder().addListener((javafx.collections.ListChangeListener<javafx.scene.control.TableColumn<?, ?>>) c -> persist.run());
-    for (javafx.scene.control.TableColumn<?, ?> col : table.getColumns()) {
+    table.getSortOrder().addListener((ListChangeListener<TableColumn<?, ?>>) c -> persist.run());
+    for (TableColumn<?, ?> col : table.getColumns()) {
       col.sortTypeProperty().addListener((obs, was, now) -> persist.run());
     }
   }
 
-  private static String encodeSortOrder(javafx.scene.control.TableView<?> table) {
+  private static String encodeSortOrder(TableView<?> table) {
     List<String> parts = new ArrayList<>();
-    for (javafx.scene.control.TableColumn<?, ?> col : table.getSortOrder()) {
+    for (TableColumn<?, ?> col : table.getSortOrder()) {
       if (col.getId() != null && !col.getId().isEmpty() && col.getSortType() != null) {
         parts.add(col.getId() + ":" + col.getSortType().name());
       }
@@ -292,16 +300,16 @@ final class WindowSettings {
     return String.join(",", parts);
   }
 
-  private static <S> void applySortOrder(javafx.scene.control.TableView<S> table, String encoded) {
+  private static <S> void applySortOrder(TableView<S> table, String encoded) {
     if (encoded == null || encoded.isBlank()) return;
-    List<javafx.scene.control.TableColumn<S, ?>> order = new ArrayList<>();
+    List<TableColumn<S, ?>> order = new ArrayList<>();
     for (String entry : encoded.split(",")) {
       String[] pair = entry.trim().split(":", 2);
       if (pair.length != 2) continue;
-      for (javafx.scene.control.TableColumn<S, ?> col : table.getColumns()) {
+      for (TableColumn<S, ?> col : table.getColumns()) {
         if (pair[0].equals(col.getId())) {
           try {
-            col.setSortType(javafx.scene.control.TableColumn.SortType.valueOf(pair[1]));
+            col.setSortType(TableColumn.SortType.valueOf(pair[1]));
             order.add(col);
           } catch (IllegalArgumentException ignored) {}
           break;

@@ -13,6 +13,10 @@ import java.util.concurrent.atomic.*;
 import java.util.prefs.*;
 
 import static org.junit.jupiter.api.Assertions.*;
+import javafx.scene.layout.Pane;
+import javafx.scene.layout.Region;
+import javafx.scene.paint.Color;
+import org.bitferry.endpoint.EndpointChain;
 
 /// Tests for AtlantaFX theme resolution, runtime switching, preference persistence,
 /// and MainController's theme menu wiring.
@@ -96,7 +100,7 @@ class ThemesTest {
         assertEquals(Application.STYLESHEET_MODENA, Application.getUserAgentStylesheet());
 
         Stage stage = new Stage();
-        Scene scene = new Scene(new javafx.scene.layout.Pane());
+        Scene scene = new Scene(new Pane());
         Themes.attachStylesheet(scene);
         stage.setScene(scene);
         assertEquals(2, scene.getStylesheets().size());
@@ -114,8 +118,8 @@ class ThemesTest {
         TextField field = new TextField("abc");
         PasswordField pw = new PasswordField();
         ProgressBar bar = new ProgressBar(0.5);
-        ScrollPane scroll = new ScrollPane(new javafx.scene.layout.Pane());
-        ((javafx.scene.layout.Pane) scene.getRoot()).getChildren().addAll(btn, field, pw, bar, scroll);
+        ScrollPane scroll = new ScrollPane(new Pane());
+        ((Pane) scene.getRoot()).getChildren().addAll(btn, field, pw, bar, scroll);
 
         Themes.apply(Themes.Preset.TRANSIT_LIGHT);
         assertFalse(Themes.isDark());
@@ -126,8 +130,8 @@ class ThemesTest {
         scene.getRoot().applyCss();
         assertNotNull(scroll.getSkin());
         assertFalse(scroll.getSkin().getClass().getName().startsWith("com.pixelduke.control.skin."));
-        assertEquals(javafx.scene.paint.Color.web("#f3f3f3"),
-            ((javafx.scene.layout.Region) scene.getRoot()).getBackground().getFills().getFirst().getFill());
+        assertEquals(Color.web("#f3f3f3"),
+            ((Region) scene.getRoot()).getBackground().getFills().getFirst().getFill());
 
         // Transit Dark sets Transit dark UA stylesheet + dark fallback and paints dark root background
         Themes.apply(Themes.Preset.TRANSIT_DARK);
@@ -137,8 +141,8 @@ class ThemesTest {
         assertTrue(scene.getStylesheets().get(0).endsWith("/transit-dark.css"));
         assertTrue(scene.getStylesheets().get(1).endsWith("/bitferry.css"));
         scene.getRoot().applyCss();
-        assertEquals(javafx.scene.paint.Color.web("#252525"),
-            ((javafx.scene.layout.Region) scene.getRoot()).getBackground().getFills().getFirst().getFill());
+        assertEquals(Color.web("#252525"),
+            ((Region) scene.getRoot()).getBackground().getFills().getFirst().getFill());
 
         // Islands Light sets Modena UA + IslandsFX light/base/fallback stylesheets
         Themes.apply(Themes.Preset.ISLANDS_LIGHT);
@@ -150,8 +154,8 @@ class ThemesTest {
         assertTrue(scene.getStylesheets().get(2).endsWith("/islands.css"));
         assertTrue(scene.getStylesheets().get(3).endsWith("/bitferry.css"));
         scene.getRoot().applyCss();
-        assertEquals(javafx.scene.paint.Color.web("#E9EAEE"),
-            ((javafx.scene.layout.Region) scene.getRoot()).getBackground().getFills().getFirst().getFill());
+        assertEquals(Color.web("#E9EAEE"),
+            ((Region) scene.getRoot()).getBackground().getFills().getFirst().getFill());
 
         // Islands Dark sets Modena UA + IslandsFX dark/base/fallback stylesheets
         Themes.apply(Themes.Preset.ISLANDS_DARK);
@@ -163,8 +167,8 @@ class ThemesTest {
         assertTrue(scene.getStylesheets().get(2).endsWith("/islands.css"));
         assertTrue(scene.getStylesheets().get(3).endsWith("/bitferry.css"));
         scene.getRoot().applyCss();
-        assertEquals(javafx.scene.paint.Color.web("#26282C"),
-            ((javafx.scene.layout.Region) scene.getRoot()).getBackground().getFills().getFirst().getFill());
+        assertEquals(Color.web("#26282C"),
+            ((Region) scene.getRoot()).getBackground().getFills().getFirst().getFill());
 
         // Switching from IslandsFX/Transit back to AtlantaFX removes fallback stylesheets cleanly
         Themes.apply(Themes.Preset.PRIMER_DARK);
@@ -265,7 +269,7 @@ class ThemesTest {
     Platform.runLater(() -> {
       try {
         Themes.apply(Themes.Preset.DRACULA);
-        ChainPickerController picker = ChainPickerController.load(List.of(), org.bitferry.endpoint.EndpointChain.Side.SOURCE);
+        ChainPickerController picker = ChainPickerController.load(List.of(), EndpointChain.Side.SOURCE);
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.setTitle("Select chained endpoint");
         dialog.setHeaderText("Pick an existing task's intact endpoint");

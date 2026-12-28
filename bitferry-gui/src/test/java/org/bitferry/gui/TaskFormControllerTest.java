@@ -15,6 +15,9 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
+import javafx.collections.ObservableList;
+import javafx.collections.transformation.FilteredList;
+import javafx.collections.transformation.SortedList;
 
 /// Drives the real task.fxml controller: the row visibility per the operation
 /// type, the auto-loaded default profiles and their swap on the type change, and the
@@ -491,8 +494,8 @@ class TaskFormControllerTest {
 
     @Test
     void restoreTaskFormCandidateDerivationAndSelection() throws Exception {
-        java.nio.file.Path repoDir = Files.createTempDirectory("bitferry-form-restore-repo");
-        java.nio.file.Path dstDir = Files.createTempDirectory("bitferry-form-restore-dst");
+        Path repoDir = Files.createTempDirectory("bitferry-form-restore-repo");
+        Path dstDir = Files.createTempDirectory("bitferry-form-restore-dst");
         Endpoint repo = Endpoints.parse(manager, "local:" + repoDir);
         Backup backup1 = new Backup(manager,
             Endpoints.parse(manager, ":" + volume.tag() + ":data1"),
@@ -551,7 +554,7 @@ class TaskFormControllerTest {
 
     @Test
     void modifyRestoreTaskFormReflectsAndUpdatesSnapshotScope() throws Exception {
-        java.nio.file.Path repoDir = Files.createTempDirectory("bitferry-form-restore-modify-repo");
+        Path repoDir = Files.createTempDirectory("bitferry-form-restore-modify-repo");
         Endpoint repo = Endpoints.parse(manager, "local:" + repoDir);
         Backup backup1 = new Backup(manager,
             Endpoints.parse(manager, ":" + volume.tag() + ":mod-data1"),
@@ -638,7 +641,7 @@ class TaskFormControllerTest {
 
     @Test
     void candidateTaskCreationValidatesPasswordBeforeFinalizing() throws Exception {
-        java.nio.file.Path repoDir = Files.createTempDirectory("bitferry-pw-check-repo");
+        Path repoDir = Files.createTempDirectory("bitferry-pw-check-repo");
         Endpoint repo = Endpoints.parse(manager, "local:" + repoDir);
         Backup backup = new Backup(manager,
             Endpoints.parse(manager, ":" + volume.tag() + ":pw-src"),
@@ -780,11 +783,11 @@ class TaskFormControllerTest {
                 @SuppressWarnings("unchecked")
                 TableView<SnapshotTagController.Row> entries = (TableView<SnapshotTagController.Row>) tv;
                 @SuppressWarnings("unchecked")
-                var sorted = (javafx.collections.transformation.SortedList<SnapshotTagController.Row>) entries.getItems();
+                var sorted = (SortedList<SnapshotTagController.Row>) entries.getItems();
                 @SuppressWarnings("unchecked")
-                var filtered = (javafx.collections.transformation.FilteredList<SnapshotTagController.Row>) sorted.getSource();
+                var filtered = (FilteredList<SnapshotTagController.Row>) sorted.getSource();
                 @SuppressWarnings("unchecked")
-                var sourceList = (javafx.collections.ObservableList<SnapshotTagController.Row>) filtered.getSource();
+                var sourceList = (ObservableList<SnapshotTagController.Row>) filtered.getSource();
                 sourceList.add(match);
                 entries.getSelectionModel().select(match);
                 return Optional.of(ButtonType.OK);
@@ -802,7 +805,7 @@ class TaskFormControllerTest {
 
     @Test
     void backupServeDefaultsAndServiceDialogEdit() throws Exception {
-        java.nio.file.Path repoDir = Files.createTempDirectory("bitferry-form-service-repo");
+        Path repoDir = Files.createTempDirectory("bitferry-form-service-repo");
         TaskFormController form = load(null);
         ComboBox<String> type = field(form, "type");
         TextField source = field(form, "source");
@@ -848,7 +851,7 @@ class TaskFormControllerTest {
                 cntField.setText("10");
                 checkField.setText("--read-data");
                 pruneField.setText("--max-unused, 5%");
-                return java.util.Optional.of(javafx.scene.control.ButtonType.OK);
+                return Optional.of(ButtonType.OK);
             };
             runFx(() -> {
                 try {
@@ -866,11 +869,11 @@ class TaskFormControllerTest {
             // Unchecking Service cadence preserves check, forget, and prune settings
             ServiceDialog.dialogPrompter = dialog -> {
                 var root = dialog.getDialogPane().getContent();
-                var enabledBox = (javafx.scene.control.CheckBox) root.lookup("#enabled");
+                var enabledBox = (CheckBox) root.lookup("#enabled");
                 var pruneField = (TextField) root.lookup("#pruneFlags");
                 assertFalse(pruneField.isDisable(), "phase fields stay editable when cadence is disabled");
                 enabledBox.setSelected(false);
-                return java.util.Optional.of(javafx.scene.control.ButtonType.OK);
+                return Optional.of(ButtonType.OK);
             };
             runFx(() -> {
                 try {
@@ -942,7 +945,7 @@ class TaskFormControllerTest {
         ComboBox<String> typeBox = field(form, "type");
         runFx(() -> typeBox.setValue("replicate"));
         Dialogs.chainPrompter = choices -> choices.stream()
-            .filter(c -> c.donor() == donor && c.donorSide() == org.bitferry.endpoint.EndpointChain.Side.DESTINATION)
+            .filter(c -> c.donor() == donor && c.donorSide() == EndpointChain.Side.DESTINATION)
             .findFirst();
         try {
             runFx(() -> {
@@ -1015,9 +1018,9 @@ class TaskFormControllerTest {
 
     private static List<String> rowLabels(TaskFormController form) throws Exception {
         GridPane grid = field(form, "grid");
-        List<String> labels = new java.util.ArrayList<>();
+        List<String> labels = new ArrayList<>();
         for (Node node : grid.getChildren()) {
-            if (node instanceof javafx.scene.control.Label label) labels.add(label.getText());
+            if (node instanceof Label label) labels.add(label.getText());
         }
         return labels;
     }

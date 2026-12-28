@@ -11,13 +11,14 @@ import java.util.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.*;
 import static org.junit.jupiter.api.Assertions.*;
+import java.util.function.Consumer;
 
 /// Credential creation must not leak persistent provider writes before the task commits.
 class CredentialTransactionTest {
 
   private static final CommandExecutor NOOP = new CommandExecutor() {
     @Override
-    public int execute(List<String> command, Path workingDirectory, Map<String, String> environment, java.util.function.Consumer<String> output) {
+    public int execute(List<String> command, Path workingDirectory, Map<String, String> environment, Consumer<String> output) {
       return 0;
     }
 
@@ -155,7 +156,7 @@ class CredentialTransactionTest {
     useFakeKeyring();
     manager.backendExecutor(new Executor() {
       @Override
-      public Task.Outcome run(Task task, java.util.function.Consumer<String> output) {
+      public Task.Outcome run(Task task, Consumer<String> output) {
         return Task.Outcome.FAILURE;
       }
 
@@ -178,7 +179,7 @@ class CredentialTransactionTest {
     useFakeKeyring();
     manager.backendExecutor(new Executor() {
       @Override
-      public Task.Outcome run(Task task, java.util.function.Consumer<String> output) {
+      public Task.Outcome run(Task task, Consumer<String> output) {
         return Task.Outcome.FAILURE;
       }
 

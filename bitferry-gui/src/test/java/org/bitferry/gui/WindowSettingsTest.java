@@ -13,6 +13,21 @@ import java.util.prefs.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.function.BooleanSupplier;
+import java.util.stream.Stream;
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
+import javafx.fxml.FXMLLoader;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.util.Duration;
+import org.bitferry.Manager;
+import org.bitferry.Volume;
+import org.bitferry.endpoint.VolumeEndpoint;
+import org.bitferry.task.Copy;
 
 /// The window settings geometry round trip against a real shown stage: the
 /// persisted bounds must survive the apply → show path, and the live bounds
@@ -71,10 +86,10 @@ class WindowSettingsTest {
     Platform.runLater(() -> Platform.runLater(action));
   }
 
-  private static void waitUntil(java.util.function.BooleanSupplier condition, Runnable onReady,
+  private static void waitUntil(BooleanSupplier condition, Runnable onReady,
                                 AtomicReference<Throwable> failure, CountDownLatch done, Stage stage) {
-    javafx.animation.Timeline poll = new javafx.animation.Timeline();
-    poll.getKeyFrames().add(new javafx.animation.KeyFrame(javafx.util.Duration.millis(50), e -> {
+    Timeline poll = new Timeline();
+    poll.getKeyFrames().add(new KeyFrame(Duration.millis(50), e -> {
       try {
         if (condition.getAsBoolean()) {
           poll.stop();
@@ -87,7 +102,7 @@ class WindowSettingsTest {
         done.countDown();
       }
     }));
-    poll.setCycleCount(javafx.animation.Animation.INDEFINITE);
+    poll.setCycleCount(Animation.INDEFINITE);
     poll.play();
   }
 
@@ -308,7 +323,7 @@ class WindowSettingsTest {
     AtomicReference<Throwable> failure = new AtomicReference<>();
     Platform.runLater(() -> {
       try {
-        javafx.fxml.FXMLLoader loader1 = new javafx.fxml.FXMLLoader(Main.class.getResource("/org/bitferry/gui/tasks.fxml"));
+        FXMLLoader loader1 = new FXMLLoader(Main.class.getResource("/org/bitferry/gui/tasks.fxml"));
         loader1.load();
         TasksController ctrl1 = loader1.getController();
         WindowSettings settings1 = WindowSettings.load();
@@ -317,42 +332,42 @@ class WindowSettingsTest {
         var tableField = TasksController.class.getDeclaredField("table");
         tableField.setAccessible(true);
         @SuppressWarnings("unchecked")
-        javafx.scene.control.TableView<TasksController.Row> table1 =
-          (javafx.scene.control.TableView<TasksController.Row>) tableField.get(ctrl1);
-        javafx.scene.control.TableColumn<TasksController.Row, ?> tagCol = table1.getColumns().stream()
+        TableView<TasksController.Row> table1 =
+          (TableView<TasksController.Row>) tableField.get(ctrl1);
+        TableColumn<TasksController.Row, ?> tagCol = table1.getColumns().stream()
           .filter(c -> "tagColumn".equals(c.getId())).findFirst().orElseThrow();
 
-        tagCol.setSortType(javafx.scene.control.TableColumn.SortType.DESCENDING);
-        table1.getSortOrder().setAll(java.util.List.of(tagCol));
+        tagCol.setSortType(TableColumn.SortType.DESCENDING);
+        table1.getSortOrder().setAll(List.of(tagCol));
 
         // Reload WindowSettings and bind to a fresh TasksController (simulating app restart)
-        javafx.fxml.FXMLLoader loader2 = new javafx.fxml.FXMLLoader(Main.class.getResource("/org/bitferry/gui/tasks.fxml"));
+        FXMLLoader loader2 = new FXMLLoader(Main.class.getResource("/org/bitferry/gui/tasks.fxml"));
         loader2.load();
         TasksController ctrl2 = loader2.getController();
         WindowSettings settings2 = WindowSettings.load();
         ctrl2.init(new AppContext(), new LogController(), (t, s) -> {}, settings2);
         @SuppressWarnings("unchecked")
-        javafx.scene.control.TableView<TasksController.Row> table2 =
-          (javafx.scene.control.TableView<TasksController.Row>) tableField.get(ctrl2);
+        TableView<TasksController.Row> table2 =
+          (TableView<TasksController.Row>) tableField.get(ctrl2);
         assertEquals(1, table2.getSortOrder().size());
         assertEquals("tagColumn", table2.getSortOrder().getFirst().getId());
-        assertEquals(javafx.scene.control.TableColumn.SortType.DESCENDING, table2.getSortOrder().getFirst().getSortType());
+        assertEquals(TableColumn.SortType.DESCENDING, table2.getSortOrder().getFirst().getSortType());
 
         // Refreshing from manager keeps items sorted in DESCENDING order
-        org.bitferry.Manager m = new org.bitferry.Manager();
-        java.nio.file.Path tmp = java.nio.file.Files.createTempDirectory("bitferry-sort-test");
-        org.bitferry.Volume v = org.bitferry.Volume.create(m, tmp.resolve("vol"));
-        org.bitferry.task.Copy t1 = new org.bitferry.task.Copy(m,
-          new org.bitferry.endpoint.VolumeEndpoint(m, v.tag(), "a"),
-          new org.bitferry.endpoint.VolumeEndpoint(m, v.tag(), "b"), null, List.of(), List.of());
-        org.bitferry.task.Copy t2 = new org.bitferry.task.Copy(m,
-          new org.bitferry.endpoint.VolumeEndpoint(m, v.tag(), "c"),
-          new org.bitferry.endpoint.VolumeEndpoint(m, v.tag(), "d"), null, List.of(), List.of());
+        Manager m = new Manager();
+        Path tmp = Files.createTempDirectory("bitferry-sort-test");
+        Volume v = Volume.create(m, tmp.resolve("vol"));
+        Copy t1 = new Copy(m,
+          new VolumeEndpoint(m, v.tag(), "a"),
+          new VolumeEndpoint(m, v.tag(), "b"), null, List.of(), List.of());
+        Copy t2 = new Copy(m,
+          new VolumeEndpoint(m, v.tag(), "c"),
+          new VolumeEndpoint(m, v.tag(), "d"), null, List.of(), List.of());
         m.registerTask(t1);
         m.registerTask(t2);
         ctrl2.refresh(m);
         List<String> tags = table2.getItems().stream().map(r -> r.task.tag()).toList();
-        List<String> expected = java.util.stream.Stream.of(t1.tag(), t2.tag()).sorted(Comparator.reverseOrder()).toList();
+        List<String> expected = Stream.of(t1.tag(), t2.tag()).sorted(Comparator.reverseOrder()).toList();
         assertEquals(expected, tags);
       } catch (Throwable t) {
         failure.set(t);

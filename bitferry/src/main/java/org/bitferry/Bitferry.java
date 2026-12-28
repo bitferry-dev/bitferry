@@ -3,6 +3,9 @@ package org.bitferry;
 import java.io.*;
 import java.nio.file.*;
 import java.util.Properties;
+import java.nio.file.attribute.DosFileAttributeView;
+import java.util.ArrayDeque;
+import java.util.Deque;
 
 /// Core library-wide constants and shared helpers.
 public final class Bitferry {
@@ -41,7 +44,7 @@ public final class Bitferry {
   /// keeping dotfiles and metadata directories hidden in Windows Explorer.
   public static void hideIfSupported(Path path) {
     try {
-      var dosView = Files.getFileAttributeView(path, java.nio.file.attribute.DosFileAttributeView.class);
+      var dosView = Files.getFileAttributeView(path, DosFileAttributeView.class);
       if (dosView != null) {
         dosView.setHidden(true);
       }
@@ -75,7 +78,7 @@ public final class Bitferry {
     } catch (IOException e) {
       Path normalized = path.toAbsolutePath().normalize();
       Path cur = normalized;
-      java.util.Deque<Path> tail = new java.util.ArrayDeque<>();
+      Deque<Path> tail = new ArrayDeque<>();
       while (cur != null && !Files.exists(cur)) {
         Path name = cur.getFileName();
         if (name != null) tail.addFirst(name);

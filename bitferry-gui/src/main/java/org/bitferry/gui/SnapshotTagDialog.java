@@ -5,6 +5,7 @@ import javafx.scene.control.*;
 import javafx.stage.*;
 
 import java.util.*;
+import java.util.function.Function;
 
 /// Modal dialog for selecting a Restic snapshot tag scoping a restore task.
 /// Wraps [SnapshotTagController], which extracts tags from the repository
@@ -12,7 +13,7 @@ import java.util.*;
 final class SnapshotTagDialog {
 
   /// Dialog prompter seam (swappable by tests).
-  static java.util.function.Function<Dialog<ButtonType>, Optional<ButtonType>> dialogPrompter = Dialog::showAndWait;
+  static Function<Dialog<ButtonType>, Optional<ButtonType>> dialogPrompter = Dialog::showAndWait;
 
   private SnapshotTagDialog() {}
 

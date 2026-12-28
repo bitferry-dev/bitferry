@@ -10,6 +10,7 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 
 import static org.junit.jupiter.api.Assertions.*;
+import java.io.File;
 
 /// Drives the items.fxml controller: profile preset selection, item adding,
 /// editing, reordering, removal, and cleaning.
@@ -54,7 +55,7 @@ class ItemListControllerTest {
 
     @Test
     void defaultProfileIsPreSelectedEvenWhenListedLate() throws Exception {
-        Map<String, List<String>> profiles = new java.util.LinkedHashMap<>();
+        Map<String, List<String>> profiles = new LinkedHashMap<>();
         profiles.put("@zebra", List.of("--zebra"));
         profiles.put("@default", List.of("--default"));
         profiles.put("@apple", List.of("--apple"));
@@ -79,7 +80,7 @@ class ItemListControllerTest {
 
     @Test
     void fallbackToFirstWhenNoDefaultPreset() throws Exception {
-        Map<String, List<String>> profiles = new java.util.LinkedHashMap<>();
+        Map<String, List<String>> profiles = new LinkedHashMap<>();
         profiles.put("@first", List.of("1"));
         profiles.put("@second", List.of("2"));
         ItemListController controller = load(List.of(), profiles);
@@ -183,7 +184,7 @@ class ItemListControllerTest {
     void onBrowsePicksDirectoryAndAddsToList() throws Exception {
         var originalPicker = ItemListController.directoryPicker;
         try {
-            java.io.File picked = new java.io.File("/picked/root/dir");
+            File picked = new File("/picked/root/dir");
             ItemListController.directoryPicker = (window, start) -> picked;
 
             ItemListController controller = load(List.of("/existing/dir"), null, "Select Root");
@@ -208,7 +209,7 @@ class ItemListControllerTest {
     void onAddWhenEmptyInDirectoryModeInvokesBrowse() throws Exception {
         var originalPicker = ItemListController.directoryPicker;
         try {
-            java.io.File picked = new java.io.File("/added/via/picker");
+            File picked = new File("/added/via/picker");
             ItemListController.directoryPicker = (window, start) -> picked;
 
             ItemListController controller = load(List.of(), null, "Select Root");

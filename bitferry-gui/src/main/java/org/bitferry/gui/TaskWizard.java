@@ -6,6 +6,7 @@ import org.bitferry.task.Task;
 
 import java.util.*;
 import java.util.function.Function;
+import javafx.scene.layout.Region;
 
 /// The task creation wizard dialog shell: the FXML-backed wizard (task_wizard.fxml +
 /// TaskWizardController) wrapped in a plain dialog carrying the Back, Next, Finish
@@ -77,7 +78,7 @@ final class TaskWizard {
     problem.setId("validationProblem");
     problem.setWrapText(true);
     problem.getStyleClass().add("danger");
-    problem.setMinHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
+    problem.setMinHeight(Region.USE_PREF_SIZE);
     wizard.pane().setBottom(problem);
     wizard.onStepChanged(() -> followStep(wizard, back, next, finish, problem));
     followStep(wizard, back, next, finish, problem);

@@ -6,6 +6,8 @@ import picocli.*;
 import picocli.CommandLine.*;
 import picocli.CommandLine.Help.*;
 import picocli.CommandLine.Model.*;
+import java.util.stream.Collectors;
+import org.bitferry.task.Cadence;
 
 /// Custom help factory and renderer that expands profile contents in option descriptions
 /// only when verbose mode (-v, --verbose) is specified. The help layout adapts to the
@@ -77,10 +79,10 @@ public final class VerboseHelp implements IHelpFactory {
         if (list.isEmpty()) {
           extra.add("  @|bold,cyan " + prefix + "|@");
         } else {
-          String text = list.stream().map(Object::toString).collect(java.util.stream.Collectors.joining(" "));
+          String text = list.stream().map(Object::toString).collect(Collectors.joining(" "));
           extra.add("  @|bold,cyan " + padded + "|@ " + text);
         }
-      } else if (raw instanceof org.bitferry.task.Cadence c) {
+      } else if (raw instanceof Cadence c) {
         extra.add("  @|bold,cyan " + padded + "|@ " + c.format());
       } else {
         extra.add("  @|bold,cyan " + padded + "|@ " + raw);

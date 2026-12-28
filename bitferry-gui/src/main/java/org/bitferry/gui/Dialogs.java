@@ -1,6 +1,7 @@
 package org.bitferry.gui;
 
 import org.bitferry.*;
+import org.bitferry.Paths;
 import org.bitferry.endpoint.*;
 import org.bitferry.task.*;
 import org.bitferry.vault.*;
@@ -14,6 +15,7 @@ import java.io.*;
 import java.nio.file.*;
 import java.util.*;
 import java.util.function.*;
+import javafx.event.ActionEvent;
 
 /// The creation and modification dialogs: the new volume and the unified task forms,
 /// and the entry of the guided task creation wizard. The heavy lifting (endpoint
@@ -25,7 +27,7 @@ final class Dialogs {
   private Dialogs() {}
 
   /// Hook for tests to intercept dialogs instead of blocking on user interaction.
-  static java.util.function.Function<Alert, Optional<ButtonType>> dialogPrompter = Dialog::showAndWait;
+  static Function<Alert, Optional<ButtonType>> dialogPrompter = Dialog::showAndWait;
 
   /// Hook for tests to intercept the shared task form dialog (the new and the
   /// modify one) instead of blocking on user interaction.
@@ -256,14 +258,14 @@ final class Dialogs {
 
   /// Hook for tests to intercept the volume discovery tri-choice (the location
   /// outside the scanning policy) instead of blocking on user interaction.
-  static java.util.function.Function<Alert, Optional<ButtonType>> discoveryPrompter = Dialog::showAndWait;
+  static Function<Alert, Optional<ButtonType>> discoveryPrompter = Dialog::showAndWait;
 
   /// Hook for tests to intercept the volume directory chooser instead of blocking on user interaction.
   static BiFunction<DirectoryChooser, Window, File> directoryPrompter = DirectoryChooser::showDialog;
 
   /// Hook for tests to intercept the non-blocking alerts (the validation and the
   /// failure reports) instead of showing them.
-  static java.util.function.Consumer<Alert> alertSink = Alert::show;
+  static Consumer<Alert> alertSink = Alert::show;
 
   /// Center the dialog on the screen hosting the specified owner window (the primary
   /// screen when ownerless): the dialog size is only known after the showing layout
@@ -337,7 +339,7 @@ final class Dialogs {
     // the volume the next start will not discover - offer adding it to the
     // per-site scanned locations list
     boolean addToSearchRoots = false;
-    if (!org.bitferry.Paths.covers(canonical)) {
+    if (!Paths.covers(canonical)) {
       ButtonType createAndAdd = new ButtonType("Create and add", ButtonBar.ButtonData.OK_DONE);
       ButtonType createWithout = new ButtonType("Create without adding", ButtonBar.ButtonData.NO);
       Optional<ButtonType> choice = MessageDialog.create(Alert.AlertType.CONFIRMATION, "Bitferry volume discovery")
@@ -388,11 +390,11 @@ final class Dialogs {
         // The discovery tri-choice follow-up: the created-and-added location rides
         // the per-site scanned locations list (the next start discovers the volume)
         if (addOnCreate && !manager.simulate) {
-          List<String> roots = new ArrayList<>(org.bitferry.Paths.load());
+          List<String> roots = new ArrayList<>(Paths.load());
           if (!roots.contains(canonical.toString())) {
             roots.add(canonical.toString());
             try {
-              org.bitferry.Paths.save(roots);
+              Paths.save(roots);
               logs.log("The location " + AnsiFormat.path(canonical) + " was added to the volume search paths");
             } catch (BitferryError e) {
               // The volume is created already: the location that stayed unpersisted
@@ -470,7 +472,7 @@ final class Dialogs {
     // task and runs backend conformance (probes password / salt against existing repositories
     // or encrypted remotes) off the FX thread before the dialog can dismiss.
     Button ok = (Button) dialog.getDialogPane().lookupButton(ButtonType.OK);
-    ok.addEventFilter(javafx.event.ActionEvent.ACTION, event -> {
+    ok.addEventFilter(ActionEvent.ACTION, event -> {
       try {
         form.validate();
         TaskDraft draft = form.snapshot();
@@ -514,12 +516,12 @@ final class Dialogs {
   /// shows the validation alert and keeps the dialog open. Non-showing dialogs (the
   /// synchronous test prompter) probe inline.
   static void conformBeforeDismiss(AppContext context, Dialog<ButtonType> dialog, ButtonType okType,
-                                   Task candidate, javafx.event.ActionEvent event) {
+                                   Task candidate, ActionEvent event) {
     probeBeforeDismiss(context, dialog, okType, candidate::conform, event);
   }
 
   private static void probeBeforeDismiss(AppContext context, Dialog<ButtonType> dialog, ButtonType okType,
-                                         Runnable probe, javafx.event.ActionEvent event) {
+                                         Runnable probe, ActionEvent event) {
     if (!dialog.isShowing()) {
       probe.run();
       return;
@@ -567,7 +569,7 @@ final class Dialogs {
 
   /// Hook for tests to intercept the existing-repository wipe confirmation instead of
   /// blocking on user interaction.
-  static java.util.function.Function<Alert, Optional<ButtonType>> wipePrompter = Dialog::showAndWait;
+  static Function<Alert, Optional<ButtonType>> wipePrompter = Dialog::showAndWait;
 
   /// Whether the creation may go on. A new backup task carrying the Format flag erases
   /// the repository found at its destination with all its snapshots - the one
@@ -806,12 +808,12 @@ final class Dialogs {
         // password with the provider holding the token anyway - the migrated-to one
         if (current.usesVault()) {
           boolean wantKeyring = form.keyring();
-          boolean heldKeyring = current.vaultProvider().orElse(org.bitferry.vault.Vault.volume()) == org.bitferry.vault.Vault.keyring();
+          boolean heldKeyring = current.vaultProvider().orElse(Vault.volume()) == Vault.keyring();
           // The gray-out artifact: a keyring-held token on a keyring-less host reads
           // as the vault (the radio is disabled and cannot be selected) - the apparent
           // difference is not a user decision, so the migration is skipped instead of
           // attempting the doomed retrieval
-          if (heldKeyring && !org.bitferry.vault.KeyringVault.INSTANCE.available() && !wantKeyring) {
+          if (heldKeyring && !KeyringVault.INSTANCE.available() && !wantKeyring) {
             logs.log("The password storage was not changed (this computer has no usable keyring, so the password cannot be moved out of it)");
           } else if (wantKeyring != heldKeyring) {
             current.migrateVault(wantKeyring);
@@ -919,7 +921,7 @@ final class Dialogs {
 
   /// Show the volume search roots dialog (ItemListDialog) and persist changes if accepted.
   static void manageSearchPaths(AppContext context, LogController logs) {
-    List<String> current = org.bitferry.Paths.load();
+    List<String> current = Paths.load();
     Optional<List<String>> result = ItemListDialog.show(context.ownerWindow, "Bitferry volume search paths", null, current, null, "Select Bitferry volume search path");
     if (result.isEmpty()) return;
     List<String> updated = result.get();
@@ -928,12 +930,12 @@ final class Dialogs {
       return;
     }
     try {
-      org.bitferry.Paths.save(updated);
+      Paths.save(updated);
     } catch (BitferryError e) {
       // A separator-bearing entry cannot be persisted unambiguously (it would split
       // into two on the following load), and a failed flush keeps the new list in
       // the memory only: report the refusal instead of a change
-      alert(context, javafx.scene.control.Alert.AlertType.ERROR, "Search paths not saved", e.getMessage());
+      alert(context, Alert.AlertType.ERROR, "Search paths not saved", e.getMessage());
       return;
     }
     logs.log("Bitferry volume search paths updated: " + AnsiFormat.count(updated.size(), "directory"));
@@ -948,7 +950,7 @@ final class Dialogs {
   static void repairTask(AppContext context, LogController logs, Task task) {
     List<Repair.Operation> operations = Repair.operationsFor(task);
     if (operations.isEmpty()) {
-      alert(context, javafx.scene.control.Alert.AlertType.INFORMATION, "Repair",
+      alert(context, Alert.AlertType.INFORMATION, "Repair",
         "No repair operations are available for " + task.backend() + " tasks.");
       return;
     }

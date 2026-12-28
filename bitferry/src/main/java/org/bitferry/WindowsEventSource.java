@@ -19,7 +19,7 @@ final class WindowsEventSource implements MediaWatch.EventSource {
   private static final int DBT_DEVICEREMOVECOMPLETE = 0x8004;
   private static final int WM_QUIT = 0x0012;
 
-  private static final java.lang.System.Logger LOG = java.lang.System.getLogger(WindowsEventSource.class.getName());
+  private static final System.Logger LOG = System.getLogger(WindowsEventSource.class.getName());
 
   // The window and the callback must stay strongly referenced for the pump lifetime
   // (the native side holds plain pointers; a collected callback would crash the VM)
@@ -41,13 +41,13 @@ final class WindowsEventSource implements MediaWatch.EventSource {
       pump.setDaemon(true);
       pump.start();
       if (!started.await(5, TimeUnit.SECONDS)) {
-        LOG.log(java.lang.System.Logger.Level.DEBUG, "Device message window startup timed out");
+        LOG.log(System.Logger.Level.DEBUG, "Device message window startup timed out");
         close();
         return false;
       }
       return alive;
     } catch (Exception e) {
-      LOG.log(java.lang.System.Logger.Level.DEBUG, () -> "Device message window unavailable: " + e);
+      LOG.log(System.Logger.Level.DEBUG, () -> "Device message window unavailable: " + e);
       close();
       return false;
     }
@@ -76,7 +76,7 @@ final class WindowsEventSource implements MediaWatch.EventSource {
             // boundary (mirroring the udisks2 source): after the watcher's close
             // shut its scheduler down, a late WM_DEVICECHANGE used to surface a
             // RejectedExecutionException inside the native dispatch
-            LOG.log(java.lang.System.Logger.Level.DEBUG, "Media change consumer failed: " + e);
+            LOG.log(System.Logger.Level.DEBUG, "Media change consumer failed: " + e);
           }
         }
         return User32.INSTANCE.DefWindowProc(hwnd, msg, wParam, lParam);
@@ -115,7 +115,7 @@ final class WindowsEventSource implements MediaWatch.EventSource {
     } catch (Throwable t) {
       // The pump teardown (the close) is normal here; the setup failures degrade
       // to the polling fallback
-      LOG.log(java.lang.System.Logger.Level.DEBUG, () -> "Device message pump finished: " + t);
+      LOG.log(System.Logger.Level.DEBUG, () -> "Device message pump finished: " + t);
     } finally {
       alive = false;
       pumpThreadId = 0;

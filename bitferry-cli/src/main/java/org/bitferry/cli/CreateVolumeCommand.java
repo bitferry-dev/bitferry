@@ -1,6 +1,7 @@
 package org.bitferry.cli;
 
 import org.bitferry.*;
+import org.bitferry.Paths;
 import java.nio.file.*;
 import java.util.concurrent.*;
 import picocli.CommandLine.*;
@@ -67,7 +68,7 @@ public class CreateVolumeCommand implements Callable<Integer>, HasCommonOptions 
     // (the volume search paths, the BITFERRY_PATH entries, the home directory, the
     // mount roots - the probing is exact-root, no recursion) hosts the volume the
     // next start will not discover
-    if (!org.bitferry.Paths.covers(created.root())) {
+    if (!Paths.covers(created.root())) {
       spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint The location is not scanned for Bitferry volumes - the volume will not be discovered automatically (maintain the volume search paths in the GUI, or via the BITFERRY_PATH environment)|@"));
     }
     // The simulated creation writes nothing (the storages hold no such volume):

@@ -48,7 +48,7 @@ class FailedRunFloodTest {
       for (int i = 1; i <= 200000; i++) {
         flood.append("Failed to copy: retries exhausted: ").append(i).append('\n');
       }
-      try (BufferedWriter out = new BufferedWriter(new java.io.OutputStreamWriter(System.out))) {
+      try (BufferedWriter out = new BufferedWriter(new OutputStreamWriter(System.out))) {
         out.write(flood.toString());
         out.flush();
       }
@@ -99,13 +99,13 @@ class FailedRunFloodTest {
     // for whatever argv the task builds (the actual rclone binary is not needed)
     manager.backendExecutor(Executor.system(new CommandExecutor() {
       @Override
-      public int execute(List<String> command, java.nio.file.Path dir, java.util.Map<String, String> env,
-                         java.util.function.Consumer<String> output) throws IOException, InterruptedException {
+      public int execute(List<String> command, Path dir, Map<String, String> env,
+                         Consumer<String> output) throws IOException, InterruptedException {
         return SystemCommandExecutor.INSTANCE.execute(floodCommand(), null, null, output);
       }
 
       @Override
-      public Result capture(List<String> command, java.nio.file.Path dir, java.util.Map<String, String> env)
+      public Result capture(List<String> command, Path dir, Map<String, String> env)
         throws IOException, InterruptedException {
         return SystemCommandExecutor.INSTANCE.capture(floodCommand(), null, null);
       }

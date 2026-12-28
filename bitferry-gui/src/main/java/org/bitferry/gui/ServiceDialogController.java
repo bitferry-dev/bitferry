@@ -11,6 +11,7 @@ import javafx.stage.*;
 import java.io.*;
 import java.time.*;
 import java.util.*;
+import javafx.scene.Node;
 
 /// Controller for the unified backup service configuration dialog (`service.fxml`):
 /// manages service scheduling cadence (`cadence`) alongside the per-phase option
@@ -281,8 +282,8 @@ public final class ServiceDialogController {
   private void sizeWindow() {
     if (root.getScene() != null) root.applyCss();
     double widestLabel = 0;
-    for (javafx.scene.Node node : grid.getChildren()) {
-      if (node instanceof javafx.scene.control.Label l
+    for (Node node : grid.getChildren()) {
+      if (node instanceof Label l
         && Integer.valueOf(0).equals(GridPane.getColumnIndex(l))) {
         widestLabel = Math.max(widestLabel, l.prefWidth(-1));
       }
@@ -338,7 +339,7 @@ public final class ServiceDialogController {
       current = resolvePhaseTokens(field.getText(), profiles);
     } catch (BitferryError e) {
       Window window = field.getScene() != null ? field.getScene().getWindow() : null;
-      MessageDialog.create(javafx.scene.control.Alert.AlertType.ERROR, "Invalid options")
+      MessageDialog.create(Alert.AlertType.ERROR, "Invalid options")
         .owner(window)
         .paragraph(e.getMessage())
         .showAndWait(Dialogs.dialogPrompter);

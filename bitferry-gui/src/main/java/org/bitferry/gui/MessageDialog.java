@@ -15,6 +15,7 @@ import javafx.stage.Window;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /// Unified rich-text alert builder for dialogs with structured details,
 /// paths, volume tags, or multi-line previews. Uses the same theme-aware
@@ -392,11 +393,11 @@ final class MessageDialog {
       return alert;
     }
 
-    Optional<ButtonType> showAndWait(java.util.function.Function<Alert, Optional<ButtonType>> prompter) {
+    Optional<ButtonType> showAndWait(Function<Alert, Optional<ButtonType>> prompter) {
       return prompter.apply(build());
     }
 
-    void show(java.util.function.Consumer<Alert> sink) {
+    void show(Consumer<Alert> sink) {
       sink.accept(build());
     }
   }

@@ -3,6 +3,7 @@ package org.bitferry;
 import java.io.Serializable;
 import java.nio.file.Path;
 import java.util.*;
+import java.io.Serial;
 
 /// Non-fatal capturable exception raised by the core for all expected failures;
 /// frontends are expected to handle it and present a clean error message.
@@ -13,7 +14,7 @@ import java.util.*;
 /// a single-line summary for CLI and log output.
 public class BitferryError extends RuntimeException {
 
-  @java.io.Serial
+  @Serial
   private static final long serialVersionUID = 2L;
 
   /// Semantic formatting hint for a structured detail value.

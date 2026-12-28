@@ -25,6 +25,8 @@ import java.util.concurrent.atomic.*;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.*;
+import java.util.prefs.Preferences;
+import javafx.geometry.Orientation;
 
 /// Tests for TasksController and its EndpointTableCell rendering in the global tasks list:
 /// full paths for local and intact volume endpoints, smaller colored volume tags in front
@@ -220,12 +222,12 @@ class TasksControllerTest {
             controller.refresh(manager);
 
             @SuppressWarnings("unchecked")
-            var table = (javafx.scene.control.TableView<TasksController.Row>) field(controller, "table");
-            var modify = (javafx.scene.control.Button) field(controller, "modify");
-            var execute = (javafx.scene.control.Button) field(controller, "execute");
-            var serve = (javafx.scene.control.Button) field(controller, "serve");
-            var repair = (javafx.scene.control.Button) field(controller, "repair");
-            var delete = (javafx.scene.control.Button) field(controller, "delete");
+            var table = (TableView<TasksController.Row>) field(controller, "table");
+            var modify = (Button) field(controller, "modify");
+            var execute = (Button) field(controller, "execute");
+            var serve = (Button) field(controller, "serve");
+            var repair = (Button) field(controller, "repair");
+            var delete = (Button) field(controller, "delete");
 
             // No selection: all per-task buttons disabled
             table.getSelectionModel().clearSelection();
@@ -295,7 +297,7 @@ class TasksControllerTest {
         localManager.registerTask(intactTask);
         localManager.registerTask(staleTask);
 
-        var prefs = java.util.prefs.Preferences.userNodeForPackage(WindowSettings.class);
+        var prefs = Preferences.userNodeForPackage(WindowSettings.class);
         String savedVerbose = prefs.get("verbose", null);
         String savedShowStale = prefs.get("showStale", null);
         try {
@@ -724,7 +726,7 @@ class TasksControllerTest {
         localContext.onModelChanged(reloaded::countDown);
         CountDownLatch firstRunDone = new CountDownLatch(1);
         CountDownLatch secondRunDone = new CountDownLatch(1);
-        var prefs = java.util.prefs.Preferences.userNodeForPackage(WindowSettings.class);
+        var prefs = Preferences.userNodeForPackage(WindowSettings.class);
         String savedVerbose = prefs.get("verbose", null);
         try {
             AtomicReference<Parent> rootRef = new AtomicReference<>();
@@ -800,7 +802,7 @@ class TasksControllerTest {
         localManager.registerTask(task1);
         localManager.registerTask(task2);
 
-        var prefs = java.util.prefs.Preferences.userNodeForPackage(WindowSettings.class);
+        var prefs = Preferences.userNodeForPackage(WindowSettings.class);
         String savedVerbose = prefs.get("verbose", null);
         String savedSimulate = prefs.get("simulate", null);
         try {
@@ -960,7 +962,7 @@ class TasksControllerTest {
             ScrollBar vbar = tasksTable.lookupAll(".scroll-bar").stream()
                 .filter(ScrollBar.class::isInstance)
                 .map(ScrollBar.class::cast)
-                .filter(sb -> sb.getOrientation() == javafx.geometry.Orientation.VERTICAL)
+                .filter(sb -> sb.getOrientation() == Orientation.VERTICAL)
                 .findFirst().orElseThrow();
             assertEquals(20, tasksTable.getItems().size());
             assertTrue(vbar.isVisible(), "Vertical scrollbar must be visible when 20 tasks exceed table height: height="

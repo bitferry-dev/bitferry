@@ -12,6 +12,12 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 
 import static org.junit.jupiter.api.Assertions.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.prefs.Preferences;
+import org.bitferry.task.Copy;
+import org.junit.jupiter.api.io.TempDir;
 
 /// Tests for the simulation mode checkbox alongside verbosity, its persistence in
 /// window settings, and its propagation through AppContext and Manager.
@@ -19,7 +25,7 @@ class SimulationModeTest {
 
   private static final CountDownLatch FX_READY = new CountDownLatch(1);
   private static final String[] PREF_KEYS = {"x", "y", "width", "height", "maximized", "divider", "verbose", "simulate", "showStale", "volumesSort", "tasksSort"};
-  private static final java.util.prefs.Preferences PREF_NODE = java.util.prefs.Preferences.userNodeForPackage(WindowSettings.class);
+  private static final Preferences PREF_NODE = Preferences.userNodeForPackage(WindowSettings.class);
   private static java.util.Map<String, String> savedPrefs;
 
   @BeforeAll
@@ -31,7 +37,7 @@ class SimulationModeTest {
       // Already started by another test class in this JVM
     }
     Platform.setImplicitExit(false);
-    savedPrefs = new java.util.HashMap<>();
+    savedPrefs = new HashMap<>();
     for (String key : PREF_KEYS) {
       String value = PREF_NODE.get(key, null);
       if (value != null) savedPrefs.put(key, value);
@@ -79,13 +85,13 @@ class SimulationModeTest {
   }
 
   @Test
-  void previewEditsAreDiscardedWithoutRecheckingTasks(@org.junit.jupiter.api.io.TempDir java.nio.file.Path root) throws Exception {
+  void previewEditsAreDiscardedWithoutRecheckingTasks(@TempDir Path root) throws Exception {
     AppContext context = new AppContext();
     try {
       context.extraRoots.add(root);
       Manager model = context.manager();
       Volume.create(model, root);
-      var task = new org.bitferry.task.Copy(model, model.endpoint(root.resolve("source")),
+      var task = new Copy(model, model.endpoint(root.resolve("source")),
         model.endpoint(root.resolve("dest")), null, java.util.List.of(), java.util.List.of());
       model.commit(task);
       context.simulate(true);
@@ -125,7 +131,7 @@ class SimulationModeTest {
   }
 
   @Test
-  void leavingSimulationDiscardsQueuedDeletion(@org.junit.jupiter.api.io.TempDir java.nio.file.Path root) throws Exception {
+  void leavingSimulationDiscardsQueuedDeletion(@TempDir Path root) throws Exception {
     AppContext context = new AppContext();
     try {
       context.extraRoots.add(root);
@@ -138,7 +144,7 @@ class SimulationModeTest {
       context.simulate(false);
       context.operations().submit(() -> context.manager().commit()).get(10, TimeUnit.SECONDS);
       assertTrue(context.manager().liveVolumes().containsKey(saved.tag()));
-      assertTrue(java.nio.file.Files.exists(root.resolve(Bitferry.STORAGE)));
+      assertTrue(Files.exists(root.resolve(Bitferry.STORAGE)));
     } finally {
       context.close();
     }
@@ -146,9 +152,9 @@ class SimulationModeTest {
 
   @Test
   void windowSettingsSimulationMode() throws Exception {
-    java.util.prefs.Preferences node = java.util.prefs.Preferences.userNodeForPackage(WindowSettings.class);
+    Preferences node = Preferences.userNodeForPackage(WindowSettings.class);
     String[] keys = {"x", "y", "width", "height", "maximized", "divider", "verbose", "simulate", "showStale", "volumesSort", "tasksSort"};
-    java.util.Map<String, String> saved = new java.util.HashMap<>();
+    java.util.Map<String, String> saved = new HashMap<>();
     for (String key : keys) {
       String value = node.get(key, null);
       if (value != null) saved.put(key, value);

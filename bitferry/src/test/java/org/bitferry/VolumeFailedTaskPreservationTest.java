@@ -9,6 +9,7 @@ import org.junit.jupiter.api.io.*;
 import tools.jackson.databind.*;
 import tools.jackson.databind.node.*;
 import static org.junit.jupiter.api.Assertions.*;
+import java.io.IOException;
 
 /// The unparsable task descriptors must survive: the storage dump re-emits them
 /// verbatim (along with their vault tokens) instead of silently erasing both upon
@@ -22,7 +23,7 @@ class VolumeFailedTaskPreservationTest {
   // The real volume carrying one live task: the storage round-trips through a
   // commit before the broken entry is injected into the file (so the fixture
   // descriptors are the genuine serialized forms, not hand-crafted guesses)
-  private Path seedVolume() throws java.io.IOException {
+  private Path seedVolume() throws IOException {
     Manager manager = new Manager();
     Volume volume = Volume.create(manager, dir.resolve("volume"));
     Copy copy = new Copy(manager,
@@ -34,7 +35,7 @@ class VolumeFailedTaskPreservationTest {
   }
 
   @Test
-  void failedDescriptorAndItsTokenSurviveTheCommit() throws java.io.IOException {
+  void failedDescriptorAndItsTokenSurviveTheCommit() throws IOException {
     Path storage = seedVolume();
     // Inject the unparsable descriptor (the unknown operation fails the discriminator
     // dispatch) and the matching vault token: the 'task' tag inside is what the vault
@@ -74,7 +75,7 @@ class VolumeFailedTaskPreservationTest {
   }
 
   @Test
-  void orphanedTokensAreStillPurged() throws java.io.IOException {
+  void orphanedTokensAreStillPurged() throws IOException {
     // The preservation must not turn the vault into an append-only log: the tokens
     // of the tasks no descriptor refers to keep being garbage-collected
     Path storage = seedVolume();
