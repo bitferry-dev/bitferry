@@ -3,7 +3,7 @@ package org.bitferry.cli;
 import org.bitferry.task.*;
 import picocli.CommandLine.*;
 
-/// Create unconditional one-way copy task.
+/// Create a one-way copy task for new and changed files.
 @Command(name = "copy", aliases = {"c"}, description = "Create copy task.")
 public class CreateCopyCommand extends RcloneTaskCommand {
 

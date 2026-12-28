@@ -621,6 +621,7 @@ public abstract class Rclone extends Task implements IncludeFilters {
       }
       VaultCredentials creds = retrieveCredentials();
       if (creds == null) throw new BitferryError("No stored password credentials for task " + task().tag());
+      if (task().manager().simulate) return;
       target.store(task(), creds.password(), creds.salt());
       if (target != Vault.volume()) Vault.volume().delete(task());
       if (target != Vault.keyring()) Vault.keyring().delete(task());

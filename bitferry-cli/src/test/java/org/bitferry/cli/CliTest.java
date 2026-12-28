@@ -25,6 +25,30 @@ class CliTest {
   private StringWriter err;
   private String originalUserHome;
 
+  @Test
+  void unmatchedDeletionFails() {
+    assertEquals(1, cmd.execute("delete", "-n", "volume", "unknown-tag"));
+    assertEquals(1, cmd.execute("delete", "-n", "task", "unknown-tag"));
+  }
+
+  @Test
+  void forceAloneCannotReplaceVolume() throws Exception {
+    Volume original = Volume.create(new Manager(), tempDir);
+    assertEquals(1, cmd.execute("create", "volume", "--force", tempDir.toString()));
+    assertTrue(new Manager().restore(tempDir).liveVolumes().containsKey(original.tag()));
+    probeRoot(tempDir);
+    assertEquals(0, cmd.execute("create", "volume", "--force", "--replace-storage", tempDir.toString()));
+    Manager reloaded = new Manager().restore(tempDir);
+    assertEquals(1, reloaded.liveVolumes().size());
+    assertFalse(reloaded.liveVolumes().containsKey(original.tag()));
+  }
+
+  @Test
+  void mixedRestoreFiltersFailBeforePasswordPrompt() {
+    assertEquals(1, cmd.execute("create", "task", "restore", "repo", "dest", "--include", "*", "--exclude", "*.tmp"));
+    assertTrue(err.toString().contains("combining include and exclude"), err.toString());
+  }
+
   @BeforeEach
   void setUp() {
     originalUserHome = System.getProperty("user.home");
@@ -501,6 +525,16 @@ class CliTest {
       .findFirst().orElseThrow();
     assertEquals("restore", task.operation());
     assertEquals("restore-pass", task.password());
+
+    assertEquals(0, cmd.execute("modify", "task", task.tag(), "--include", "*.txt"));
+    assertEquals(1, cmd.execute("modify", "task", task.tag(), "--exclude", "*.tmp"));
+    Restore unchanged = (Restore) managerFor(volDir).task(task.tag());
+    assertEquals(List.of("*.txt"), unchanged.include());
+    assertTrue(unchanged.exclude().isEmpty());
+    assertEquals(0, cmd.execute("modify", "task", task.tag(), "--include", "-", "--exclude", "*.tmp"));
+    Restore changed = (Restore) managerFor(volDir).task(task.tag());
+    assertTrue(changed.include().isEmpty());
+    assertEquals(List.of("*.tmp"), changed.exclude());
   }
 
   @Test

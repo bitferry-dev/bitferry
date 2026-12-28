@@ -21,9 +21,8 @@ final class RcloneExecutor {
   }
 
   /// Conformance test of the candidate encryption options against existing backend data.
-  /// The probe is limited to the top-level entries (the crypt remote encrypts the
-  /// directory names too, so the top level suffices for the password and the filename
-  /// encoding validation) keeping the large existing trees cheap to inspect.
+  /// Check top-level names first, then probe file contents, descending into
+  /// subdirectories when the top level holds only directories.
   void conform(Rclone rclone) {
     conform(rclone, rclone.encryption().encryptedSide(rclone));
   }
@@ -428,12 +427,10 @@ final class RcloneExecutor {
     if (dryRun) {
       cmd.add("--dry-run");
     }
-    if (manager.force && !cmd.contains("--force")) {
+    cmd.addAll(rclone.processOptions());
+    if (manager.force && "bisync".equals(operationArgs.getFirst()) && !cmd.contains("--force")) {
       cmd.add("--force");
     }
-
-    // Process options
-    cmd.addAll(rclone.processOptions());
 
     // The endpoints (or the crypt tail placing the ':crypt:' remote for the encrypted tasks)
     cmd.addAll(endpoints);

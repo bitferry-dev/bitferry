@@ -3,6 +3,11 @@ plugins {
     id 'application'
 }
 
+interface FileServices {
+    @javax.inject.Inject FileSystemOperations getFiles()
+}
+def fileOps = objects.newInstance(FileServices).files
+
 def nativeCli = providers.gradleProperty('nativeCli').map { it.toBoolean() }.orElse(false).get()
 if (nativeCli) {
     apply plugin: 'org.graalvm.buildtools.native'
@@ -26,7 +31,9 @@ configurations {
 def buildPicocliJar = tasks.register('buildPicocliJar') {
     group = 'bitferry'
     description = "Recompiles picocli ${picocliVersion} from sources for the active JDK toolchain so AOT caching includes it."
-    inputs.files(configurations.picocliSources)
+    def sources = configurations.picocliSources
+    def releaseVersion = java.toolchain.languageVersion
+    inputs.files(sources)
     inputs.property('javaMajor', java.toolchain.languageVersion.map { it.asInt() })
     inputs.property('picocliVersion', picocliVersion)
     outputs.file(modernPicocliJar)
@@ -38,12 +45,12 @@ def buildPicocliJar = tasks.register('buildPicocliJar') {
         File srcDir = new File(workDir, 'src')
         File classesDir = new File(workDir, 'classes')
         File outJar = modernPicocliJar.get().asFile
-        project.delete(srcDir, classesDir, outJar)
+        fileOps.delete { delete(srcDir, classesDir, outJar) }
         srcDir.mkdirs()
         classesDir.mkdirs()
         outJar.parentFile.mkdirs()
 
-        File sourcesJar = configurations.picocliSources.singleFile
+        File sourcesJar = sources.singleFile
         new java.util.jar.JarFile(sourcesJar).withCloseable { jar ->
             def entries = jar.entries()
             while (entries.hasMoreElements()) {
@@ -62,12 +69,14 @@ def buildPicocliJar = tasks.register('buildPicocliJar') {
 }
 ''', 'UTF-8')
 
-        int release = java.toolchain.languageVersion.get().asInt()
+        int release = releaseVersion.get().asInt()
         File javacBin = compiler.get().executablePath.asFile
         File jarBin = new File(launcher.get().metadata.installationPath.asFile,
-                org.gradle.internal.os.OperatingSystem.current().windows ? 'bin/jar.exe' : 'bin/jar')
+                hostWindows ? 'bin/jar.exe' : 'bin/jar')
 
-        def javaFiles = fileTree(srcDir) { include '**/*.java' }.files.collect { it.absolutePath }.sort()
+        def javaFiles = []
+        srcDir.eachFileRecurse { if (it.name.endsWith('.java')) javaFiles.add(it.absolutePath) }
+        javaFiles.sort()
         providers.exec {
             commandLine([javacBin.absolutePath, '--release', release.toString(), '-Xlint:none',
                          '-d', classesDir.absolutePath] + javaFiles)
@@ -434,10 +443,9 @@ if (nativeCli) {
     // Automatic local GraalVM CE provisioning (skipped when GRAALVM_HOME already supplies native-image, e.g. CI).
     def graalvmRelease = 'graal-25.6.5.1'
     def graalvmVersion = '25.0.5.1'
-    def graalOs = org.gradle.internal.os.OperatingSystem.current()
     def hostArch = System.getProperty('os.arch')
-    def graalPlatform = graalOs.windows ? 'windows-x64'
-            : graalOs.macOsX ? (hostArch == 'aarch64' ? 'macos-arm64' : 'macos-x64')
+    def graalPlatform = hostWindows ? 'windows-x64'
+            : hostMac ? (hostArch == 'aarch64' ? 'macos-arm64' : 'macos-x64')
             : (hostArch == 'aarch64' ? 'linux-arm64' : 'linux-x64')
 
     def graalSpecs = [
@@ -465,7 +473,7 @@ if (nativeCli) {
 
     def hasNativeImage = { File homeDir ->
         if (homeDir == null || !homeDir.isDirectory()) return false
-        def names = graalOs.windows ? ['native-image.exe', 'native-image.cmd'] : ['native-image']
+        def names = hostWindows ? ['native-image.exe', 'native-image.cmd'] : ['native-image']
         names.any { new File(homeDir, "bin/${it}").isFile() }
     }
     def resolveGraalHome = { File root ->
@@ -531,7 +539,7 @@ if (nativeCli) {
 
             // Stage on the same directory/filesystem as graalInstallDir so Files.move never crosses volumes.
             File stageDir = new File(graalCacheDir, ".unpack-${graalvmRelease}-${graalPlatform}")
-            project.delete(stageDir, graalInstallDir)
+            fileOps.delete { delete(stageDir, graalInstallDir) }
             stageDir.mkdirs()
             try {
                 if (format == 'zip') {
@@ -553,7 +561,7 @@ if (nativeCli) {
                         java.nio.file.StandardCopyOption.REPLACE_EXISTING)
                 graalMarkerFile.setText(pinnedSha256 + '\n', 'UTF-8')
             } finally {
-                project.delete(stageDir)
+                fileOps.delete { delete(stageDir) }
             }
             logger.lifecycle("Installed GraalVM CE ${graalvmVersion} (${graalPlatform}) into ${graalInstallDir}")
         }
@@ -569,7 +577,7 @@ if (nativeCli) {
     def javaMajorProvider = java.toolchain.languageVersion
     def graalLauncherProvider = graalHomeDirProvider.map { org.gradle.api.file.Directory homeDir ->
         def langVer = javaMajorProvider.get()
-        def javaExe = homeDir.file(graalOs.windows ? 'bin/java.exe' : 'bin/java')
+        def javaExe = homeDir.file(hostWindows ? 'bin/java.exe' : 'bin/java')
         def metaProxy = java.lang.reflect.Proxy.newProxyInstance(
             org.gradle.jvm.toolchain.JavaInstallationMetadata.classLoader,
             [org.gradle.jvm.toolchain.JavaInstallationMetadata] as Class[],
@@ -638,20 +646,12 @@ if (nativeCli) {
 tasks.named('test') {
     useJUnitPlatform()
     // The predictable suite order in the combined runs: the suites no longer share a
-    // preferences store (each test task isolates its JVM - see the root of the core
-    // module build), the ordering costs nothing
+    // preferences store (the root build isolates each test JVM).
     mustRunAfter ':bitferry:test'
     // Force picocli's ANSI detection off for every CommandLine instance (the shared one
     // only disables it explicitly): markup rendered as escapes would embed inside the
     // asserted phrases in ANSI-capable terminals and break the output assertions
     jvmArgs '-Dpicocli.ansi=false'
-    // The test JVM must not see the developer's real configuration (the live volumes
-    // in particular): see the isolateTestJvm note in bitferry/build.gradle
-    def testPrefs = layout.buildDirectory.dir('test-prefs')
-    systemProperty 'java.util.prefs.userRoot', testPrefs.get().toString()
-    systemProperty 'bitferry.implicitScan', 'false'
-    environment 'BITFERRY_PATH', ''
-    doFirst { delete testPrefs.get().asFile }
 }
 
 application {

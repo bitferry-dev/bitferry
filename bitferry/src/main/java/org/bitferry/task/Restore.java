@@ -7,9 +7,7 @@ import java.time.*;
 import java.util.function.Consumer;
 import java.util.*;
 
-/// Latest snapshot restore (Restic). The restore filters by inclusion and exclusion
-/// both (the [IncludeFilters] capability carrying class): restic restore narrows the
-/// snapshot content with the include patterns before applying the exclusions.
+/// Restore a snapshot with either inclusion or exclusion patterns.
 public class Restore extends Restic implements IncludeFilters {
 
   public static final String OPERATION = "restore";
@@ -24,9 +22,6 @@ public class Restore extends Restic implements IncludeFilters {
   public static final Map<String, List<String>> PROCESS =
     route(Map.of("default", List.of("--sparse")), List.of("--sparse"));
 
-  // The [IncludeFilters] backing state: the restic restore filters by inclusion and
-  // exclusion both (unlike the backup, which filters by exclusion only) - the behavior
-  // rides the interface defaults over [includeState]
   protected final List<String> include = new ArrayList<>();
 
   // The snapshot scope: the tag of the backup task whose snapshots the restore selects
@@ -70,9 +65,17 @@ public class Restore extends Restic implements IncludeFilters {
   public Restore(Manager manager, Endpoint source, Endpoint destination, String password, String process, String check, Collection<String> include, Collection<String> exclude, boolean keyring, String snapshotTag, String snapshotId) {
     super(manager, source, destination, password, process, PROCESS, exclude, keyring);
     this.check = optional(check, CHECK);
+    validateFilters(include, exclude);
     this.include.addAll(include);
     this.snapshotTag = snapshotTag;
     this.snapshotId = normalizeSnapshotId(snapshotId);
+  }
+
+  /// Old descriptors with conflicting filters remain loadable for repair.
+  public static void validateFilters(Collection<String> include, Collection<String> exclude) {
+    if (!include.isEmpty() && !exclude.isEmpty()) {
+      throw new BitferryError("Restic restore does not support combining include and exclude filters. Remove one set of patterns");
+    }
   }
 
   /// Jackson creator restoring an existing task from the storage descriptor;

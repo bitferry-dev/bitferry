@@ -673,6 +673,10 @@ public abstract class Task {
   /// registration rides the fully constructed task mirroring [restore]. Staged
   /// credentials publish only after those validations and only outside simulation.
   public void commit() {
+    if (!manager.simulate && isSimulatedPending() && isDestructiveInit()) {
+      throw new BitferryError("Refusing to materialize simulated destructive initialization for task " + tag
+        + ". Reload and recreate the task outside simulation mode");
+    }
     loop:
     while (true) switch (commitState) {
       case PRISTINE -> { // Format storage etc. when a new task is created
@@ -777,9 +781,6 @@ public abstract class Task {
   /// is written anywhere.
   private void materializePending() {
     if (commitState != CommitState.PRISTINE || manager.simulate) return;
-    if (simulatedPending && isDestructiveInit()) {
-      throw new BitferryError("Refusing to materialize simulated destructive initialization for task " + tag + " without explicit confirmation");
-    }
     manager.commit(this);
   }
 

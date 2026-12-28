@@ -104,7 +104,14 @@ public final class Main extends Application {
         TaskWizardController wizard = TaskWizardController.load(context, new LogController());
         wizard.close();
         EncryptionDialogController.load(false, true, EncryptionSettings.NONE);
-        ItemListController.load(java.util.List.of(), java.util.Map.of());
+        ItemListController.load(List.of(), Map.of());
+        for (Themes.Preset preset : Themes.Preset.values()) Themes.apply(preset);
+        Themes.apply(settings.theme());
+        VolumePickerController.load(List.of());
+        ChainPickerController.load(List.of(), org.bitferry.endpoint.EndpointChain.Side.SOURCE);
+        ServiceDialogController.load(ServiceSettings.DEFAULTS);
+        FXMLLoader.load(Main.class.getResource("snapshot_tag.fxml"));
+        MessageDialog.create(javafx.scene.control.Alert.AlertType.INFORMATION, "Bitferry").paragraph("Ready").build();
       } catch (Throwable t) {
         log.log(Level.WARNING, "Dialog forms training warmup failure", t);
       }

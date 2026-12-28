@@ -7,6 +7,16 @@ package org.bitferry.gui;
 /// never asks about (the same outcome as the CLI with the options omitted).
 interface TaskDraft {
 
+  /// Capture all controls on the FX thread before submitting a background operation.
+  default TaskDraft snapshot() {
+    record Values(String type, String source, String destination, String include, String exclude,
+                  String execute, String encryption, String profile, String password, String salt,
+                  boolean keyring, Boolean format, boolean manual, String snapshotId,
+                  String snapshotScope, ServiceSettings serviceSettings) implements TaskDraft {}
+    return new Values(type(), source(), destination(), include(), exclude(), execute(), encryption(),
+      profile(), password(), salt(), keyring(), format(), manual(), snapshotId(), snapshotScope(), serviceSettings());
+  }
+
   /// The operation name (copy, update, replicate, equalize, backup, restore).
   String type();
 

@@ -255,6 +255,7 @@ final class WindowSettings {
 
   void theme(String theme) {
     this.theme = Themes.normalizeId(theme);
+    save();
   }
 
   /// Restore any persisted sort order for `table` under `key` (`"volumesSort"` or

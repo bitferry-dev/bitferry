@@ -35,7 +35,7 @@ final class EncryptionDialog {
     ok.addEventFilter(ActionEvent.ACTION, event -> {
       try {
         form.validate();
-      } catch (BitferryError e) {
+      } catch (RuntimeException e) {
         Dialogs.showError(context, "Invalid form", e);
         event.consume();
       }

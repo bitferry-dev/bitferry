@@ -7,6 +7,10 @@ plugins {
 def resolvedVersion = providers.gradleProperty('version').getOrElse('0.0.0')
 
 allprojects {
+    def osName = providers.systemProperty('os.name').get().toLowerCase(Locale.ROOT)
+    ext.hostWindows = osName.startsWith('windows')
+    ext.hostMac = osName.startsWith('mac')
+    ext.hostLinux = osName.startsWith('linux')
     group = 'org.bitferry'
     version = resolvedVersion
 
@@ -40,6 +44,19 @@ subprojects {
                 requires('java.desktop')
                 requires('java.logging')
             }
+        }
+
+        tasks.withType(JavaCompile).configureEach {
+            options.compilerArgs.addAll(['-Xlint:deprecation,unchecked,fallthrough,finally', '-Werror'])
+        }
+
+        // The Windows registry and macOS preferences ignore java.util.prefs.userRoot.
+        if (name != 'bitferry-app') sourceSets.test.java.srcDir(rootProject.file('gradle/test-support'))
+        tasks.withType(Test).configureEach {
+            jvmArgs '--enable-native-access=ALL-UNNAMED'
+            systemProperty 'java.util.prefs.PreferencesFactory', 'testsupport.MemoryPreferencesFactory'
+            systemProperty 'bitferry.implicitScan', 'false'
+            environment 'BITFERRY_PATH', ''
         }
 
         java {

@@ -178,6 +178,12 @@ public class ModifyTaskCommand implements Callable<Integer>, HasCommonOptions {
       throw new BitferryError("Include filters are not applicable to backup tasks (restic backup filters by exclusion only)");
     }
 
+    if (task instanceof Restore restore) {
+      Restore.validateFilters(
+        includeCleared ? List.of() : includeSet ? CliUtils.parsePatterns(include, includeExts) : restore.include(),
+        excludeCleared ? List.of() : excludeSet ? CliUtils.parsePatterns(exclude, excludeExts) : restore.exclude());
+    }
+
     if (hasVault && !task.usesVault()) {
       throw new BitferryError("Vault storage migration is only applicable to encrypted or credential-bearing tasks");
     }
@@ -313,7 +319,8 @@ public class ModifyTaskCommand implements Callable<Integer>, HasCommonOptions {
 
     m.commit();
     if (!m.quiet) {
-      out.println(Ansi.AUTO.string("@|green Task " + task.tag() + " modified successfully.|@"));
+      out.println(Ansi.AUTO.string(m.simulate ? "Simulated changes to task " + task.tag() + " (nothing was written)"
+        : "@|green Task " + task.tag() + " modified successfully.|@"));
     }
     return incomplete ? 1 : 0;
   }

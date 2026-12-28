@@ -229,9 +229,6 @@ public final class TaskFormController implements TaskDraft {
   // the user-edited content stays intact
   private final Map<TextField, String> autoLoaded = new HashMap<>();
 
-  // Repository snapshot tags already discovered for the active endpoint/password via
-  // the tag selection dialog (cleared whenever source or password changes).
-  private final Set<String> discoveredRepoTags = new HashSet<>();
   private String autoFilledScope;
   private boolean updatingScope;
 
@@ -354,7 +351,6 @@ public final class TaskFormController implements TaskDraft {
     });
 
     source.textProperty().addListener((obs, was, now) -> {
-      discoveredRepoTags.clear();
       updateRestoreCandidates();
     });
 
@@ -806,9 +802,6 @@ public final class TaskFormController implements TaskDraft {
           ? "Configure encryption and password storage"
           : "Manage encryption and password storage for task " + existing.tag()),
       dialog).ifPresent(s -> {
-        if (!Objects.equals(settings.password(), s.password())) {
-          discoveredRepoTags.clear();
-        }
         settings = s;
       });
   }
@@ -983,7 +976,6 @@ public final class TaskFormController implements TaskDraft {
     SnapshotTagController controller = SnapshotTagController.load(context, repo, pwd, snapshotScope());
     Window window = snapshotScope.getScene() != null ? snapshotScope.getScene().getWindow() : null;
     SnapshotTagDialog.show(window, controller).ifPresent(selected -> {
-      discoveredRepoTags.addAll(controller.discoveredTags());
       updatingScope = true;
       try {
         snapshotScope.setText(selected);
@@ -992,7 +984,6 @@ public final class TaskFormController implements TaskDraft {
         updatingScope = false;
       }
     });
-    discoveredRepoTags.addAll(controller.discoveredTags());
   }
 
   @Override
@@ -1094,18 +1085,8 @@ public final class TaskFormController implements TaskDraft {
     // post-morph) profile route, so the mistyped profile keeps the dialog open with the
     // typed input intact instead of failing the modification after it closed
     Task.checkProcessOptions(execute(), Task.processRouteFor(type()));
-    // The snapshot scope must name a live backup task or discovered repository snapshot
-    // (only validated when restoring "latest", unless skipped because unchanged or already
-    // discovered in SnapshotTagDialog).
-    String scope = snapshotScope();
-    if (resticMode() && "restore".equals(type()) && Restore.isLatestSnapshot(snapshotId())
-        && !scope.isEmpty() && !"-".equals(scope)) {
-      boolean unchanged = existing instanceof Restore r && Objects.equals(scope, r.snapshotTag());
-      if (!unchanged && !discoveredRepoTags.contains(scope)) {
-        Endpoint repo = resolveRepositoryEndpoint();
-        String pwd = resolveRepositoryPassword();
-        Restore.resolveSnapshotTag(context.manager(), repo, scope, pwd);
-      }
+    if (Restore.OPERATION.equals(type())) {
+      Restore.validateFilters(Dialogs.patterns(include()), Dialogs.patterns(exclude()));
     }
     if (existing == null) {
       // The repository password rides the security dialog: the form only guards the

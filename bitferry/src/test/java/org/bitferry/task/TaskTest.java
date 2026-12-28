@@ -602,7 +602,9 @@ class TaskTest {
 
   @Test
   void restoreRoundTripsTheIncludeFilters() {
-    Restore restore = new Restore(manager, destination(), volumeRestored(), "secret", null, List.of("keep/**"), List.of("skip/**"));
+    Restore restore = new Restore(manager, destination(), volumeRestored(), "secret", null, List.of("keep/**"), List.of());
+    // Legacy descriptors with both kinds of filters must remain editable.
+    restore.setExclude(List.of("skip/**"));
     Task restored = Task.restore(manager, restore.serialize());
     assertInstanceOf(Restore.class, restored);
     assertInstanceOf(IncludeFilters.class, restored);

@@ -245,10 +245,7 @@ public final class MainController {
     context.simulate(enabled);
     if (settings != null) settings.setSimulate(enabled);
     logPaneController.log("Simulation mode: " + (enabled ? "enabled" : "disabled"));
-    if (!enabled && context.manager().tasks().values().stream().anyMatch(Task::isSimulatedPending)) {
-      logPaneController.log("Reloading volumes to discard pending simulated task state");
-      context.reload();
-    }
+    if (!enabled) logPaneController.log("Reloading volumes to discard simulated changes");
   }
 
   @FXML

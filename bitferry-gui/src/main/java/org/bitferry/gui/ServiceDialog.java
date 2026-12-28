@@ -32,7 +32,7 @@ final class ServiceDialog {
     ok.addEventFilter(ActionEvent.ACTION, event -> {
       try {
         form.validate();
-      } catch (BitferryError e) {
+      } catch (RuntimeException e) {
         Dialogs.showError(context, "Invalid service settings", e);
         event.consume();
       }

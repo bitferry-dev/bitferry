@@ -167,7 +167,7 @@ public final class ResticRepositoryState {
         return new ResticRepositoryState(null, true);
       }
       var node = Storage.mapper().readTree(bytes);
-      if (!node.has("tasks")) {
+      if (!node.path("tasks").isObject()) {
         LOG.log(Level.WARNING, () -> "Unrecognized repository state file in " + file + ", will trigger service");
         return new ResticRepositoryState(null, true);
       }

@@ -539,7 +539,9 @@ class TaskFormControllerTest {
             // 4. Invalid scope fails validation
             runFx(() -> scope.setText("00000000"));
             assertEquals("00000000", form.snapshotScope());
-            BitferryError err = assertThrows(BitferryError.class, form::validate);
+            // The background candidate probe validates the scope after local validation.
+            BitferryError err = assertThrows(BitferryError.class,
+                () -> Dialogs.buildCandidateTask(context, form.snapshot(), null));
             assertTrue(err.getMessage().contains("does not name a live backup task"), err.getMessage());
         } finally {
             backup1.delete();

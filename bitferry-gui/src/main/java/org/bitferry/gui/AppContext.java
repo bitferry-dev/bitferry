@@ -87,11 +87,15 @@ public final class AppContext {
     return simulate;
   }
 
-  /// Set the simulation mode applying it to the live manager immediately (the
-  /// application thread; the flag is also carried over the manager swaps).
-  public void simulate(boolean value) {
+  /// Never turn a simulated manager into a writable one. Let queued previews finish
+  /// before replacing it with a fresh view of the durable state.
+  public synchronized void simulate(boolean value) {
+    if (simulate == value) return;
     simulate = value;
-    manager.simulate(value);
+    // Serialize both transitions. A rapid off/on/off sequence must not let an
+    // earlier reload make a later preview writable, or interrupt a real commit.
+    if (value) operations.execute(() -> manager.simulate(true));
+    else reload(true);
   }
 
   /// Whether stale tasks are currently shown in the tasks table.
@@ -123,17 +127,36 @@ public final class AppContext {
   /// the user's home directory and all the mounted file systems (mirroring the CLI
   /// probing policy). Runs on the operations thread (or directly before the UI starts).
   public void reload() {
+    reload(false);
+  }
+
+  private void reload(boolean leavingSimulation) {
     operations.execute(() -> {
       try {
         Manager restored = restoreNow();
         for (String err : restored.loadErrors()) {
           logger.accept(err);
         }
+        if (leavingSimulation) {
+          restored.simulate(false);
+          // Keep the preview selection. In particular, turning simulation off
+          // must not re-enable tasks the user unchecked before pressing Enter.
+          var previous = manager.liveTasks();
+          restored.liveTasks().forEach((tag, task) -> {
+            var preview = previous.get(tag);
+            task.setRunnable(preview != null && preview.isRunnable()
+              && (!task.isManual() || preview.isManual()));
+          });
+        }
         manager = restored;
         logger.accept("Bitferry volumes and tasks reloaded: " + AnsiFormat.count(restored.liveVolumes().size(), "volume")
           + ", " + AnsiFormat.tasksSummary(restored));
         fireModelChanged();
       } catch (RuntimeException e) {
+        if (leavingSimulation) {
+          manager = new Manager();
+          fireModelChanged();
+        }
         logger.accept("Reloading the Bitferry volumes and tasks failed: " + Dialogs.describe(e));
       }
     });
@@ -208,7 +231,7 @@ public final class AppContext {
     roots.addAll(org.bitferry.Paths.implicitRoots());
     Manager restored = new Manager().restore(roots);
     restored.verbose(verbose);
-    restored.simulate(simulate);
+    restored.simulate(manager.simulate());
     return restored;
   }
 

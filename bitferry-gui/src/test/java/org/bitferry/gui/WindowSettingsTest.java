@@ -323,7 +323,7 @@ class WindowSettingsTest {
           .filter(c -> "tagColumn".equals(c.getId())).findFirst().orElseThrow();
 
         tagCol.setSortType(javafx.scene.control.TableColumn.SortType.DESCENDING);
-        table1.getSortOrder().setAll(tagCol);
+        table1.getSortOrder().setAll(java.util.List.of(tagCol));
 
         // Reload WindowSettings and bind to a fresh TasksController (simulating app restart)
         javafx.fxml.FXMLLoader loader2 = new javafx.fxml.FXMLLoader(Main.class.getResource("/org/bitferry/gui/tasks.fxml"));

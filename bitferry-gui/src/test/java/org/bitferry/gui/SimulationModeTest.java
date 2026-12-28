@@ -57,6 +57,7 @@ class SimulationModeTest {
     assertFalse(context.manager().simulate);
 
     context.simulate(true);
+    context.operations().submit(() -> {}).get(10, TimeUnit.SECONDS);
     assertTrue(context.simulate());
     assertTrue(context.manager().simulate);
 
@@ -68,9 +69,79 @@ class SimulationModeTest {
     assertTrue(context.simulate());
     assertTrue(context.manager().simulate);
 
+    Manager preview = context.manager();
     context.simulate(false);
+    context.operations().submit(() -> {}).get(10, TimeUnit.SECONDS);
+    assertTrue(preview.simulate());
+    assertNotSame(preview, context.manager());
     assertFalse(context.simulate());
     assertFalse(context.manager().simulate);
+  }
+
+  @Test
+  void previewEditsAreDiscardedWithoutRecheckingTasks(@org.junit.jupiter.api.io.TempDir java.nio.file.Path root) throws Exception {
+    AppContext context = new AppContext();
+    try {
+      context.extraRoots.add(root);
+      Manager model = context.manager();
+      Volume.create(model, root);
+      var task = new org.bitferry.task.Copy(model, model.endpoint(root.resolve("source")),
+        model.endpoint(root.resolve("dest")), null, java.util.List.of(), java.util.List.of());
+      model.commit(task);
+      context.simulate(true);
+      context.operations().execute(() -> {
+        task.setExclude(java.util.List.of("*.txt"));
+        task.setRunnable(false);
+        model.commit();
+      });
+      context.simulate(false);
+      context.operations().submit(() -> context.manager().commit()).get(10, TimeUnit.SECONDS);
+      assertFalse(context.manager().task(task.tag()).isRunnable());
+      assertTrue(new Manager().restore(root).task(task.tag()).exclude().isEmpty());
+    } finally {
+      context.close();
+    }
+  }
+
+  @Test
+  void rapidModeChangesRespectQueueOrder() throws Exception {
+    AppContext context = new AppContext();
+    CountDownLatch start = new CountDownLatch(1);
+    try {
+      context.operations().submit(() -> start.await(5, TimeUnit.SECONDS));
+      context.simulate(true);
+      context.simulate(false);
+      context.simulate(true);
+      var preview = context.operations().submit(() -> context.manager().simulate());
+      context.simulate(false);
+      var real = context.operations().submit(() -> context.manager().simulate());
+      start.countDown();
+      assertTrue(preview.get(10, TimeUnit.SECONDS));
+      assertFalse(real.get(10, TimeUnit.SECONDS));
+    } finally {
+      start.countDown();
+      context.close();
+    }
+  }
+
+  @Test
+  void leavingSimulationDiscardsQueuedDeletion(@org.junit.jupiter.api.io.TempDir java.nio.file.Path root) throws Exception {
+    AppContext context = new AppContext();
+    try {
+      context.extraRoots.add(root);
+      Volume saved = Volume.create(context.manager(), root);
+      context.simulate(true);
+      context.operations().execute(() -> {
+        saved.delete();
+        context.manager().commit();
+      });
+      context.simulate(false);
+      context.operations().submit(() -> context.manager().commit()).get(10, TimeUnit.SECONDS);
+      assertTrue(context.manager().liveVolumes().containsKey(saved.tag()));
+      assertTrue(java.nio.file.Files.exists(root.resolve(Bitferry.STORAGE)));
+    } finally {
+      context.close();
+    }
   }
 
   @Test
@@ -206,6 +277,7 @@ class SimulationModeTest {
 
     assertEquals(!initialSelected, controller.simulateSelected());
     assertEquals(!initialSelected, context.simulate());
+    context.operations().submit(() -> {}).get(10, TimeUnit.SECONDS);
     assertEquals(!initialSelected, context.manager().simulate);
 
     // Test gating during active run (setActionsDisabled)

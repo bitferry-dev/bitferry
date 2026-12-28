@@ -249,7 +249,7 @@ public final class ChainPickerController {
         endpointColumn.setPrefWidth(Math.max(endpointColumn.getMinWidth(), half));
         directoryColumn.setPrefWidth(Math.max(directoryColumn.getMinWidth(), remaining - half));
         table.setColumnResizePolicy(TableView.UNCONSTRAINED_RESIZE_POLICY);
-        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
       }
     } finally {
       fittingColumns = false;

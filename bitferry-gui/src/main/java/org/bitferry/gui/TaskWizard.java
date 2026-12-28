@@ -73,8 +73,14 @@ final class TaskWizard {
         event.consume();
       }
     });
-    wizard.onStepChanged(() -> followStep(wizard, back, next, finish));
-    followStep(wizard, back, next, finish);
+    Label problem = new Label();
+    problem.setId("validationProblem");
+    problem.setWrapText(true);
+    problem.getStyleClass().add("danger");
+    problem.setMinHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
+    wizard.pane().setBottom(problem);
+    wizard.onStepChanged(() -> followStep(wizard, back, next, finish, problem));
+    followStep(wizard, back, next, finish, problem);
     try {
       return dialogPrompter.apply(dialog).filter(FINISH::equals).map(x -> wizard);
     } finally {
@@ -88,10 +94,13 @@ final class TaskWizard {
   /// last one swaps Next for Finish (the default button follows the swap, so Enter
   /// never reaches the hidden button). Next also follows the current page's entries,
   /// preventing an advance while its required choice or input is absent or invalid.
-  private static void followStep(TaskWizardController wizard, Button back, Button next, Button finish) {
+  private static void followStep(TaskWizardController wizard, Button back, Button next, Button finish, Label problem) {
     boolean last = wizard.isLast();
     back.setDisable(wizard.isFirst());
-    next.setDisable(!wizard.canAdvance());
+    String message = wizard.validationProblem();
+    problem.setText(message == null ? "" : message);
+    next.setDisable(message != null);
+    next.setAccessibleHelp(message);
     next.setVisible(!last);
     next.setManaged(!last);
     next.setDefaultButton(!last);

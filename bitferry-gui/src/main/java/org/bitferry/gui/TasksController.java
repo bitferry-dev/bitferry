@@ -378,7 +378,7 @@ public final class TasksController {
         // Re-apply CONSTRAINED_RESIZE_POLICY so existing laid-out column widths
         // re-distribute to the updated prefWidths instead of pushing trailing columns off-screen.
         table.setColumnResizePolicy(TableView.UNCONSTRAINED_RESIZE_POLICY);
-        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
       }
     } finally {
       fittingColumns = false;
@@ -603,11 +603,11 @@ public final class TasksController {
   /// of an unfocused table is light grey, where the white is unreadable, so the
   /// plain palette stays there: hence `refresh` re-renders the palette (typically
   /// off [onSelectionBar]) whenever the cell's row changes its selection, its
-  /// table changes its focus, or the active theme polarity changes.
+  /// table changes its focus, or the active theme changes (even between two light themes).
   static void trackSelectionBar(TableCell<?, ?> cell, Runnable refresh) {
-    ChangeListener<Boolean> barChanged = (obs, was, now) -> refresh.run();
+    ChangeListener<Object> barChanged = (obs, was, now) -> refresh.run();
     cell.getProperties().put("bitferry.themeBarListener", barChanged);
-    Themes.darkModeProperty().addListener(new WeakChangeListener<>(barChanged));
+    Themes.presetProperty().addListener(new WeakChangeListener<>(barChanged));
     cell.tableRowProperty().addListener((obs, wasRow, row) -> {
       if (wasRow != null) wasRow.selectedProperty().removeListener(barChanged);
       if (row != null) row.selectedProperty().addListener(barChanged);

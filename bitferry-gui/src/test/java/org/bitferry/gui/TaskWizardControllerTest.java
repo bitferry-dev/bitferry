@@ -241,7 +241,7 @@ class TaskWizardControllerTest {
             assertEquals("", entry.getText(), goal);
             runFx(wizard::back);
         }
-        // The goals sharing the source-destination layout keep the typed locations
+        // The data source stays, but a backup repository cannot become a sync destination.
         runFx(() -> wizard.selectOperation("backup"));
         runFx(wizard::next);
         runFx(() -> setLocation(wizard, ":" + volume.tag() + ":data"));
@@ -253,7 +253,10 @@ class TaskWizardControllerTest {
         runFx(wizard::next);
         assertEquals(":" + volume.tag() + ":data", wizard.source());
         runFx(wizard::next);
-        assertEquals("local:" + Bitferry.canonicalize(repository), wizard.destination());
+        runFx(wizard::next);
+        assertEquals("", wizard.destination());
+        assertFalse(wizard.canAdvance());
+        runFx(wizard::back);
         // ...until the goal crosses to the restore
         runFx(wizard::back);
         runFx(wizard::back);
@@ -600,6 +603,7 @@ class TaskWizardControllerTest {
             runFx(wizard::next);
             if (!"backup".equals(goal)) runFx(wizard::next);
             runFx(wizard::next);
+            runFx(() -> setLocation(wizard, occupied.toString()));
             assertFalse(wizard.warnsAboutDeletion(), goal);
             runFx(wizard::back);
             if (!"backup".equals(goal)) runFx(wizard::back);
@@ -639,15 +643,14 @@ class TaskWizardControllerTest {
         assertTrue(wizard.isLast());
         assertEquals("Exclusions, the password storage and other options can be changed later with Modify. The password "
             + "itself and the encryption cannot.", wizard.modifyHint());
-        // A backup repository is encrypted by itself (and the checkbox does not carry over)
-        runFx(wizard::back);
-        runFx(wizard::back);
-        runFx(wizard::back);
-        runFx(wizard::back);
-        runFx(wizard::back);
+        // Change goals from the operation page. Backup has its own repository.
+        while (!wizard.isFirst()) runFx(wizard::back);
         runFx(() -> wizard.selectOperation("backup"));
         assertFalse(encrypt.isSelected());
         runFx(wizard::next);
+        runFx(wizard::next);
+        assertEquals("", wizard.destination());
+        runFx(() -> setLocation(wizard, ":" + volume.tag() + ":archive"));
         runFx(wizard::next);
         runFx(() -> setPassword(wizard, "secret", "secret"));
         runFx(wizard::next);
@@ -1344,6 +1347,8 @@ class TaskWizardControllerTest {
                 assertTrue(next.isDisable());
                 repeated.setText("different");
                 assertTrue(next.isDisable(), "the passwords do not match");
+                Label problem = descendant(dialog.getDialogPane().getContent(), "validationProblem");
+                assertEquals("The passwords do not match", problem.getText());
                 repeated.setText("secret");
                 assertFalse(next.isDisable());
 

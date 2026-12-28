@@ -129,7 +129,7 @@ public final class VolumePickerController {
         double available = Math.max(rootColumn.getMinWidth(), tableWidth - fixed - 18);
         rootColumn.setPrefWidth(available);
         table.setColumnResizePolicy(TableView.UNCONSTRAINED_RESIZE_POLICY);
-        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
       }
     } finally {
       fittingColumns = false;

@@ -41,12 +41,6 @@ public class DeleteVolumeCommand implements Callable<Integer>, HasCommonOptions 
     if (!m.force && !m.simulate) {
       throw new BitferryError("Volume deletion requires --force (it removes the volume storage and tombstones every task referring to it); preview the selection with --dry-run");
     }
-    // A tag part matching nothing leaves nothing to delete: reported, not failed (the
-    // selection itself refuses such a part)
-    if (tags.stream().anyMatch(part -> m.liveVolumes().keySet().stream().noneMatch(tag -> Tags.matches(part, tag)))) {
-      spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint No volume(s) match " + String.join(" ", tags) + "|@"));
-      return incomplete ? 1 : 0;
-    }
     var selected = m.selectVolumes(tags);
     for (Volume v : selected) {
       // The selection echo doubles as the promised --dry-run preview (the deletion

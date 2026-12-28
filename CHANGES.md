@@ -1,8 +1,32 @@
+#
+
+### Upgrade notes
+
+- Honor include filters for Rclone
+- Preview Equalize tasks with `bitferry -n execute <tag>`
+- Guard against deleting too many files on equalize task repair
+- Back up Biferry volume file before replacing
+- Deleting an unmatched task or volume now exits with status 1
+
 ### Fixes
 
-- Potential data corruption on volume wipe
-- Proper Rclone inclusion filter termination
-- Simulated destructive initialization
+- Safer Restic repository wipes
+- Simulated wipes can no longer run later
+- Deleted tasks stay deleted after interrupted commits
+- Restore rejects mixed filters and protects Bitferry metadata
+- Restic keeps the old key until new credentials are saved
+- Rclone `--force` limited to bisync
+
+### GUI
+
+- Simulated changes discarded on exit from simulation
+- Wizard validation feedback and safer path handling
+- Background restore scope checks
+- Immediate theme saving
+
+### Distribution
+
+- Safer macOS upgrades and optional installer verification
 
 
 # 0.4.0

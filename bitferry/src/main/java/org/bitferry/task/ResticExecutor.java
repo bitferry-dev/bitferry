@@ -76,12 +76,23 @@ final class ResticExecutor {
       // repository (the wipe would destroy their snapshots along), and the ordinary
       // (non-restic) non-empty directory that happens to sit at the repository path.
       // The --force stays the explicit override for the task's own repository only.
+      if (!manager.loadErrors().isEmpty()) {
+        throw new BitferryError("Refusing to wipe a repository after incomplete volume discovery");
+      }
       Path repoDir = Path.of(repo);
       if (Files.exists(repoDir)) {
         if (!Files.isDirectory(repoDir)) {
           throw new BitferryError("Restic repository path " + repo + " is not a directory");
         }
         Set<String> siblings = new LinkedHashSet<>();
+        ResticRepositoryState state = ResticRepositoryState.load(repoDir);
+        if (state.isCorruptOrMissing() && Files.exists(repoDir.resolve(ResticRepositoryState.FILENAME))) {
+          throw new BitferryError("Refusing to wipe a repository with unreadable maintenance state at " + repo);
+        }
+        var known = manager.tasks();
+        for (String tag : state.tags()) {
+          if (!tag.equals(backup.tag()) && !known.containsKey(tag)) siblings.add(tag);
+        }
         for (Task t : manager.liveTasks().values()) {
           if (t == backup || !(t instanceof Restic other)) continue;
           try {
@@ -90,12 +101,12 @@ final class ResticExecutor {
             // The sibling's volume is absent (its repository membership is unknowable
             // through the endpoints): consult the maintenance state instead - it records
             // the tag of every task that ever touched the repository
-            if (hasRepository(repo) && ResticRepositoryState.load(repoDir).tags().contains(t.tag())) siblings.add(t.tag());
+            if (state.tags().contains(t.tag())) siblings.add(t.tag());
           }
         }
         if (!siblings.isEmpty()) {
           throw new BitferryError("Refusing to wipe the repository at " + repo + ": the co-repository task(s) "
-            + String.join(", ", siblings) + " share it and would lose their snapshots; delete or re-point them first");
+            + String.join(", ", siblings) + " may share it and lose their snapshots. Check missing volumes and repository ownership first");
         }
         boolean empty;
         try {
@@ -365,6 +376,7 @@ final class ResticExecutor {
       LOG.log(Level.INFO, () -> "Simulated password change for task " + restic.tag());
       return List.of();
     }
+    String oldKey = null;
     boolean alreadyMatches = testPassword(manager, repo, newPassword);
     if (!alreadyMatches) {
       if (!restic.mayRotateRepositoryKey()) {
@@ -374,8 +386,32 @@ final class ResticExecutor {
       if (!currentValid) {
         throw new BitferryError("Current stored password for task " + restic.tag() + " is not accepted by the Restic repository at " + repo);
       }
-      rotateKey(manager, repo, restic.password(), newPassword);
+      oldKey = currentKey(repo, restic.password());
+      addKey(manager, repo, restic.password(), newPassword);
     }
+    List<String> registered;
+    try {
+      registered = updateTokens(restic, repo, newPassword);
+      // A partial save can leave either token on disk. Keep both keys usable
+      // until every participating volume has reported a successful commit.
+      if (oldKey != null) manager.commit();
+    } catch (RuntimeException e) {
+      if (oldKey == null) throw e;
+      throw new BitferryError("Password change incomplete. Both keys remain valid. Verify the saved credentials before retiring old key "
+        + oldKey + ". " + e.getMessage(), e);
+    }
+    if (oldKey != null) {
+      try {
+        keyCommand(repo, newPassword, "remove", oldKey);
+      } catch (RuntimeException e) {
+        throw new BitferryError("New password saved. Could not retire old Restic key " + oldKey + ". " + e.getMessage(), e);
+      }
+    }
+    return updateRepositoryState(restic, repoDir, registered);
+  }
+
+  private List<String> updateTokens(Restic restic, String repo, String newPassword) {
+    Manager manager = restic.manager();
     restic.updatePassword(newPassword);
 
     List<String> registered = new ArrayList<>();
@@ -392,6 +428,12 @@ final class ResticExecutor {
       }
     }
 
+    return registered;
+  }
+
+  private List<String> updateRepositoryState(Restic restic, Path repoDir, List<String> registered) {
+    Manager manager = restic.manager();
+    String repo = repoDir.toString();
     // The invisible co-repository tasks: the state tags not registered in this session.
     // The tasks deleted in this session are witnessed by their tombstones - their tags
     // can never be used again, so their maintenance entries are dropped from the state
@@ -483,7 +525,29 @@ final class ResticExecutor {
     }
   }
 
-  private void rotateKey(Manager manager, String repo, String oldPassword, String newPassword) {
+  private String currentKey(String repo, String password) {
+    String json = keyCommand(repo, password, "list", "--json");
+    for (JsonNode key : Storage.mapper().readTree(json)) {
+      String id = key.path("id").asString("");
+      if (key.path("current").asBoolean(false) && id.matches("[0-9a-f]{64}")) return id;
+    }
+    throw new BitferryError("Cannot identify the current Restic key at " + repo);
+  }
+
+  private String keyCommand(String repo, String password, String action, String argument) {
+    var cmd = List.of(resolveExecutable(), "key", action, argument, "-r", repo);
+    List<String> output = new ArrayList<>();
+    try {
+      int code = commandExecutor.execute(cmd, null, Map.of("RESTIC_PASSWORD", password), output::add);
+      if (code != 0) throw new BitferryError("Restic key " + action + " failed (exit " + code + "): " + lastReport(output));
+      return String.join("\n", output);
+    } catch (IOException | InterruptedException e) {
+      if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+      throw new BitferryError("Restic key " + action + " failed", e);
+    }
+  }
+
+  private void addKey(Manager manager, String repo, String oldPassword, String newPassword) {
     Path tempFile = null;
     try {
       // The owner-only mode rides the creation call on the POSIX file systems: no
@@ -504,7 +568,7 @@ final class ResticExecutor {
       List<String> cmd = new ArrayList<>();
       cmd.add(resolveExecutable());
       cmd.add("key");
-      cmd.add("passwd");
+      cmd.add("add");
       cmd.add("-r");
       cmd.add(repo);
       cmd.add("--new-password-file");
@@ -515,7 +579,7 @@ final class ResticExecutor {
       List<String> output = new ArrayList<>();
       int exitCode = commandExecutor.execute(cmd, null, Map.of("RESTIC_PASSWORD", oldPassword), output::add);
       if (exitCode != 0) {
-        throw new BitferryError("Restic key passwd failed (exit code " + exitCode + "): " + String.join("\n", output));
+        throw new BitferryError("Restic key add failed (exit code " + exitCode + "): " + String.join("\n", output));
       }
     } catch (IOException | InterruptedException e) {
       if (e instanceof InterruptedException) Thread.currentThread().interrupt();
@@ -666,15 +730,15 @@ final class ResticExecutor {
     cmd.add("--tag");
     cmd.add(Tags.MARKER + "," + backup.tag());
 
+    for (String exc : backup.exclude()) {
+      cmd.add("--exclude");
+      cmd.add(exc);
+    }
     // Exclude Bitferry storage files and per-task metadata
     cmd.add("--exclude");
     cmd.add(Bitferry.STORAGE + "*");
     cmd.add("--exclude");
     cmd.add(Bitferry.STORAGE + "*/**");
-    for (String exc : backup.exclude()) {
-      cmd.add("--exclude");
-      cmd.add(exc);
-    }
 
     // Process options
     cmd.addAll(backup.processOptions());
@@ -776,25 +840,26 @@ final class ResticExecutor {
     cmd.add("--target");
     cmd.add(restore.destination().processOpts());
 
+    Restore.validateFilters(restore.include(), restore.exclude());
     if (!restore.include().isEmpty()) {
-      // Restic rejects combining --include and --exclude in a single restore invocation
-      if (!restore.exclude().isEmpty()) {
-        throw new BitferryError("Restic restore does not support combining include and exclude filters; remove either the include or exclude patterns");
-      }
       for (String inc : restore.include()) {
         cmd.add("--include");
         cmd.add(inc);
       }
+      // Restic disallows --exclude alongside --include. Negated include rules
+      // run last so even a foreign snapshot cannot replace volume metadata.
+      cmd.addAll(List.of("--include", "!" + Bitferry.STORAGE + "*",
+        "--include", "!" + Bitferry.STORAGE + "*/**"));
     } else {
+      for (String exc : restore.exclude()) {
+        cmd.add("--exclude");
+        cmd.add(exc);
+      }
       // Exclude Bitferry storage files and per-task metadata
       cmd.add("--exclude");
       cmd.add(Bitferry.STORAGE + "*");
       cmd.add("--exclude");
       cmd.add(Bitferry.STORAGE + "*/**");
-      for (String exc : restore.exclude()) {
-        cmd.add("--exclude");
-        cmd.add(exc);
-      }
     }
 
     cmd.addAll(restore.processOptions());

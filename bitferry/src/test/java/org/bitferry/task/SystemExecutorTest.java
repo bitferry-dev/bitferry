@@ -604,6 +604,8 @@ class SystemExecutorTest {
     assertEquals(volumeRestored().processOpts(), cmd.get(cmd.indexOf("--target") + 1));
     assertTrue(cmd.contains("--include"));
     assertTrue(cmd.contains("docs/**"));
+    assertTrue(cmd.indexOf("!.bitferry*") > cmd.indexOf("docs/**"));
+    assertTrue(cmd.contains("!.bitferry*/**"));
     assertFalse(cmd.contains("--exclude"), "Restic restore must not combine --include with --exclude");
   }
 
@@ -629,7 +631,9 @@ class SystemExecutorTest {
     RecordingCommandExecutor recorder = new RecordingCommandExecutor();
     SystemExecutor executor = new SystemExecutor(recorder);
 
-    Restore restore = new Restore(manager, destination(), volumeRestored(), "secret", null, List.of("docs/**"), List.of("*.tmp"));
+    assertThrows(BitferryError.class, () -> new Restore(manager, destination(), volumeRestored(), "secret", null, List.of("docs/**"), List.of("*.tmp")));
+    Restore restore = new Restore(manager, destination(), volumeRestored(), "secret", null, List.of("docs/**"), List.of());
+    restore.setExclude(List.of("*.tmp"));
     assertThrows(BitferryError.class, () -> executor.run(restore, null));
     assertTrue(recorder.invocations.isEmpty());
   }
@@ -1772,8 +1776,8 @@ class SystemExecutorTest {
         // If probing with new password, fail; if probing with old password, succeed
         return "new-secret".equals(environment.get("RESTIC_PASSWORD")) ? 1 : 0;
       }
-      if (command.contains("key") && command.contains("passwd")) {
-        return 0; // passwd succeeds
+      if (command.contains("list")) {
+        output.accept("[{\"current\":true,\"id\":\"" + "a".repeat(64) + "\"}]");
       }
       return 0;
     };
@@ -1784,8 +1788,7 @@ class SystemExecutorTest {
     executor.passwd(backup, "new-secret");
 
     assertEquals("new-secret", backup.password());
-    // 3 invocations: test new -> test old -> key passwd
-    assertEquals(3, invocations.size());
+    assertEquals(5, invocations.size());
     assertEquals("cat", invocations.get(0).command().get(3));
     assertEquals("new-secret", invocations.get(0).environment().get("RESTIC_PASSWORD"));
 
@@ -1793,9 +1796,13 @@ class SystemExecutorTest {
     assertEquals("old-secret", invocations.get(1).environment().get("RESTIC_PASSWORD"));
 
     assertEquals("key", invocations.get(2).command().get(1));
-    assertEquals("passwd", invocations.get(2).command().get(2));
-    assertEquals("old-secret", invocations.get(2).environment().get("RESTIC_PASSWORD"));
-    assertTrue(invocations.get(2).command().contains("--new-password-file"));
+    assertEquals("list", invocations.get(2).command().get(2));
+    assertEquals("add", invocations.get(3).command().get(2));
+    assertEquals("old-secret", invocations.get(3).environment().get("RESTIC_PASSWORD"));
+    assertTrue(invocations.get(3).command().contains("--new-password-file"));
+    assertEquals("remove", invocations.get(4).command().get(2));
+    assertEquals("a".repeat(64), invocations.get(4).command().get(3));
+    assertEquals("new-secret", invocations.get(4).environment().get("RESTIC_PASSWORD"));
   }
 
   @Test
@@ -2096,6 +2103,73 @@ class SystemExecutorTest {
     assertFalse(cmd.contains("- **"), "Trailing '- **' must not be emitted when no inclusion filters are set");
   }
 
+  private int restic(Path repo, Path cwd, String password, String... args) throws Exception {
+    List<String> cmd = new ArrayList<>(List.of(SystemExecutor.resolveExecutable("restic"), "-r", repo.toString()));
+    cmd.addAll(List.of(args));
+    ProcessBuilder pb = new ProcessBuilder(cmd).directory(cwd.toFile())
+      .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.INHERIT);
+    pb.environment().put("RESTIC_PASSWORD", password);
+    return pb.start().waitFor();
+  }
+
+  @Test
+  void wildcardRestoreProtectsMetadataInForeignSnapshot() throws Exception {
+    Assumptions.assumeTrue(available("restic"));
+    Path repo = Path.of(destination().processOpts());
+    Path src = Files.createDirectory(dir.resolve("foreign"));
+    Files.writeString(src.resolve(".bitferry"), "foreign");
+    Files.writeString(Files.createDirectory(src.resolve(".bitferry-data")).resolve("secret"), "reserved");
+    Files.writeString(src.resolve("data"), "payload");
+    assertEquals(0, restic(repo, src, "secret", "init"));
+    assertEquals(0, restic(repo, src, "secret", "backup", ".", "--tag", org.bitferry.Tags.MARKER));
+    Path target = Files.createDirectories(Path.of(volumeRestored().processOpts()));
+    Files.writeString(target.resolve(".bitferry"), "original");
+    Restore restore = new Restore(manager, destination(), volumeRestored(), "secret", null, List.of("*"), List.of());
+    assertEquals(Task.Outcome.SUCCESS, new SystemExecutor().run(restore, line -> {}));
+    assertEquals("original", Files.readString(target.resolve(".bitferry")));
+    assertEquals("payload", Files.readString(target.resolve("data")));
+    assertFalse(Files.exists(target.resolve(".bitferry-data")));
+  }
+
+  @Test
+  void rotationKeepsOldKeyIfSavingCredentialsFails() throws Exception {
+    Assumptions.assumeTrue(available("restic"));
+    Path repo = dir.resolve("rotation");
+    Backup backup = new Backup(manager, volumeSource(), Endpoints.parse(manager, "local:" + repo),
+      "old-token", null, null, null, null, List.of());
+    manager.commit(backup);
+    Files.createDirectory(volume.root().resolve(Bitferry.STORAGE + "~"));
+    BitferryError error = assertThrows(BitferryError.class, () -> manager.passwd(backup, "new-token"));
+    assertTrue(error.getMessage().contains("Both keys"), error.getMessage());
+    Backup saved = (Backup) new Manager().restore(volume.root()).task(backup.tag());
+    assertEquals("old-token", saved.password());
+    assertEquals(0, restic(repo, dir, saved.password(), "cat", "config"));
+    assertEquals(0, restic(repo, dir, "new-token", "cat", "config"));
+  }
+
+  @Test
+  void copyUsesRcloneComparisonUnlessExplicitlyOverridden() {
+    manager.force = true;
+    for (String profile : Arrays.asList(null, "@default")) {
+      Copy copy = new Copy(manager, volumeSource(), destination(), profile, List.of(), List.of());
+      List<String> cmd = copy.commands().getFirst();
+      assertFalse(cmd.contains("--ignore-times"));
+      assertFalse(cmd.contains("--force"));
+    }
+    Copy explicit = new Copy(manager, volumeSource(), destination(), "--ignore-times", List.of(), List.of());
+    assertEquals(1, Collections.frequency(explicit.commands().getFirst(), "--ignore-times"));
+  }
+
+  @Test
+  void unknownRepositoryMemberPreventsWipe() throws IOException {
+    Path repo = Files.createDirectories(Path.of(destination().processOpts()));
+    Files.writeString(repo.resolve(ResticRepositoryState.FILENAME), "{\"tasks\":{\"absent\":{}}}");
+    Backup backup = new Backup(manager, volumeSource(), destination(), "secret", true, null, null, null, List.of());
+    BitferryError error = assertThrows(BitferryError.class, () -> manager.commit(backup));
+    assertTrue(error.getMessage().contains("absent"), error.getMessage());
+    assertTrue(Files.exists(repo.resolve(ResticRepositoryState.FILENAME)));
+  }
+
   @Test
   void simulatedDestructiveBackupDoesNotRunOnUnrelatedCommitOrProcess() {
     manager.simulate = true;
@@ -2129,6 +2203,8 @@ class SystemExecutorTest {
       assertTrue(json.contains(copy.tag()), "Unrelated copy task must still be persisted");
     });
 
+    assertThrows(BitferryError.class, () -> manager.commit(backup));
+    assertThrows(BitferryError.class, backup::commit);
     // Running the simulated destructive backup directly must refuse silent materialization
     assertThrows(BitferryError.class, () -> backup.process(null));
   }

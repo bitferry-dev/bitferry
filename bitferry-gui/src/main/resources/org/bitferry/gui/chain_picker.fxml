@@ -28,7 +28,7 @@
       <TableColumn fx:id="statusColumn" text="Status" prefWidth="105" minWidth="95"/>
     </columns>
     <columnResizePolicy>
-      <TableView fx:constant="CONSTRAINED_RESIZE_POLICY"/>
+      <TableView fx:constant="CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN"/>
     </columnResizePolicy>
   </TableView>
   <Label fx:id="borrowNote" wrapText="true" maxWidth="Infinity" minHeight="-Infinity" styleClass="text-muted"/>

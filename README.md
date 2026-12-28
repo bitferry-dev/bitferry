@@ -94,6 +94,10 @@ The installers carry their own Java runtime along with the bundled backend tools
 
 * macOS -- launch `bitferry` from the Applications folder (opening the bundle starts the graphical frontend)
 
+On the **Tasks** tab, use **Wizard** for guided setup or **New** for the advanced form. The link button reuses an existing task’s endpoint. Enable **Show stale tasks** to see tasks with missing volumes. Choose **⋮ → Theme** to switch themes.
+
+**Enter** starts the checked tasks when no control handles it. On a selected task row it opens Modify. Other shortcuts include **F9** to execute checked tasks, **Ctrl+Enter** for the selected task, **Shift+F9** to abort, **F5** to reload and **Ctrl+Shift+S** to toggle simulation. Use Command in place of Ctrl on macOS. Leaving simulation reloads the stored volumes and discards simulated changes.
+
 ### Prepare source Bitferry volume for a mounted local filesystem
 
 ```shell
@@ -101,6 +105,8 @@ bitferry create volume /data
 ```
 
 > On Windows the command looks the same, only the path differs, e.g. `bitferry create volume D:\data`.
+
+The [JSON schema for volume format 0](https://bitferry.org/schemas/volume-v0.schema.json) describes the `.bitferry` file in the volume root. Replacing it discards its stored tasks and vault tokens. Back it up first. CLI replacement requires both `--force` and `--replace-storage`.
 
 ### Prepare destination Bitferry volume for a mounted portable storage
 
@@ -138,14 +144,20 @@ The quick reference of the task operations (the short aliases in parentheses):
 
 | Operation | Backend | Direction | Extraneous files in destination | Typical use case |
 | --- | --- | --- | --- | --- |
-| `copy` (`c`) | Rclone | one way | left as is | Copy files, overwriting the existing destination ones unconditionally |
-| `update` (`u`) | Rclone | one way | left as is | Copy new and modified files only, keeping the untouched destination files intact |
+| `copy` (`c`) | Rclone | one way | left as is | Copy new and changed files, even if the destination is newer |
+| `update` (`u`) | Rclone | one way | left as is | Copy new and changed files while preserving newer destination files |
 | `replicate` (`s`) | Rclone | one way | deleted (destination is made an exact mirror of the source) | Maintain the identical 1-way replica of the source |
 | `equalize` (`e`) | Rclone | two way | synchronized in both directions | Reconcile the changes made on either side between the two offsites |
 | `backup` (`b`) | Restic | one way, into the repository | managed through the snapshots and the retention policy | Deduplicated incremental backup with the point-in-time recovery |
 | `restore` (`r`) | Restic | out of the repository | not applicable | Extract the snapshots (or their subsets) back to the filesystem |
 
+With `@default`, Copy skips files whose size and modification time match within the one-second tolerance. To transfer every selected file, explicitly pass `--execute=--ignore-times`.
+
 Beyond the execution of the tasks themselves, the `bitferry serve` command performs the service operations on the matched tasks and repositories - the integrity checks, the snapshot retention and the repository pruning - while the `bitferry repair` one remedies the occasional backend inconsistencies, e.g. removes the stale Restic repository locks.
+
+Endpoint chaining lets you reuse the source or destination of another task. Substitute `@<tag>:src` or `@<tag>:dst` for a path during creation. Bitferry copies the endpoint and compatible settings at creation time. The tasks run independently.
+
+For Restic restores, choose either include or exclude patterns. When upgrading an Equalize task with includes, review the [0.4.1 upgrade notes](CHANGES.md#041) before the next run.
 
 ### Review the changes
 

@@ -268,6 +268,8 @@ public final class TaskWizardController implements TaskDraft {
   // The guards against the listener feedback while the controls are populated
   // programmatically
   private boolean updatingLocation;
+  private final javafx.animation.PauseTransition locationDelay =
+    new javafx.animation.PauseTransition(javafx.util.Duration.millis(300));
   private boolean updatingScope;
 
   /// The shell's follower notified on every page change (the buttons follow the step).
@@ -294,6 +296,10 @@ public final class TaskWizardController implements TaskDraft {
 
     Icons.equip(browseLocation, Icons.Symbol.BROWSE);
     Icons.equip(chainLocation, Icons.Symbol.LINK);
+    locationDelay.setOnFinished(event -> {
+      refreshLocationPage();
+      stateChanged();
+    });
     locationEntry.textProperty().addListener((observable, was, now) -> locationChanged());
     password.textProperty().addListener((observable, was, now) -> {
       enteredPassword = now;
@@ -376,6 +382,7 @@ public final class TaskWizardController implements TaskDraft {
 
   /// The dialog is gone: the wizard stops following the model and releases the shell.
   void close() {
+    locationDelay.stop();
     context.removeModelChangedListener(modelListener);
     stepListener = null;
   }
@@ -465,14 +472,17 @@ public final class TaskWizardController implements TaskDraft {
     return stepIndex == steps.size() - 1;
   }
 
-  /// Whether the current page is complete enough for Next. This is the quiet,
-  /// non-reporting counterpart of next() used to keep the button state current.
   boolean canAdvance() {
+    return validationProblem() == null;
+  }
+
+  String validationProblem() {
+    if (locationDelay.getStatus() == javafx.animation.Animation.Status.RUNNING) return "Checking location…";
     try {
       validate(steps.get(stepIndex));
-      return true;
+      return null;
     } catch (BitferryError e) {
-      return false;
+      return e.getMessage();
     }
   }
 
@@ -498,10 +508,8 @@ public final class TaskWizardController implements TaskDraft {
     return Dialogs.buildCandidateTask(context, this, null);
   }
 
-  /// The pre-commit check of the Finish button: every step's entries, then the
-  /// candidate task built and conformed the way the advanced form does it - the
-  /// backend probes (a wrong repository password, an unusable location) surface
-  /// here, before anything is written. Returns the conformed candidate.
+  /// Synchronous check for callers outside the dialog. The shell uses
+  /// prepareCandidate and runs conformance on the operations thread.
   Task finish() {
     Task candidate = prepareCandidate();
     candidate.conform();
@@ -746,6 +754,7 @@ public final class TaskWizardController implements TaskDraft {
   }
 
   private void showPage() {
+    locationDelay.stop();
     locationShowing = false;
     switch (steps.get(stepIndex)) {
       case OPERATION -> pages.setContent(operationPage);
@@ -785,11 +794,9 @@ public final class TaskWizardController implements TaskDraft {
     // The repository password belongs to the operation it was typed for: the other
     // restic operation likely targets another repository, the rclone ones carry none
     boolean keepsPassword = !restic() && !isRestic(choice);
-    // The typed locations belong to the ends they were typed for: the repository is
-    // the source of a restore and the destination of a backup, so crossing to or from
-    // the restore drops them - kept, they would reappear with swapped meanings. The
-    // operations sharing the layout keep them.
-    boolean keepsLocations = !is(Restore.OPERATION) && !Restore.OPERATION.equals(choice.name());
+    // A repository must never become a sync endpoint after changing goals.
+    boolean keepsSource = !is(Restore.OPERATION) && !Restore.OPERATION.equals(choice.name());
+    boolean keepsDestination = !restic() && !isRestic(choice);
     operation = choice;
     operationDetails.setText(choice.details());
     // The encryption step is offered for the sync goals only, and does not survive
@@ -803,8 +810,8 @@ public final class TaskWizardController implements TaskDraft {
       salt.setText("");
       saltConfirm.setText("");
     }
-    if (!keepsLocations) {
-      source = "";
+    if (!keepsSource) source = "";
+    if (!keepsDestination) {
       destination = "";
       scopeTag = "";
       // The combo box keeps its selection across the rebuilds: drop it too, or the next
@@ -878,6 +885,20 @@ public final class TaskWizardController implements TaskDraft {
     if (updatingLocation || !locationShowing) return;
     if (locationRole == Step.SOURCE) source = locationEntry.getText();
     else destination = locationEntry.getText();
+    locationDelay.stop();
+    if (locationEntry.isFocused() && !locationEntry.getText().isBlank()) {
+      // Coalesce typing before resolving real paths, listing files or probing
+      // repositories. A folder selected with Browse can be checked immediately.
+      locationDelay.playFromStart();
+      show(volumeOffer, false);
+      show(scopeBox, false);
+      show(repositoryNote, false);
+      show(deletionNote, false);
+      show(emptySourceNote, false);
+      locationNote.setText("");
+      stateChanged();
+      return;
+    }
     refreshLocationPage();
     stateChanged();
   }
@@ -935,7 +956,7 @@ public final class TaskWizardController implements TaskDraft {
     // core probes it at the finish). Bitferry's own hidden files stay out of every
     // task, so a folder holding nothing else is not warned about.
     boolean oneWay = is(Replicate.OPERATION);
-    boolean occupied = !sourceEnd && endpoint != null && holdsUserData(endpoint);
+    boolean occupied = !sourceEnd && (oneWay || encrypts()) && endpoint != null && holdsUserData(endpoint);
     if (occupied && (oneWay || encrypts())) {
       deletionNote.setText(encrypts()
         ? "This folder already holds files. The task can use only those encrypted with the same password - empty the "

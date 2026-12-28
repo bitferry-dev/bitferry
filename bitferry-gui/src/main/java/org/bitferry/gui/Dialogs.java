@@ -473,8 +473,19 @@ final class Dialogs {
     ok.addEventFilter(javafx.event.ActionEvent.ACTION, event -> {
       try {
         form.validate();
-        if (task == null) {
-          Task candidate = buildCandidateTask(context, form, null);
+        TaskDraft draft = form.snapshot();
+        if (task instanceof Restore restore) {
+          boolean editSource = form.isSourceEditable();
+          probeBeforeDismiss(context, dialog, ButtonType.OK, () -> {
+            Endpoint repo = editSource ? Endpoints.parse(context.manager(), draft.source()) : restore.source();
+            modifiedScope(restore, repo, draft);
+          }, event);
+        } else if (task == null && Restore.OPERATION.equals(draft.type())) {
+          // A hand-entered snapshot scope may require a Restic query.
+          probeBeforeDismiss(context, dialog, ButtonType.OK,
+            () -> buildCandidateTask(context, draft, null).conform(), event);
+        } else if (task == null) {
+          Task candidate = buildCandidateTask(context, draft, null);
           // The wipe of an existing repository is confirmed before the backends are
           // probed and the dialog closes: a refusal keeps everything that was typed
           if (!confirmRepositoryWipe(context, candidate)) {
@@ -504,8 +515,13 @@ final class Dialogs {
   /// synchronous test prompter) probe inline.
   static void conformBeforeDismiss(AppContext context, Dialog<ButtonType> dialog, ButtonType okType,
                                    Task candidate, javafx.event.ActionEvent event) {
+    probeBeforeDismiss(context, dialog, okType, candidate::conform, event);
+  }
+
+  private static void probeBeforeDismiss(AppContext context, Dialog<ButtonType> dialog, ButtonType okType,
+                                         Runnable probe, javafx.event.ActionEvent event) {
     if (!dialog.isShowing()) {
-      candidate.conform();
+      probe.run();
       return;
     }
     event.consume();
@@ -526,7 +542,7 @@ final class Dialogs {
       context.operations().execute(() -> {
         Throwable failure = null;
         try {
-          candidate.conform();
+          probe.run();
         } catch (RuntimeException | Error t) {
           failure = t;
         }
@@ -642,7 +658,8 @@ final class Dialogs {
   // Run the task creation on the operations thread; the task registers itself
   // upon its successful one-time initialization only (a failed creation leaves
   // nothing behind - no frontend-side rollback is needed)
-  private static void createTask(AppContext context, LogController logs, TaskDraft form) {
+  private static void createTask(AppContext context, LogController logs, TaskDraft controls) {
+    TaskDraft form = controls.snapshot();
     context.operations().execute(() -> {
       Task task = null;
       Manager manager = context.manager();
@@ -659,16 +676,12 @@ final class Dialogs {
             : "Wiping the existing Restic repository " + repository + " - all its snapshots are destroyed"));
         }
         manager.commit(task);
-        // The simulated creation writes nothing (the storages hold no such task) and
-        // skips the backend initialization (the restic repository init): say so instead
-        // of claiming a plain creation - the pending initialization materializes upon
-        // the first real run/commit once the simulation mode is off
         logs.log(manager.simulate
           ? "Simulated task " + AnsiFormat.tag(candidate.tag()) + " creation (nothing was written"
             + (candidate instanceof Backup ? ", repository not initialized" : "")
-            + "); run with the simulation mode off to create the task for real: " + AnsiFormat.task(candidate)
+            + "); recreate the task outside simulation mode to save it: " + AnsiFormat.task(candidate)
           : "Task " + AnsiFormat.tag(candidate.tag()) + " created: " + AnsiFormat.task(candidate));
-        if (form.keyring() && candidate.usesVault()) {
+        if (!manager.simulate && form.keyring() && candidate.usesVault()) {
           if (!KeyringVault.INSTANCE.available()) {
             logs.log("Password kept in the Bitferry volume (this computer has no usable keyring)");
           } else {
@@ -689,17 +702,36 @@ final class Dialogs {
     });
   }
 
+  private static String modifiedScope(Restore restore, Endpoint repo, TaskDraft form) {
+    String requested = form.snapshotScope();
+    if ("-".equals(requested)) return null;
+    if (requested.isEmpty()) requested = null;
+    if (Objects.equals(requested, restore.snapshotTag()) && repo.equals(restore.source())) return requested;
+    String password = form.password();
+    if (requested != null && (password == null || password.isEmpty())) password = restore.password();
+    return Restore.resolveSnapshotTag(restore.manager(), repo, requested, password);
+  }
+
   // Apply modifications to an existing task on the operations thread
-  static void applyTaskModification(AppContext context, LogController logs, Task task, TaskFormController form) {
+  static void applyTaskModification(AppContext context, LogController logs, Task task, TaskFormController controls) {
+    TaskDraft form = controls.snapshot();
+    boolean editSource = controls.isSourceEditable();
+    boolean editDestination = controls.isDestinationEditable();
+    boolean resticMode = controls.resticMode();
     context.operations().execute(() -> {
       Manager manager = context.manager();
       try {
         Task current = manager.task(task.tag());
         if (current == null) throw new BitferryError("Task " + task.tag() + " is no longer registered");
 
-        Endpoint nextSource = form.isSourceEditable() ? Endpoints.parse(manager, form.source()) : current.source();
-        Endpoint nextDestination = form.isDestinationEditable() ? Endpoints.parse(manager, form.destination()) : current.destination();
+        Endpoint nextSource = editSource ? Endpoints.parse(manager, form.source()) : current.source();
+        Endpoint nextDestination = editDestination ? Endpoints.parse(manager, form.destination()) : current.destination();
         current.validateEndpoints(nextSource, nextDestination);
+        String scope = null;
+        if (current instanceof Restore restore) {
+          Restore.validateFilters(patterns(form.include()), patterns(form.exclude()));
+          scope = modifiedScope(restore, nextSource, form);
+        }
 
         // The value validation of everything applied below runs BEFORE any mutation:
         // the password rotation is the only step with an effect outside the storages
@@ -739,19 +771,7 @@ final class Dialogs {
         if (current instanceof Restore restore) {
           restore.setCheck(form.serviceSettings().check());
           restore.setSnapshotId(form.snapshotId());
-          String requested = form.snapshotScope();
-          String nextScope = "-".equals(requested) || requested.isEmpty() ? null : requested;
-          if (!Objects.equals(nextScope, restore.snapshotTag())) {
-            String pwd = form.password();
-            if (pwd == null || pwd.isEmpty()) {
-              try {
-                pwd = restore.password();
-              } catch (Exception ignored) {}
-            }
-            restore.setSnapshotTag("-".equals(requested)
-              ? null
-              : Restore.resolveSnapshotTag(manager, restore.source(), requested.isEmpty() ? null : requested, pwd));
-          }
+          if (!Objects.equals(scope, restore.snapshotTag())) restore.setSnapshotTag(scope);
         }
 
         // The manual flag (the mass-run participation): the dialog checkbox is the
@@ -795,7 +815,7 @@ final class Dialogs {
             logs.log("The password storage was not changed (this computer has no usable keyring, so the password cannot be moved out of it)");
           } else if (wantKeyring != heldKeyring) {
             current.migrateVault(wantKeyring);
-            logs.log("Password storage moved to " + (wantKeyring ? "the keyring" : "the Bitferry volume") + " for task " + AnsiFormat.tag(current.tag()));
+            logs.log((manager.simulate ? "Simulated password storage move to " : "Password storage moved to ") + (wantKeyring ? "the keyring" : "the Bitferry volume") + " for task " + AnsiFormat.tag(current.tag()));
           }
         }
 
@@ -804,9 +824,9 @@ final class Dialogs {
         // unpersisted. The invisible co-repository tasks (their volumes are absent)
         // keep the stale token: their runs fail the authentication until re-synced
         // (by the auto-heal upon the next run, or by re-entering the password)
-        if (form.resticMode() && !form.password().isEmpty()) {
+        if (resticMode && !form.password().isEmpty()) {
           List<String> stale = manager.passwd((Restic) current, form.password());
-          logs.log("Password updated for task " + AnsiFormat.tag(current.tag()));
+          logs.log((manager.simulate ? "Simulated password update for task " : "Password updated for task ") + AnsiFormat.tag(current.tag()));
           if (!stale.isEmpty()) {
             logs.log(AnsiFormat.warning("The co-repository " + AnsiFormat.count(stale.size(), "task") + " " + String.join(", ", stale)
               + " could not be reached, so their stored passwords were not updated (the volumes holding them are not attached at the moment)."
@@ -815,7 +835,7 @@ final class Dialogs {
         }
 
         manager.commit();
-        logs.log("Task " + AnsiFormat.tag(current.tag()) + " modified: " + AnsiFormat.task(current));
+        logs.log((manager.simulate ? "Simulated changes to task " : "Modified task ") + AnsiFormat.tag(current.tag()) + ": " + AnsiFormat.task(current));
         context.fireModelChanged();
       } catch (RuntimeException e) {
         logs.log(AnsiFormat.error("Task modification failed: " + describe(e)));
@@ -825,7 +845,7 @@ final class Dialogs {
   }
 
   // The comma-separated specifier list into the pattern list
-  private static List<String> patterns(String spec) {
+  static List<String> patterns(String spec) {
     List<String> patterns = new ArrayList<>();
     if (spec != null && !spec.isBlank()) {
       for (String part : spec.split(",")) {

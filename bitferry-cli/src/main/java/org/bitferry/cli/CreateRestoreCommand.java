@@ -84,6 +84,9 @@ public class CreateRestoreCommand implements Callable<Integer>, HasCommonOptions
     // the shorthand and the explicit forms of the same setting are mutually exclusive
     if (manualExecution && execution != null) throw new BitferryError("Execution mode specified twice: use either -m or --execution");
     Boolean manual = manualExecution ? Boolean.TRUE : CliUtils.resolveExecution(execution);
+    List<String> inc = CliUtils.parsePatterns(include, includeExts);
+    List<String> exc = CliUtils.parsePatterns(exclude, excludeExts);
+    Restore.validateFilters(inc, exc);
     CommonOptions opts = CliUtils.resolveOptions(spec, options);
     Manager m = CliUtils.restoreManager(spec, opts);
     boolean incomplete = CliUtils.noteLoadErrors(spec, m);
@@ -100,8 +103,6 @@ public class CreateRestoreCommand implements Callable<Integer>, HasCommonOptions
     if (borrowed != null && borrowed.password() != null && !m.quiet) {
       spec.commandLine().getErr().println(Ansi.AUTO.string("@|faint Chained repository password from task " + repoResolved.donor().tag() + "|@"));
     }
-    List<String> inc = CliUtils.parsePatterns(include, includeExts);
-    List<String> exc = CliUtils.parsePatterns(exclude, excludeExts);
     // The snapshot scope: the explicit (or uniquely derived) source backup task whose
     // snapshots the restore selects from - on a shared (co-repository) repository the
     // repo-wide fallback would restore whichever sibling task's data is the newest.

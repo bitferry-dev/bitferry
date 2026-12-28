@@ -290,6 +290,7 @@ public abstract class Restic extends Task {
     }
     VaultCredentials creds = retrieveCredentials();
     if (creds == null) throw new BitferryError("No stored password token for task " + tag);
+    if (manager.simulate) return;
     target.store(this, creds.password(), creds.salt());
     if (target != Vault.volume()) Vault.volume().delete(this);
     if (target != Vault.keyring()) Vault.keyring().delete(this);

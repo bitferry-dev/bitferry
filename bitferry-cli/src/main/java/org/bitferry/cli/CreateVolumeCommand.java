@@ -24,6 +24,9 @@ public class CreateVolumeCommand implements Callable<Integer>, HasCommonOptions 
   @Parameters(index = "0", description = "Root directory for a new Bitferry volume.", paramLabel = "ROOT")
   Path root;
 
+  @Option(names = "--replace-storage", description = "With --force, replace the existing .bitferry descriptor, discarding its tasks and vault tokens.")
+  boolean replaceStorage;
+
   @Override
   public CommonOptions commonOptions() {
     return options;
@@ -43,11 +46,18 @@ public class CreateVolumeCommand implements Callable<Integer>, HasCommonOptions 
     if (!Files.isDirectory(root) && !m.force) {
       throw new BitferryError("Volume root " + root + " does not exist; create the directory first (or pass --force to create it along with the volume)");
     }
-    // The creation registers the volume only upon its successful pristine commit
-    // (a failed creation leaves nothing behind); the follow-up commit persists
-    // the rest of the volume set (the collected tombstones materialize their
-    // removal within this very command)
+    if (Files.exists(root.resolve(Bitferry.STORAGE), LinkOption.NOFOLLOW_LINKS) && !(m.force && replaceStorage)) {
+      throw new BitferryError("Replacing " + root.resolve(Bitferry.STORAGE)
+        + " discards its tasks and vault tokens. Back it up first and use --force --replace-storage to confirm");
+    }
+    // --force alone can create a missing directory, but must never override
+    // the core storage guard if another process creates a descriptor meanwhile.
+    m.force = m.force && replaceStorage;
     Volume created = Volume.create(m, root);
+    // A prior descriptor at the same root must not be written back by commit.
+    for (Volume old : m.liveVolumes().values()) {
+      if (old != created && old.root().equals(created.root())) m.deregisterVolume(old);
+    }
     m.commit();
     // The quiet mode suppresses the success report (mirroring the task modification)
     if (!m.quiet) {

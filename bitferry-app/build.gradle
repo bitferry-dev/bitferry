@@ -15,8 +15,6 @@ plugins {
     id 'org.beryx.jlink' version '4.2.0'
 }
 
-import org.gradle.internal.os.OperatingSystem
-
 // NOTE: no application.mainClass here — javac would embed a ModuleMainClass attribute for
 // bitferry.gui.BitferryGui into this (aggregate) module, producing an invalid descriptor.
 // The launch roots are declared in the jlink block below.
@@ -28,10 +26,16 @@ dependencies {
 
 // ---------------------------------------------------------------- host platform
 
+def projectVersion = project.version.toString()
+interface FileServices {
+    @javax.inject.Inject FileSystemOperations getFiles()
+}
+def fileOps = objects.newInstance(FileServices).files
+
 def nativeCli = providers.gradleProperty('nativeCli').map { it.toBoolean() }.orElse(false).get()
 
-def platformName = OperatingSystem.current().windows ? 'windows-x64'
-        : OperatingSystem.current().macOsX
+def platformName = hostWindows ? 'windows-x64'
+        : hostMac
         ? (System.getProperty('os.arch') == 'aarch64' ? 'macos-arm64' : 'macos-x64')
         : (System.getProperty('os.arch') == 'aarch64' ? 'linux-arm64' : 'linux-x64')
 
@@ -45,7 +49,7 @@ def macTarget = platformName.startsWith('macos')
 def imageBaseDir = layout.buildDirectory.dir('image')
 def runtimeImageDir = imageBaseDir.get().dir("bitferry-${platformName}").asFile
 
-def javaBin = new File(runtimeImageDir, OperatingSystem.current().windows ? 'bin/java.exe' : 'bin/java')
+def javaBin = new File(runtimeImageDir, hostWindows ? 'bin/java.exe' : 'bin/java')
 def aotDir = new File(runtimeImageDir, 'lib')
 
 def jpackageImageDir = layout.buildDirectory.dir('jpackage').get().dir(macTarget ? 'bitferry.app' : 'bitferry').asFile
@@ -152,7 +156,7 @@ jlink {
         } else if (macTarget) {
             // jpackage rejects a zero major version on macOS. Give its internal bundle
             // version a positive major; jpackageImage restores the visible version below.
-            def macAppVersion = project.version.toString().replaceFirst(/^0\./, '1.')
+            def macAppVersion = projectVersion.replaceFirst(/^0\./, '1.')
             imageOptions = ['--mac-package-identifier', 'org.bitferry',
                             '--mac-package-name', 'Bitferry',
                             '--app-version', macAppVersion]
@@ -173,14 +177,14 @@ tasks.named('jpackageImage') {
     inputs.property('nativeCli', nativeCli)
     inputs.file platformIconFile
     if (macTarget) {
-        inputs.property('version', project.version.toString())
+        inputs.property('version', projectVersion)
     }
     // The plugin maps {{BIN_DIR}} to "$APPDIR\.." (Windows) or "$APPDIR/.." (Unix) in
     // jpackage launcher configs. On Windows (<image>/app) and macOS (bitferry.app/Contents/app),
     // the parent of $APPDIR is the image root containing bin/ and lib/. Normalize the Windows
     // separator variants and collapse the plugin's extra parent traversal, leaving exactly one;
     // Linux (<image>/lib/app) already resolves cleanly via $APPDIR/.. -> <image>/lib -> ../bin & ../lib.
-    if (OperatingSystem.current().windows || OperatingSystem.current().macOsX) {
+    if (hostWindows || hostMac) {
         doLast {
             def cfgDir = new File(jpackageRootDir, 'app')
             cfgDir.listFiles()?.findAll { it.name.endsWith('.cfg') }?.each { cfg ->
@@ -197,12 +201,12 @@ tasks.named('jpackageImage') {
             // so opening bitferry.app starts the GUI while Contents/MacOS/bitferry stays
             // available for CLI users. Restore the user-visible version after satisfying
             // jpackage's positive-major constraint. signMacApp re-signs the bundle afterwards.
-            if (OperatingSystem.current().macOsX) {
+            if (hostMac) {
                 def infoPlist = new File(jpackageRootDir, 'Info.plist')
                 if (infoPlist.isFile()) {
                     providers.exec {
                         commandLine '/usr/libexec/PlistBuddy', '-c', 'Set :CFBundleExecutable bitferry-gui',
-                                '-c', "Set :CFBundleShortVersionString ${project.version}", infoPlist.absolutePath
+                                '-c', "Set :CFBundleShortVersionString ${projectVersion}", infoPlist.absolutePath
                     }.result.get().assertNormalExitValue()
                 }
             }
@@ -472,8 +476,7 @@ tasks.register('trainCliAot', Exec) {
     description = 'Trains the AOT cache for bitferry-cli inside the runtime image.'
     enabled = !nativeCli
     dependsOn tasks.named('jlink')
-    // Serialize after tests when check and dist run in one parallel Gradle invocation:
-    // tests and bitferry-gui --train share the host-global java.util.prefs.Preferences store.
+    // Keep training separate from tests in combined check and distribution builds.
     mustRunAfter ':bitferry:test', ':bitferry-cli:test', ':bitferry-gui:test'
     outputs.file cliAotCache
     // Retrain when the image is relinked; without this a stale cache survives a relink.
@@ -498,8 +501,8 @@ tasks.register('trainCliAot', Exec) {
 // so on headless builds the training run is allowed to fail at toolkit init - the AOT cache
 // is still written and covers JVM/module/JavaFX startup classes (use xvfb-run for full coverage).
 def guiHeadlessMode = providers.gradleProperty('aotGuiHeadless').getOrElse('auto') // auto|force|never
-def hasDisplay = OperatingSystem.current().windows
-        || (OperatingSystem.current().macOsX && System.getenv('CI') == null && System.getenv('SSH_CONNECTION') == null)
+def hasDisplay = hostWindows
+        || (hostMac && System.getenv('CI') == null && System.getenv('SSH_CONNECTION') == null)
         || System.getenv('DISPLAY') != null
         || System.getenv('WAYLAND_DISPLAY') != null
 def guiHeadless = guiHeadlessMode == 'force' || (guiHeadlessMode == 'auto' && !hasDisplay)
@@ -634,13 +637,13 @@ if (nativeCli) {
 
 def wixSourceDir = file('src/packaging/wix')
 def msiFile = layout.buildDirectory.dir('installer')
-        .get().file("bitferry-${project.version}-${platformName}.msi").asFile
+        .get().file("bitferry-${projectVersion}-${platformName}.msi").asFile
 
 tasks.register('msi', Exec) {
     group = 'bitferry'
     description = 'Builds the per-user Windows MSI installer (WiX) from the jpackage app-image.'
     dependsOn 'copyAotCachesToJpackageImage', 'copyJansiNative', 'copyJnaNative'
-    onlyIf { OperatingSystem.current().windows }
+    onlyIf { hostWindows }
     inputs.dir jpackageImageDir
     inputs.dir wixSourceDir
     inputs.file new File(packagingIconsDir, 'bitferry.ico')
@@ -659,7 +662,7 @@ tasks.register('msi', Exec) {
                   '-acceptEula', 'wix7',
                   '-d', "imageDir=${jpackageImageDir.absolutePath}",
                   '-d', "iconFile=${new File(packagingIconsDir, 'bitferry.ico').absolutePath}",
-                  '-d', "productVersion=${project.version}",
+                  '-d', "productVersion=${projectVersion}",
                   '-o', msiFile.absolutePath] +
             wixSourceDir.listFiles().findAll { it.name.endsWith('.wxs') }*.absolutePath)
 }
@@ -705,7 +708,7 @@ def guiIconsDir = project(':bitferry-gui').file('src/main/resources/org/bitferry
 def appImageIconSizes = [16, 24, 32, 48, 64, 128, 256]
 def appImageDir = layout.buildDirectory.dir('appimage').get().dir('AppDir').asFile
 def appImageFile = layout.buildDirectory.dir('installer')
-        .get().file("bitferry-${project.version}-${platformName}.AppImage").asFile
+        .get().file("bitferry-${projectVersion}-${platformName}.AppImage").asFile
 
 tasks.register('fetchAppImageTool') {
     group = 'bitferry'
@@ -726,11 +729,11 @@ tasks.register('prepareAppImageDir', Sync) {
     description = 'Assembles the AppImage AppDir (payload, AppRun, desktop entry, icons) from the jpackage app-image.'
     // The natives must land in the jpackage tree before the AppDir sync mirrors it
     dependsOn 'copyAotCachesToJpackageImage', 'copyJansiNative', 'copyJnaNative'
-    onlyIf { OperatingSystem.current().linux }
+    onlyIf { hostLinux }
     // The AppRun/desktop sources, version stamp, and the whole AppDir (including the
     // doLast-written root files) must be tracked, or source/version edits slip past
     // up-to-date checks.
-    inputs.property('version', project.version.toString())
+    inputs.property('version', projectVersion)
     inputs.dir appImageSourceDir
     inputs.file new File(packagingIconsDir, 'bitferry.png')
     inputs.files appImageIconSizes.collect { new File(guiIconsDir, "bitferry-${it}.png") }
@@ -740,8 +743,8 @@ tasks.register('prepareAppImageDir', Sync) {
     // jpackage marks runtime legal notices read-only; a re-sync cannot overwrite them in
     // place, so lay the payload down fresh instead.
     doFirst {
-        project.delete(new File(appImageDir, 'usr/app'))
-        project.delete(new File(appImageDir, 'usr/share/icons'))
+        fileOps.delete { delete(new File(appImageDir, 'usr/app')) }
+        fileOps.delete { delete(new File(appImageDir, 'usr/share/icons')) }
     }
     doLast {
         // Static AppRun and desktop entry: AppRun dispatches -g/--gui to the GUI launcher
@@ -757,7 +760,7 @@ tasks.register('prepareAppImageDir', Sync) {
         // Version stamp for the desktop entry: consumed by the AppRun install machinery
         // (no version parsing in shell) and shown by desktop integration tools.
         new File(appImageDir, 'bitferry.desktop').withWriterAppend {
-            it.writeLine("X-AppImage-Version=${project.version}")
+            it.writeLine("X-AppImage-Version=${projectVersion}")
         }
 
         // Application icon for AppImage desktop integration and thumbnailers.
@@ -786,7 +789,7 @@ tasks.register('appimage', Exec) {
     group = 'bitferry'
     description = 'Builds the single-file Linux AppImage from the jpackage app-image.'
     dependsOn 'prepareAppImageDir', 'fetchAppImageTool'
-    onlyIf { OperatingSystem.current().linux }
+    onlyIf { hostLinux }
     inputs.dir appImageSourceDir
     inputs.dir appImageDir
     inputs.files appImageToolFile, appImageRuntimeFile
@@ -812,13 +815,13 @@ tasks.register('appimage', Exec) {
 
 def dmgStagingDir = layout.buildDirectory.dir('dmg-staging').get().asFile
 def dmgFile = layout.buildDirectory.dir('installer')
-        .get().file("bitferry-${project.version}-${platformName}.dmg").asFile
+        .get().file("bitferry-${projectVersion}-${platformName}.dmg").asFile
 
 tasks.register('signMacApp') {
     group = 'bitferry'
     description = 'Ad-hoc signs all nested binaries and bitferry.app inside-out after post-jpackage edits.'
     dependsOn 'copyAotCachesToJpackageImage', 'copyJansiNative', 'copyJnaNative'
-    onlyIf { OperatingSystem.current().macOsX }
+    onlyIf { hostMac }
     doLast {
         def appPath = jpackageImageDir.absolutePath
         providers.exec {
@@ -845,13 +848,13 @@ tasks.register('prepareDmgStaging') {
     group = 'bitferry'
     description = 'Stages bitferry.app and an /Applications symlink for macOS DMG creation.'
     dependsOn 'signMacApp'
-    onlyIf { OperatingSystem.current().macOsX }
+    onlyIf { hostMac }
     inputs.dir jpackageImageDir
     // Do not track the staging root: its Applications symlink points outside the
     // project and Gradle would recursively hash the host's /Applications directory.
     outputs.dir dmgAppDir
     doLast {
-        project.delete(dmgStagingDir)
+        fileOps.delete { delete(dmgStagingDir) }
         dmgStagingDir.mkdirs()
         // Use ditto (not Gradle Copy) so macOS bundle symlinks, Info.plist, and Mach-O
         // executable bits inside bitferry.app remain intact.
@@ -868,15 +871,15 @@ tasks.register('dmg', Exec) {
     group = 'bitferry'
     description = 'Builds the macOS .dmg disk image from bitferry.app.'
     dependsOn 'prepareDmgStaging'
-    onlyIf { OperatingSystem.current().macOsX }
+    onlyIf { hostMac }
     inputs.dir dmgAppDir
     outputs.file dmgFile
     doFirst {
         dmgFile.parentFile.mkdirs()
-        project.delete(dmgFile)
+        fileOps.delete { delete(dmgFile) }
     }
     commandLine 'hdiutil', 'create',
-            '-volname', "Bitferry ${project.version}",
+            '-volname', "Bitferry ${projectVersion}",
             '-srcfolder', dmgStagingDir.absolutePath,
             '-ov',
             '-format', 'UDZO',
@@ -903,7 +906,7 @@ configurations {
 }
 
 def portableDir = layout.buildDirectory.dir('distributions')
-def portableBaseName = "bitferry-${project.version}"
+def portableBaseName = "bitferry-${projectVersion}"
 def portableZipFile = portableDir.get().file("${portableBaseName}.zip").asFile
 def portableTarFile = portableDir.get().file("${portableBaseName}.tar.gz").asFile
 
@@ -943,15 +946,14 @@ tasks.register('bundle') {
 
 // ---------------------------------------------------------------- lifecycle
 
-def projectVersion = project.version.toString()
 
 tasks.register('dist') {
     group = 'build'
-    def linuxHost = OperatingSystem.current().linux
-    def macHost = OperatingSystem.current().macOsX
-    description = "Builds the full distribution for '${platformName}' (jlink tree + portable zip/tar.gz + AOT caches + jpackage app-image${OperatingSystem.current().windows ? ' + Windows MSI' : ''}${linuxHost ? ' + AppImage' : ''}${macHost ? ' + macOS DMG' : ''})."
+    def linuxHost = hostLinux
+    def macHost = hostMac
+    description = "Builds the full distribution for '${platformName}' (jlink tree + portable zip/tar.gz + AOT caches + jpackage app-image${hostWindows ? ' + Windows MSI' : ''}${linuxHost ? ' + AppImage' : ''}${macHost ? ' + macOS DMG' : ''})."
     dependsOn 'bundle', 'copyJansiNative', 'copyJnaNative', 'copyAotCachesToJpackageImage'
-    if (OperatingSystem.current().windows) {
+    if (hostWindows) {
         dependsOn 'msi'
     }
     if (linuxHost) {
@@ -966,7 +968,7 @@ tasks.register('dist') {
                 "jpackage app-image: $jpackageImageDir",
                 "portable archives:  $portableZipFile, $portableTarFile",
         ]
-        if (OperatingSystem.current().windows) {
+        if (hostWindows) {
             deliverables += "Windows installer:  $msiFile"
         }
         if (linuxHost) {

@@ -6,7 +6,7 @@ import com.fasterxml.jackson.annotation.*;
 import java.time.*;
 import java.util.*;
 
-/// Unconditional one way copy.
+/// One-way copy of new and changed files using Rclone's comparison rules.
 public class Copy extends Rclone {
 
   public static final String OPERATION = "copy";

@@ -53,7 +53,7 @@
               </FXCollections>
             </items>
           </ComboBox>
-          <Label fx:id="typeDescription" style="-fx-text-fill: #666666;"/>
+          <Label fx:id="typeDescription" styleClass="text-muted"/>
         </HBox>
 
         <Label fx:id="sourceLabel" text="Source:"/>

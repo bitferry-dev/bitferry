@@ -64,7 +64,7 @@
         <TableColumn fx:id="vaultColumn" text="Vault volume" prefWidth="160"/>
       </columns>
       <columnResizePolicy>
-        <TableView fx:constant="CONSTRAINED_RESIZE_POLICY"/>
+        <TableView fx:constant="CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN"/>
       </columnResizePolicy>
       <placeholder>
         <Label text="No tasks registered — create one via the panel on the left"/>

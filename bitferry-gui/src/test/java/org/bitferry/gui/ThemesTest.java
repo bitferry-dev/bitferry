@@ -235,6 +235,7 @@ class ThemesTest {
         draculaItem.fire();
         assertEquals(Themes.Preset.DRACULA, Themes.currentPreset());
         assertEquals(Themes.Preset.DRACULA.id(), settings.theme());
+        assertEquals(Themes.Preset.DRACULA.id(), WindowSettings.load().theme());
         assertTrue(Themes.isDark());
 
         Stage stage = new Stage();

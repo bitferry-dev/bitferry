@@ -525,6 +525,7 @@ public class Manager {
     return process(Arrays.asList(tags), output);
   }
 
+  /// A key rotation commits pending volume changes before retiring the old key.
   /// Change or update the repository password for a restic task, propagating the new
   /// token to the registered co-repository tasks. Return the tags of the invisible
   /// co-repository tasks whose stored tokens could not be updated (their volumes are

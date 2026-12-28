@@ -79,7 +79,11 @@ public final class Themes {
   private static final Set<Scene> TRACKED_SCENES = Collections.newSetFromMap(new WeakHashMap<>());
   private static final Set<DialogPane> TRACKED_DIALOG_PANES = Collections.newSetFromMap(new WeakHashMap<>());
 
-  private static Preset currentPreset = Preset.MODENA;
+  private static final ReadOnlyObjectWrapper<Preset> ACTIVE = new ReadOnlyObjectWrapper<>(Preset.MODENA);
+
+  static ReadOnlyObjectProperty<Preset> presetProperty() {
+    return ACTIVE.getReadOnlyProperty();
+  }
 
   private Themes() {}
 
@@ -90,7 +94,7 @@ public final class Themes {
 
   /// Return the currently active theme preset.
   public static Preset currentPreset() {
-    return currentPreset;
+    return ACTIVE.get();
   }
 
   /// Whether the currently active theme is a dark theme.
@@ -113,10 +117,10 @@ public final class Themes {
   /// Must be called on the JavaFX application thread.
   public static void apply(Preset preset) {
     Preset target = preset == null ? Preset.MODENA : preset;
-    currentPreset = target;
     Theme theme = resolveTheme(target);
     ThemeManager.instance().setTheme(theme);
     DARK_MODE.set(theme.isDarkMode());
+    ACTIVE.set(target);
     syncThemeStylesheets(target);
   }
 
@@ -124,14 +128,14 @@ public final class Themes {
   public static void attachStylesheet(Scene scene) {
     if (scene == null) return;
     TRACKED_SCENES.add(scene);
-    syncStylesheets(scene.getStylesheets(), currentPreset, true);
+    syncStylesheets(scene.getStylesheets(), currentPreset(), true);
   }
 
   /// Attach the application's semantic stylesheet (and any active theme overrides) to a {@link DialogPane}.
   public static void attachStylesheet(DialogPane pane) {
     if (pane == null) return;
     TRACKED_DIALOG_PANES.add(pane);
-    syncStylesheets(pane.getStylesheets(), currentPreset, true);
+    syncStylesheets(pane.getStylesheets(), currentPreset(), true);
   }
 
   static Theme resolveTheme(Preset preset) {

@@ -24,7 +24,7 @@
       <TableColumn fx:id="modifiedColumn" text="Storage" prefWidth="110" minWidth="90"/>
     </columns>
     <columnResizePolicy>
-      <TableView fx:constant="CONSTRAINED_RESIZE_POLICY"/>
+      <TableView fx:constant="CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN"/>
     </columnResizePolicy>
     <placeholder>
       <Label text="No matching volumes"/>
